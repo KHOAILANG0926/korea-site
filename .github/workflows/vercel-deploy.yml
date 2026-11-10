@@ -27,6 +27,8 @@ jobs:
       - name: Vercel 프로젝트 찾기(없으면 만들기)
         run: |
           api="https://api.vercel.com"
+          curl -sS -H "Authorization: Bearer $VERCEL_TOKEN" "$api/v2/teams" | jq -r '.teams[]? | "team: \(.slug) \(.id)"' || true
+          curl -sS -H "Authorization: Bearer $VERCEL_TOKEN" "$api/v9/projects?teamId=$VERCEL_ORG_ID&limit=5" | jq -r '.projects[]? | "project: \(.name)"' || true
           code=$(curl -sS -o p.json -w '%{http_code}' -H "Authorization: Bearer $VERCEL_TOKEN" "$api/v9/projects/$PROJECT_NAME?teamId=$VERCEL_ORG_ID")
           if [ "$code" = "404" ]; then
             code=$(curl -sS -o p.json -w '%{http_code}' -X POST -H "Authorization: Bearer $VERCEL_TOKEN" -H "Content-Type: application/json" \
