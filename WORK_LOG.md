@@ -1,5 +1,12 @@
 # WORK_LOG (최근 10개만, 장기 이력은 git)
 
+## 2026-11-10 — 1단계 화면 뼈대
+- 요청: Lee가 자는 동안 큰 뼈대 만들기.
+- 변경: React+Vite+TS 앱, 메뉴 5칸(Trang chủ·Cộng đồng·Công ty·Việc làm·Tôi), 비자 고르기(E-9·E-8이면 일자리 대신 회사 바꾸기 안내), 폰 기준 + PC 2열, 빈 상태(가짜 글 없음), Vercel 배포 장치.
+- 지운 것/합친 것: 없음 — 새 저장소 첫 코드. 메뉴·비자 판단은 각각 lib/nav.ts·lib/visa.ts 한 곳.
+- 검증: npm run build(tsc 포함) 통과, 폰 390px·PC 1366px 화면 찍어 확인.
+- 남은 문제: VERCEL_TOKEN 등록 후 데모 링크, DB 설계(2단계).
+
 ## 2026-11-10 — 저장소 시작
 - 요청: 한국 사이트 프로젝트를 jobi-app과 같은 방식으로 시작(일자리 규칙 제외).
 - 변경: CLAUDE.md(공통 규칙 한 곳), AGENTS.md(Codex 검사 기준), HANDOFF.md, WORK_LOG.md, PR 양식, CODEOWNERS, .gitignore.

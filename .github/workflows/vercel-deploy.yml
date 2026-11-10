@@ -1,0 +1,34 @@
+# 데모(브랜치)·운영(master) 배포. 열쇠는 GitHub Secrets의 VERCEL_TOKEN 한 곳에만 둔다.
+name: vercel-deploy
+on:
+  push:
+    branches: ['**']
+  workflow_dispatch:
+concurrency:
+  group: vercel-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_SCOPE: mshw1895-6089s-projects
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm run build
+      - name: 열쇠 확인
+        run: |
+          if [ -z "$VERCEL_TOKEN" ]; then echo "::error::VERCEL_TOKEN 이 없습니다 (Settings → Secrets → Actions)"; exit 1; fi
+      - name: 배포
+        id: deploy
+        run: |
+          PROD=""
+          if [ "${GITHUB_REF_NAME}" = "master" ]; then PROD="--prod"; fi
+          URL=$(npx --yes vercel@latest deploy $PROD --yes --token "$VERCEL_TOKEN" --scope "$VERCEL_SCOPE" --name korea-site)
+          echo "url=$URL" >> "$GITHUB_OUTPUT"
+          echo "### 배포 주소: $URL" >> "$GITHUB_STEP_SUMMARY"
+          echo "DEPLOY_URL=$URL"
