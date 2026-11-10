@@ -1,0 +1,3 @@
+# Lee 승인이 필요한 곳은 결정 문서뿐이다. 판단할 것이 없는 승인은 만들지 않는다.
+/docs/decisions/                    @KHOAILANG0926
+/.github/CODEOWNERS                 @KHOAILANG0926
