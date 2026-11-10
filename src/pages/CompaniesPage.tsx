@@ -1,12 +1,13 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { CompanyCard } from '../components/Cards';
 import { Empty } from '../components/Section';
 import { store } from '../lib/store';
 import { useStore } from '../lib/useStore';
 
 export default function CompaniesPage() {
-  const [q, setQ] = useState('');
+  const [params] = useSearchParams();
+  const [q, setQ] = useState(params.get('q') ?? '');
   const companies = useStore(() => store.listCompanies(q), [q]);
   return (
     <div className="page">
