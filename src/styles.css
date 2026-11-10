@@ -22,7 +22,7 @@ h2 { font-size: 16px; margin: 0; }
 .topnav a { color: var(--sub); padding: 6px 0; border-bottom: 2px solid transparent; }
 .topnav a.active { color: var(--red); border-bottom-color: var(--red); }
 
-.content { max-width: 1080px; margin: 0 auto; padding: 12px 16px 96px; }
+.content { max-width: 1080px; margin: 0 auto; padding: 12px 16px 140px; }
 .page { display: flex; flex-direction: column; gap: 12px; }
 
 .search { width: 100%; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius); font: inherit; background: var(--card); }
@@ -60,3 +60,25 @@ h2 { font-size: 16px; margin: 0; }
   .home-grid { display: grid; grid-template-columns: 1fr 1fr; }
   .home-grid > .section:first-child { grid-row: span 2; }
 }
+
+/* 목록·카드·글쓰기 */
+.page-head { display: flex; justify-content: space-between; align-items: center; }
+.list { display: flex; flex-direction: column; gap: 8px; }
+.post-card { display: flex; flex-direction: column; gap: 6px; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; }
+.section .post-card { border: none; padding: 10px 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+.section .post-card:last-child { border-bottom: none; }
+.meta { display: flex; justify-content: space-between; gap: 8px; color: var(--sub); font-size: 13px; flex-wrap: wrap; }
+.author b { color: var(--red); font-weight: 600; }
+.tag { align-self: flex-start; font-size: 12px; color: var(--red); }
+.facts { font-size: 13px; color: var(--text); }
+.body { white-space: pre-wrap; line-height: 1.6; margin: 8px 0 0; }
+.comment { border-top: 1px solid var(--line); padding: 10px 0; }
+.form { display: flex; flex-direction: column; gap: 12px; }
+.form label { display: flex; flex-direction: column; gap: 6px; font-size: 14px; color: var(--sub); }
+.form input, .form select, .form textarea { font: inherit; color: var(--text); padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); }
+.btn { display: inline-block; text-align: center; background: var(--red); color: #fff; border: none; border-radius: var(--radius); padding: 12px 16px; font: inherit; font-weight: 600; cursor: pointer; }
+.btn.small { padding: 8px 12px; font-size: 14px; }
+.btn:disabled { opacity: .5; }
+.error { color: var(--red); font-size: 13px; }
+.chips button.on { border-color: var(--red); color: var(--red); }
+a.search { color: var(--sub); display: block; }

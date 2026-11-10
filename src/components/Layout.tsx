@@ -22,7 +22,7 @@ export default function Layout() {
           <NavLink key={n.path} to={n.path} end={n.path === '/'}>{n.label}</NavLink>
         ))}
       </nav>
-      <NavLink to="/cong-dong" className="write-btn">Viết</NavLink>
+      <NavLink to="/cong-dong/viet" className="write-btn">Viết</NavLink>
     </div>
   );
 }

@@ -1,7 +1,10 @@
 import { Link } from 'react-router-dom';
+import { CompanyCard, PostCard } from '../components/Cards';
 import { Empty, Section } from '../components/Section';
 import VisaPicker from '../components/VisaPicker';
 import { canJobSearch } from '../lib/visa';
+import { store } from '../lib/store';
+import { useStore } from '../lib/useStore';
 import { useVisa } from '../lib/useVisa';
 
 const SHORTCUTS = [
@@ -14,9 +17,11 @@ const SHORTCUTS = [
 
 export default function HomePage() {
   const [visa, setVisa] = useVisa();
+  const posts = useStore(() => store.listPosts().slice(0, 5));
+  const companies = useStore(() => store.listCompanies().slice(0, 3));
   return (
     <div className="page">
-      <input className="search" placeholder="Tìm công ty, việc làm, câu hỏi…" aria-label="Tìm kiếm" />
+      <Link to="/cong-ty" className="search">Tìm công ty, việc làm, câu hỏi…</Link>
       <VisaPicker value={visa} onChange={setVisa} />
 
       <div className="banner">
@@ -30,11 +35,13 @@ export default function HomePage() {
 
       <div className="home-grid">
         <Section title="Cộng đồng" more="/cong-dong">
-          <Empty text="Chưa có bài viết. Hãy là người đầu tiên chia sẻ!" />
+          {posts.length ? <div className="list">{posts.map((p) => <PostCard key={p.id} post={p} />)}</div>
+            : <Empty text="Chưa có bài viết. Hãy là người đầu tiên chia sẻ!" />}
         </Section>
 
         <Section title="Công ty được nói nhiều" more="/cong-ty">
-          <Empty text="Chưa có đánh giá công ty." />
+          {companies.length ? <div className="list">{companies.map((c) => <CompanyCard key={c.id} company={c} />)}</div>
+            : <Empty text="Chưa có đánh giá công ty." />}
         </Section>
 
         {canJobSearch(visa) ? (
