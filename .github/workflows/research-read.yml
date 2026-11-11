@@ -1,0 +1,37 @@
+name: 조사 글 읽기 (비공개 저장소 기록에만, 읽기 전용)
+# Việc gần Bạn(공개 저장소)의 페이스북 조사 결과 파일을 받아, 글 내용을 이 비공개 저장소 실행 기록에만 찍는다.
+# 공개 저장소 기록에는 글 본문을 찍지 않는다. 전화번호는 조사 때 이미 가림. DB·Facebook 접속 없음.
+on:
+  push:
+    branches: [research/read]
+    paths: [research/run_id.txt]
+permissions:
+  contents: read
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - id: r
+        run: echo "id=$(tr -dc 0-9 < research/run_id.txt)" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v4
+        with:
+          name: korea-fb-survey
+          path: /tmp/s
+          repository: KHOAILANG0926/jobi-app
+          run-id: ${{ steps.r.outputs.id }}
+          github-token: ${{ github.token }}
+      - name: 글 목록
+        run: |
+          python3 - <<'PY'
+          import json, re
+          d = json.load(open('/tmp/s/korea_fb_survey.json', encoding='utf-8'))
+          for g in d.get('detail', []):
+              print(f"\n==== {g['name']} · 회원 {g['members']:,} · 읽은 글 {g['posts_read']} · {g.get('post_counts')}")
+              for i, p in enumerate(g.get('posts', []), 1):
+                  t = re.sub(r"\s+", " ", p.get('text', ''))
+                  cut = bool(re.search(r"(Xem thêm|See more|더 보기|…|\.\.\.)\s*$", t))
+                  print(f"[{i}] {p.get('class')} | 비자 {','.join(p.get('visa') or []) or '-'} | {p.get('time','')} | 사진 {p.get('images',0)} | 글자 {len(t)}{' | 잘림?' if cut else ''}")
+                  print("    " + t[:700])
+          PY
