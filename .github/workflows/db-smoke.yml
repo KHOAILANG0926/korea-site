@@ -16,7 +16,7 @@ jobs:
           KEY=$(grep -o "eyJ[A-Za-z0-9._-]*" src/lib/supabase.ts)
           H=(-H "apikey: $KEY" -H "Authorization: Bearer $KEY")
           fail=0
-          chk() { code=$(curl -s -o /tmp/r.json -w '%{http_code}' "${H[@]}" "$@"); echo "$code $(head -c 200 /tmp/r.json) ← $*" | sed "s/$KEY/KEY/g"; echo "$code"; }
+          chk() { code=$(curl -s -o /tmp/r.json -w '%{http_code}' "${H[@]}" "$@"); echo "$code $(head -c 200 /tmp/r.json) ← $1 $2" | sed "s/$KEY/KEY/g" >&2; echo "$code"; }
           c=$(chk "$URL/rest/v1/ks_posts?select=id,topic,title,created_at,author:ks_profiles(nickname,visa,region),ks_comments(count)&limit=3" | tail -1); [ "$c" = 200 ] || fail=1
           c=$(chk "$URL/rest/v1/ks_companies?select=id,name,region,ks_reviews(*)&limit=3" | tail -1); [ "$c" = 200 ] || fail=1
           c=$(chk "$URL/rest/v1/korea_jobs_public?select=id,title,visa_status_required&limit=3" | tail -1); [ "$c" = 200 ] || fail=1
