@@ -28,10 +28,9 @@ jobs:
           import json, re
           d = json.load(open('/tmp/s/korea_fb_survey.json', encoding='utf-8'))
           for g in d.get('detail', []):
-              print(f"\n==== {g['name']} · 회원 {g['members']:,} · 읽은 글 {g['posts_read']} · {g.get('post_counts')}")
+              print(f"\n==== {g['name']} · 회원 {g['members']:,} · 읽은 글 {g['posts_read']}({g.get('read_how','')}) · {g.get('post_counts')} · 글쓴이 {g.get('writers')}")
               for i, p in enumerate(g.get('posts', []), 1):
                   t = re.sub(r"\s+", " ", p.get('text', ''))
-                  cut = bool(re.search(r"(Xem thêm|See more|더 보기|…|\.\.\.)\s*$", t))
-                  print(f"[{i}] {p.get('class')} | 비자 {','.join(p.get('visa') or []) or '-'} | {p.get('time','')} | 사진 {p.get('images',0)} | 글자 {len(t)}{' | 잘림?' if cut else ''}")
+                  print(f"[{i}] {p.get('class')} | 글쓴이 {p.get('writer','-')} | 비자 {','.join(p.get('visa') or []) or '-'} | {p.get('time','')} | 사진 {p.get('images',0)} | 글자 {len(t)}{' | 잘림' if p.get('truncated') else ''}")
                   print("    " + t[:700])
           PY
