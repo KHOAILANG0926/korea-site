@@ -14,7 +14,7 @@ export default function CompaniesPage() {
       <div className="page-head"><h1>Công ty</h1><Link to="/cong-ty/viet" className="btn small">Viết đánh giá</Link></div>
       <input className="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm tên công ty, khu vực…" aria-label="Tìm công ty" />
       <p className="note">Đánh giá do người đang/đã làm viết: lương, tăng ca, ký túc xá, số người Việt.</p>
-      {companies.length ? <div className="list">{companies.map((c) => <CompanyCard key={c.id} company={c} />)}</div> : <Empty text="Chưa có đánh giá công ty." />}
+      {companies === undefined ? <Empty text="Đang tải…" /> : companies.length ? <div className="list">{companies.map((c) => <CompanyCard key={c.id} company={c} />)}</div> : <Empty text="Chưa có đánh giá công ty." />}
     </div>
   );
 }

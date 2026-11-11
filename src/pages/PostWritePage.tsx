@@ -13,14 +13,17 @@ export default function PostWritePage() {
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const [err, setErr] = useState('');
+  if (profile === undefined) return <div className="page"><p className="note">Đang tải…</p></div>;
   if (!profile) return <div className="page"><h1>Viết bài</h1><NeedProfile /></div>;
 
-  const submit = (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (title.trim().length < 4) { setErr('Tiêu đề cần ít nhất 4 ký tự.'); return; }
     if (body.trim().length < 4) { setErr('Nội dung cần ít nhất 4 ký tự.'); return; }
-    const p = store.addPost({ topic, title: title.trim(), body: body.trim() });
-    nav(`/cong-dong/${p.id}`, { replace: true });
+    try {
+      const id = await store.addPost({ topic, title: title.trim(), body: body.trim() });
+      nav(`/cong-dong/${id}`, { replace: true });
+    } catch { setErr('Không đăng được. Thử lại.'); }
   };
 
   return (

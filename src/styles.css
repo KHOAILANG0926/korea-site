@@ -86,3 +86,4 @@ h2 { font-size: 16px; margin: 0; }
 .error { color: var(--red); font-size: 13px; }
 .chips button.on { border-color: var(--red); color: var(--red); }
 a.search { color: var(--sub); display: block; }
+.link-btn { background: none; border: 0; color: var(--sub); font: inherit; font-size: 14px; cursor: pointer; padding: 4px; }

@@ -7,7 +7,7 @@ import {
 import { CompanyCard, timeAgo } from '../components/Cards';
 import { KR_REGIONS } from '../lib/regions';
 import { canJobSearch, VISAS, type VisaCode } from '../lib/visa';
-import { store } from '../lib/store';
+import { jobFitsVisa, store } from '../lib/store';
 import { topicLabel } from '../lib/topics';
 import type { Topic } from '../lib/types';
 import { useStore } from '../lib/useStore';
@@ -42,9 +42,10 @@ export default function HomePage() {
   const [visa, setVisa] = useVisa();
   const [checking, setChecking] = useState(false);
   const [q, setQ] = useState('');
-  const posts = useStore(() => store.listPosts().slice(0, 4));
-  const companies = useStore(() => store.listCompanies().slice(0, 3));
-  const jobs = useStore(() => store.listJobs().filter((j) => visa === 'NONE' || j.visas.includes(visa)).slice(0, 6), [visa]);
+  const posts = useStore(() => store.listPosts(undefined, 4)) ?? [];
+  const companies = useStore(() => store.listCompanies('', 3)) ?? [];
+  const allJobs = useStore(() => store.listJobs(30)) ?? [];
+  const jobs = allJobs.filter((j) => jobFitsVisa(j, visa)).slice(0, 6);
 
   const goSearch = (term: string, region: string) => {
     // 회사 검색은 이름·지역을 한 칸에서 찾는다(store.listCompanies)
@@ -147,44 +148,8 @@ export default function HomePage() {
         </div>
       </nav>
 
-      {/* E. 일자리 — E-9·E-8이면 일자리 대신 회사 후기 */}
-      {jobOk ? (
-        <section className="kh-jobs">
-          <div className="kh-jobs__head">
-            <h2 className="kh-jobs__title">🔥 Việc làm mới tại Hàn Quốc</h2>
-            {jobs.length > 0 && <Link to="/viec-lam" className="kh-jobs__more-link">Xem thêm <ArrowRight size={13} aria-hidden /></Link>}
-          </div>
-          {jobs.length === 0 ? (
-            <div className="korea-empty">Hiện chưa có việc làm phù hợp để hiển thị.</div>
-          ) : (
-            <div className="kh-jobs-grid">
-              {jobs.map((j) => (
-                <div key={j.id} className="kh-job">
-                  <strong>{j.title}</strong>
-                  <span>{j.companyName} · {j.region}</span>
-                  <span className="kh-job__pay">{j.pay}</span>
-                  <span className="kh-job__visa">{j.visas.join(' · ')}</span>
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
-      ) : (
-        <section className="kh-jobs">
-          <div className="kh-jobs__head">
-            <h2 className="kh-jobs__title">🏭 Đánh giá công ty</h2>
-            <Link to="/cong-ty" className="kh-jobs__more-link">Xem thêm <ArrowRight size={13} aria-hidden /></Link>
-          </div>
-          {companies.length === 0 ? (
-            <div className="korea-empty">Chưa có đánh giá công ty. Hãy là người đầu tiên!</div>
-          ) : (
-            <div className="list">{companies.map((c) => <CompanyCard key={c.id} company={c} />)}</div>
-          )}
-        </section>
-      )}
-
-      {/* F. 커뮤니티 — 시안의 이미지 카드형, 실제 글로 */}
-      <section className="kh-community">
+      {/* E. 커뮤니티 — 이 사이트의 핵심이라 일자리보다 위(Lee 2026-11-11). 시안의 이미지 카드형, 실제 글로 */}
+      <section className="kh-community kh-community--top">
         <div className="kh-community__head">
           <div className="kh-community__head-left">
             <h2 className="kh-community__title">Cộng đồng người Việt tại Hàn Quốc</h2>
@@ -209,7 +174,7 @@ export default function HomePage() {
                   </div>
                   <div className="kh-community-card__body">
                     <p className="kh-community-card__caption">{p.title}</p>
-                    <p className="kh-community-card__status">{store.commentCount(p.id)} trả lời · {timeAgo(p.createdAt)}</p>
+                    <p className="kh-community-card__status">{p.commentCount} trả lời · {timeAgo(p.createdAt)}</p>
                   </div>
                 </Link>
               );
@@ -217,6 +182,42 @@ export default function HomePage() {
           </div>
         )}
       </section>
+
+      {/* F. 일자리 — E-9·E-8이면 일자리 대신 회사 후기 */}
+      {jobOk ? (
+        <section className="kh-jobs">
+          <div className="kh-jobs__head">
+            <h2 className="kh-jobs__title">🔥 Việc làm mới tại Hàn Quốc</h2>
+            {jobs.length > 0 && <Link to="/viec-lam" className="kh-jobs__more-link">Xem thêm <ArrowRight size={13} aria-hidden /></Link>}
+          </div>
+          {jobs.length === 0 ? (
+            <div className="korea-empty">Hiện chưa có việc làm phù hợp để hiển thị.</div>
+          ) : (
+            <div className="kh-jobs-grid">
+              {jobs.map((j) => (
+                <div key={j.id} className="kh-job">
+                  <strong>{j.title}</strong>
+                  <span>{j.companyName} · {j.region}</span>
+                  <span className="kh-job__pay">{j.pay}</span>
+                  {j.visaText && <span className="kh-job__visa">Visa: {j.visaText}</span>}
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      ) : (
+        <section className="kh-jobs">
+          <div className="kh-jobs__head">
+            <h2 className="kh-jobs__title">🏭 Đánh giá công ty</h2>
+            <Link to="/cong-ty" className="kh-jobs__more-link">Xem thêm <ArrowRight size={13} aria-hidden /></Link>
+          </div>
+          {companies.length === 0 ? (
+            <div className="korea-empty">Chưa có đánh giá công ty. Hãy là người đầu tiên!</div>
+          ) : (
+            <div className="list">{companies.map((c) => <CompanyCard key={c.id} company={c} />)}</div>
+          )}
+        </section>
+      )}
 
       {/* 일자리를 볼 수 있는 비자면 회사 후기는 아래에 한 번 더 */}
       {jobOk && companies.length > 0 && (

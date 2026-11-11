@@ -1,5 +1,4 @@
 import { Link } from 'react-router-dom';
-import { store } from '../lib/store';
 import { summarize } from '../lib/companyStats';
 import { topicLabel } from '../lib/topics';
 import type { Company, Post } from '../lib/types';
@@ -29,14 +28,14 @@ export function PostCard({ post }: { post: Post }) {
       <strong>{post.title}</strong>
       <div className="meta">
         <AuthorTag name={post.authorNickname} visa={post.authorVisa} region={post.authorRegion} />
-        <span>{store.commentCount(post.id)} trả lời · {timeAgo(post.createdAt)}</span>
+        <span>{post.commentCount} trả lời · {timeAgo(post.createdAt)}</span>
       </div>
     </Link>
   );
 }
 
 export function CompanyCard({ company }: { company: Company }) {
-  const s = summarize(store.listReviews(company.id));
+  const s = summarize(company.reviews);
   const facts = [s.pay, s.overtime, s.dorm, s.viet].filter(Boolean);
   return (
     <Link to={`/cong-ty/${company.id}`} className="post-card">

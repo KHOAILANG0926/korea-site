@@ -8,8 +8,9 @@ import { useStore } from '../lib/useStore';
 export default function CompanyDetailPage() {
   const { id = '' } = useParams();
   const company = useStore(() => store.getCompany(id), [id]);
-  const reviews = useStore(() => store.listReviews(id), [id]);
+  if (company === undefined) return <div className="page"><Empty text="Đang tải…" /></div>;
   if (!company) return <div className="page"><Empty text="Không tìm thấy công ty." /></div>;
+  const reviews = company.reviews;
   const s = summarize(reviews);
   return (
     <div className="page">

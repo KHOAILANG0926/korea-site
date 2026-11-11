@@ -18,17 +18,21 @@ export default function ReviewWritePage() {
   const [viet, setViet] = useState('');
   const [body, setBody] = useState('');
   const [err, setErr] = useState('');
+  if (profile === undefined) return <div className="page"><p className="note">Đang tải…</p></div>;
   if (!profile) return <div className="page"><h1>Viết đánh giá</h1><NeedProfile /></div>;
 
-  const submit = (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (name.trim().length < 2) { setErr('Nhập tên công ty.'); return; }
     const num = (s: string) => (s.trim() === '' || Number.isNaN(Number(s)) ? null : Number(s));
-    const c = store.addReview(
+    let cid: string;
+    try {
+      cid = await store.addReview(
       { name: name.trim(), region, industry: industry.trim() },
       { monthlyPayManwon: num(pay), overtime: overtime || null, dorm: dorm === '' ? null : dorm === 'yes', vietnameseCount: num(viet), body: body.trim() },
-    );
-    nav(`/cong-ty/${c.id}`, { replace: true });
+      );
+    } catch { setErr('Không đăng được. Thử lại.'); return; }
+    nav(`/cong-ty/${cid}`, { replace: true });
   };
 
   return (

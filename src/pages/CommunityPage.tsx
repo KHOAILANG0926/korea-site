@@ -18,7 +18,7 @@ export default function CommunityPage() {
           <button key={t.code} type="button" className={topic === t.code ? 'on' : ''} onClick={() => setParams({ 'chu-de': t.code })}>{t.label}</button>
         ))}
       </div>
-      {posts.length ? <div className="list">{posts.map((p) => <PostCard key={p.id} post={p} />)}</div> : <Empty text="Chưa có bài viết." />}
+      {posts === undefined ? <Empty text="Đang tải…" /> : posts.length ? <div className="list">{posts.map((p) => <PostCard key={p.id} post={p} />)}</div> : <Empty text="Chưa có bài viết." />}
     </div>
   );
 }

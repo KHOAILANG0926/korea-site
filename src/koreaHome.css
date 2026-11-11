@@ -462,3 +462,4 @@
 .kh-community-card__media--plain svg { width: 34px; height: 34px; }
 /* 바깥 .content가 이미 옆 여백을 주므로 겹치지 않게 */
 .content > .kh-page { padding-left: 0; padding-right: 0; padding-top: 0.5rem; }
+.kh-community--top { margin-bottom: 1.4rem; }

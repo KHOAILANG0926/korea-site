@@ -24,6 +24,7 @@ export type Post = {
   lang: string;
   hostCountry: string;
   createdAt: string;
+  commentCount: number;
 };
 
 export type Comment = {
@@ -41,6 +42,7 @@ export type Company = {
   region: string;
   industry: string;
   hostCountry: string;
+  reviews: Review[];
 };
 
 export type Review = {
@@ -55,13 +57,14 @@ export type Review = {
   createdAt: string;
 };
 
+// Việc gần Bạn 한국 일자리(korea_jobs_public)에서 읽은 값. 비자는 공고에 적힌 글자 그대로.
 export type Job = {
   id: string;
   companyName: string;
   title: string;
   region: string;
   pay: string;
-  visas: VisaCode[];
+  visaText: string;
   koreanLevel: string;
   createdAt: string;
 };

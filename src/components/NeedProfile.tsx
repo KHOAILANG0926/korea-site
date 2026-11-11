@@ -4,8 +4,8 @@ import { Link } from 'react-router-dom';
 export default function NeedProfile() {
   return (
     <div className="section">
-      <p className="note">Bạn cần tạo hồ sơ (biệt danh, visa) trước khi viết.</p>
-      <Link to="/toi" className="btn">Tạo hồ sơ</Link>
+      <p className="note">Bạn cần đăng nhập (tài khoản Việc gần Bạn) và tạo hồ sơ trước khi viết.</p>
+      <Link to="/toi" className="btn">Đăng nhập</Link>
     </div>
   );
 }
