@@ -1,0 +1,83 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import { LocalStore, StoreError, type StorageLike } from './localStore'
+
+const mem = (): StorageLike => { const m = new Map<string, string>(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => void m.set(k, v) } }
+let s: LocalStore; let clock = 1_000_000
+const now = () => clock
+const as = (id: string) => s.switchTo(id)
+let a = '', b = ''
+beforeEach(() => {
+  s = new LocalStore(mem(), now)
+  a = s.signUp({ nickname: 'Anh', country: 'KR', language: 'vi' }).id
+  b = s.signUp({ nickname: 'Bora', country: 'KR', language: 'ko' }).id
+  as(a)
+})
+
+describe('광장·사람 찾기', () => {
+  it('캐릭터는 가입 정보와 따로 저장되고 이름·성별·지역으로 찾는다', () => {
+    as(b); s.saveCharacter({ name: 'Bora', age: 25, gender: 'female', city: 'Seoul' })
+    as(a)
+    expect(s.findPeople({ name: 'bor' }).map((c) => c.memberId)).toEqual([b])
+    expect(s.findPeople({ gender: 'male' })).toEqual([])
+    expect(s.findPeople({ city: 'seo' })).toHaveLength(1)
+  })
+  it('접속 중은 2분 안에 활동한 사람', () => {
+    as(b); s.saveCharacter({ name: 'Bora', age: 25, gender: 'female', city: 'Seoul' }); as(a)
+    expect(s.onlineCharacters()).toHaveLength(1)
+    clock += 3 * 60 * 1000
+    expect(s.onlineCharacters()).toHaveLength(0)
+  })
+})
+
+describe('대화', () => {
+  it('개인 대화는 같은 두 사람이면 한 방을 다시 쓰고, 메시지·읽지 않음이 맞다', () => {
+    const t1 = s.openDirect(b); expect(s.openDirect(b).id).toBe(t1.id)
+    s.send(t1.id, 'xin chào')
+    as(b); expect(s.unreadCount(t1.id)).toBe(1); s.markRead(t1.id); expect(s.unreadCount(t1.id)).toBe(0)
+    expect(s.unreadNotices()).toBe(1)
+  })
+  it('채용·거래 대화는 개인 대화와 따로 만들어진다', () => {
+    expect(s.openDirect(b, 'job', 'listing:x').id).not.toBe(s.openDirect(b).id)
+  })
+  it('자유 대화방: 만들고 참여·나가기', () => {
+    const r = s.createRoom('수다방'); as(b); s.joinRoom(r.id); s.send(r.id, 'hi')
+    expect(s.thread(r.id)!.memberIds).toHaveLength(2); s.leaveRoom(r.id); expect(s.thread(r.id)!.memberIds).toEqual([a])
+  })
+  it('방 구성원이 아니면 보낼 수 없다', () => {
+    const r = s.createRoom('x'); as(b)
+    expect(() => s.send(r.id, 'hi')).toThrowError(StoreError)
+  })
+})
+
+describe('차단·신고·친구', () => {
+  it('차단하면 대화 열기·보내기·사람 찾기에서 서로 사라진다', () => {
+    as(b); s.saveCharacter({ name: 'Bora', age: 25, gender: 'female', city: 'Seoul' }); as(a)
+    const t = s.openDirect(b); s.block(b)
+    expect(() => s.send(t.id, 'x')).toThrowError(/blocked/)
+    expect(() => s.openDirect(b)).toThrowError(/blocked/)
+    expect(s.findPeople({})).toEqual([]); as(b); expect(s.myThreads()).toEqual([])
+  })
+  it('신고는 이유가 있어야 기록된다', () => {
+    expect(() => s.report('member', b, ' ')).toThrowError(/empty/)
+    s.report('member', b, '사기'); expect(s.snapshot().reports).toHaveLength(1)
+  })
+  it('친구 요청→수락', () => {
+    s.requestFriend(b); expect(s.friendsOf()[0].status).toBe('pending-out')
+    as(b); expect(s.friendsOf()[0].status).toBe('pending-in'); s.acceptFriend(a); expect(s.friendsOf()[0].status).toBe('accepted')
+  })
+})
+
+describe('등록·관심·검색', () => {
+  it('등록물은 종류별로 보이고 숨기면 사라지며 검색된다', () => {
+    const l = s.createListing({ kind: 'room', title: '원룸', desc: '역 근처', price: '30만', city: 'Ansan' })
+    s.createListing({ kind: 'job', title: '공장 구인', desc: '', price: '', city: 'Ansan' })
+    expect(s.listings('room')).toHaveLength(1); expect(s.search('역').listings).toHaveLength(1)
+    s.toggleFavorite(`listing:${l.id}`); expect(s.isFavorite(`listing:${l.id}`)).toBe(true)
+    s.hideListing(l.id); expect(s.listings('room')).toHaveLength(0)
+  })
+  it('가입하지 않으면 쓰기가 막힌다', () => { s.signOut(); expect(() => s.createRoom('x')).toThrowError(/not_signed_in/) })
+  it('저장 후 다시 읽어도 유지된다', () => {
+    const st = mem(); const x = new LocalStore(st, now); x.signUp({ nickname: 'Z', country: 'VN', language: 'vi' })
+    expect(new LocalStore(st, now).me()?.nickname).toBe('Z')
+  })
+})

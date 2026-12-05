@@ -1,0 +1,49 @@
+# 데모(브랜치)·운영(master) 배포 — jobi-app vercel-deploy.yml과 같은 방식:
+# GitHub Actions에서 빌드(vercel build)하고 결과만 올린다(vercel deploy --prebuilt). 열쇠는 Secrets의 VERCEL_TOKEN 한 곳.
+name: vercel-deploy
+on:
+  push:
+    branches: ['**']
+  workflow_dispatch:
+concurrency:
+  group: vercel-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  VERCEL_ORG_ID: team_48tvt6TTdvSNgfLZLMM3bcRi
+  PROJECT_NAME: korea-site
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 열쇠 확인
+        run: |
+          if [ -z "$VERCEL_TOKEN" ]; then echo "::error::VERCEL_TOKEN 이 없습니다 (Settings → Secrets → Actions)"; exit 1; fi
+      - name: Vercel 프로젝트 찾기(없으면 만들기)
+        run: |
+          api="https://api.vercel.com"
+          code=$(curl -sS -o p.json -w '%{http_code}' -H "Authorization: Bearer $VERCEL_TOKEN" "$api/v9/projects/$PROJECT_NAME?teamId=$VERCEL_ORG_ID")
+          if [ "$code" = "404" ]; then
+            code=$(curl -sS -o p.json -w '%{http_code}' -X POST -H "Authorization: Bearer $VERCEL_TOKEN" -H "Content-Type: application/json" \
+              -d "{\"name\":\"$PROJECT_NAME\",\"framework\":\"vite\"}" "$api/v11/projects?teamId=$VERCEL_ORG_ID")
+          fi
+          if [ "${code:0:1}" != "2" ]; then echo "::error::프로젝트 조회/생성 실패 $code"; cat p.json; exit 1; fi
+          echo "VERCEL_PROJECT_ID=$(jq -r .id p.json)" >> "$GITHUB_ENV"
+      - name: 종류
+        id: kind
+        run: |
+          if [ "${GITHUB_REF_NAME}" = "master" ]; then echo "env=production" >> "$GITHUB_OUTPUT"; echo "prod=--prod" >> "$GITHUB_OUTPUT";
+          else echo "env=preview" >> "$GITHUB_OUTPUT"; echo "prod=" >> "$GITHUB_OUTPUT"; fi
+      - run: npx --yes vercel@latest pull --yes --environment=${{ steps.kind.outputs.env }} --token "$VERCEL_TOKEN"
+      - run: npx --yes vercel@latest build ${{ steps.kind.outputs.prod }} --token "$VERCEL_TOKEN"
+      - name: 배포
+        run: |
+          npx --yes vercel@latest deploy --prebuilt ${{ steps.kind.outputs.prod }} --token "$VERCEL_TOKEN" >url.txt 2>err.txt || { tail -5 err.txt | sed 's/^/::error::/'; exit 1; }
+          URL=$(tail -1 url.txt)
+          echo "DEPLOY_URL=$URL"
+          echo "### 배포 주소: $URL" >> "$GITHUB_STEP_SUMMARY"

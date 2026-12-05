@@ -1,0 +1,28 @@
+/* 폰 기준 한 벌, PC는 같은 코드를 넓게. 색은 임시(디자인 원본 적용 시 이 변수만 바꾼다). */
+:root { --bg:#fff8f0; --surface:#fff; --ink:#2b2118; --muted:#7a6a5a; --line:#ecdcc8; --primary:#e0793a; --primary-ink:#fff; --radius:14px; font-family: system-ui, -apple-system, 'Noto Sans KR', sans-serif; }
+* { box-sizing: border-box }
+body { margin:0; background:var(--bg); color:var(--ink) }
+.shell { min-height:100vh; max-width:720px; margin:0 auto; display:flex; flex-direction:column }
+.top { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:10px 14px; background:var(--surface); border-bottom:1px solid var(--line); position:sticky; top:0; z-index:5 }
+.brand { font-weight:800; color:var(--primary); text-decoration:none }
+.lang { display:flex; gap:6px; align-items:center }
+.bell { position:relative; text-decoration:none } .bell b { position:absolute; top:-6px; right:-8px; background:#d33; color:#fff; border-radius:9px; font-size:11px; padding:0 5px }
+.banner { background:#fff1cc; color:#6b4e00; font-size:12px; padding:6px 14px }
+.main { flex:1; padding:14px 14px 90px }
+.tabs { position:fixed; bottom:0; left:0; right:0; max-width:720px; margin:0 auto; display:grid; grid-template-columns:repeat(6,1fr); background:var(--surface); border-top:1px solid var(--line) }
+.tabs a { display:flex; flex-direction:column; align-items:center; font-size:11px; padding:6px 0; color:var(--muted); text-decoration:none } .tabs a.on { color:var(--primary); font-weight:700 } .tabs span { font-size:18px }
+h1,h2,h3 { margin:.4em 0 } input,select,textarea,button { font:inherit; padding:8px 10px; border:1px solid var(--line); border-radius:10px; background:#fff } textarea { width:100%; min-height:70px }
+button,.btn { background:var(--primary); color:var(--primary-ink); border:0; cursor:pointer; text-decoration:none; display:inline-block } .link { background:none; color:var(--primary); padding:0 4px }
+label { display:block; margin:8px 0; font-size:14px } label input,label select { display:block; width:100%; margin-top:4px }
+.card { background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); padding:12px; margin:10px 0 } .card.disabled { opacity:.55 }
+.cards,.list { list-style:none; padding:0; margin:8px 0 } .list li { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:8px 0; border-bottom:1px solid var(--line) }
+.row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin:8px 0 } .row input { flex:1; min-width:120px }
+.grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:14px 0 } .svc { display:flex; flex-direction:column; gap:4px; padding:16px; background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); color:var(--ink); text-decoration:none } .svc small { color:var(--muted) }
+.search { display:flex; gap:8px } .search input { flex:1 } .muted { color:var(--muted); font-size:14px } .shortcuts a { color:var(--primary) }
+.stage { position:relative; height:220px; margin:10px 0; border-radius:var(--radius); border:1px solid var(--line); background:linear-gradient(#cfe8ff,#f6ecd5 62%,#d9c9a3); background-size:cover; background-position:center; overflow:hidden }
+.avatar { position:absolute; width:38px; height:38px; border-radius:50%; background:var(--primary); color:#fff; font-weight:700; display:grid; place-items:center; padding:0 } .avatar.me { left:46%; top:62%; background:#3a7bd5; outline:3px solid #fff }
+.msgs { max-height:46vh; overflow:auto; display:flex; flex-direction:column; gap:6px; padding:8px 0 } .msgs p { margin:0; padding:8px 10px; border-radius:12px; max-width:85%; background:#fff; border:1px solid var(--line) } .msgs .mine { align-self:flex-end; background:#ffe6d2 }
+.badge { background:#d33; color:#fff; border-radius:9px; padding:0 6px; font-size:12px }
+.videos { display:flex; gap:6px } .videos video { width:50%; background:#000; border-radius:10px } .call { margin:6px 0 }
+@media (min-width:900px) { .shell { max-width:960px } .tabs { max-width:960px } .grid { grid-template-columns:repeat(4,1fr) } }
+.brand { white-space:nowrap } .btn { padding:8px 12px; border-radius:10px }
