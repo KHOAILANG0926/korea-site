@@ -24,11 +24,17 @@ Like a highway rest stop: a place people want to visit even without a specific n
 
 ## Character
 - Signup information stays in the member profile.
-- In the plaza, users create their own character (name, age, location) in a separate "create my character" screen. Reusing or changing signup info is the user's choice.
+- In the plaza, users freely set their character (name, age, gender, location) in a separate "create my character" screen. Reusing or changing signup info is the user's choice.
+
+## Plaza presentation
+- Not a plain list-style chat: online users appear as characters on a miniature background.
+- Tapping a character opens the profile and starts a chat. Open rooms show their participants.
+- No real-time sync of everyone's position (light movement is local to each screen only).
+- The existing design is kept as a reference draft only. No character/background art or screen implementation until Lee instructs.
 
 ## Excluded / on hold
 - Excluded: games, friend feature (users can move to KakaoTalk/Zalo), purposeless walking/cafe spaces.
 - On hold: one-line status.
 
-## Phase 1 scope
-Character creation, people search, 1:1 chat, open rooms, block/report. No 3D movement.
+## Four basic screens (flows to be finalized in detailed design)
+Character creation, people search, 1:1 chat, open rooms (with block/report). No friend management. No 3D movement.
