@@ -51,3 +51,18 @@ jobs:
           URL=$(tail -1 url.txt)
           echo "DEPLOY_URL=$URL"
           echo "### 배포 주소: $URL" >> "$GITHUB_STEP_SUMMARY"
+      - name: 접속 확인(배포 주소 + 화면 파일)
+        run: |
+          URL=$(tail -1 url.txt)
+          code=$(curl -sS -o index.html -w '%{http_code}' "$URL/")
+          echo "메인 HTTP $code"
+          if [ "$code" = "401" ] || [ "$code" = "403" ]; then
+            echo "### 접속 확인: HTTP $code — Vercel 배포 보호(로그인 필요) 때문에 공개 접속 불가. Vercel → Project → Settings → Deployment Protection 확인 필요" >> "$GITHUB_STEP_SUMMARY"; exit 1
+          fi
+          [ "$code" = "200" ] || { echo "::error::메인 응답 $code"; exit 1; }
+          grep -q '<div id="root">' index.html || { echo "::error::앱 껍데기 없음"; exit 1; }
+          JS=$(grep -o '/assets/index-[^"]*\.js' index.html | head -1)
+          jc=$(curl -sS -o /dev/null -w '%{http_code}' "$URL$JS"); echo "스크립트 $JS HTTP $jc"
+          dc=$(curl -sS -o /dev/null -w '%{http_code}' "$URL/chat/x"); echo "하위 경로 새로고침 HTTP $dc"
+          [ "$jc" = "200" ] && [ "$dc" = "200" ] || { echo "::error::스크립트 $jc / 하위경로 $dc"; exit 1; }
+          echo "### 접속 확인: 메인·스크립트·하위 경로 모두 200 ($URL)" >> "$GITHUB_STEP_SUMMARY"
