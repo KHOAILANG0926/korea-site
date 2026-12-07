@@ -1,5 +1,11 @@
 # WORK_LOG (최근 10개만, 장기 이력은 git)
 
+## 2026-12-07 기본 플랫폼 뼈대
+- 요청: B01~B10 시험 앱 위에 블록 구조·공통 시스템·실제 DB 연결 구조 완성.
+- 변경: platform/blocks 분리, Repo 추상화(Local/Supabase), 핵심 스키마·RLS 마이그레이션, 경계 검사, e2e flows, migrations-apply·배포 env 연결.
+- 검증: typecheck·경계·vitest 21·test:db·build·e2e 11+13 통과(시험 모드). 실제 Supabase·배포·다기기는 미확인.
+- 남은 문제: 전용 Supabase 프로젝트·Secrets·Google OAuth 대표 조치 필요.
+
 ## 2026-12-05 — 1차 앱 구현(DB 없이)
 - 요청: 전용 DB 방향·디자인 원본 없이 진행·통화 조사·번역 처음부터·DB 없는 작업 계속.
 - 변경: 앱 `src/`(core 저장소 어댑터, i18n ko/vi/en+국가 분리, 광장·대화·친구·차단·신고·1:1 WebRTC 통화, 일자리·생활 등록, 내 정보, 관심, 알림, 검색), 시험 15개, e2e/smoke.mjs, ci.yml, vercel-deploy.yml, docs/RESEARCH-infra.md, CHECKLIST 개편.

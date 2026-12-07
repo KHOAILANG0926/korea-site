@@ -1,0 +1,84 @@
+// 화면과 저장소 사이의 유일한 통로. 구현은 둘: LocalRepo(브라우저, 시험용) / SupabaseRepo(전용 DB).
+// 서비스(blocks/*)는 Supabase·localStorage를 직접 만지지 않고 이 인터페이스만 쓴다(자동 검사로 강제).
+import type { Character, Gender, Listing, ListingKind, Member, Message, Notice, Thread } from './types'
+
+export interface AuthUser { id: string; email: string | null }
+export interface ThreadSummary { thread: Thread; title: string; otherId: string | null; last: Message | null; unread: number; memberCount: number }
+export interface FriendEntry { member: Member; status: 'pending-in' | 'pending-out' | 'accepted' }
+export type FriendStatus = 'none' | FriendEntry['status']
+export interface PersonHit { character: Character; online: boolean }
+export interface ConversationData { thread: Thread; members: Member[]; messages: Message[] }
+export interface ReportRow { id: string; reporterId: string; targetKind: string; targetId: string; reason: string; status: string; createdAt: number }
+export interface ProfilePatch { nickname?: string; country?: string; language?: string; bio?: string; seeker?: Member['seeker']; business?: Member['business'] }
+export interface ListingQuery { kinds?: ListingKind[]; query?: string; ownerId?: string }
+export interface NewListing { kind: ListingKind; title: string; desc: string; price: string; city: string; imageUrl?: string | null }
+export interface PeopleQuery { name?: string; gender?: Gender | ''; city?: string }
+
+export interface Repo {
+  readonly mode: 'local' | 'supabase'
+  /** 데이터가 바뀌면(내가 바꿨거나 실시간으로 남이 바꿨거나) 알려 준다. */
+  subscribe(fn: () => void): () => void
+
+  // 로그인·회원
+  session(): Promise<AuthUser | null>
+  signInGoogle(): Promise<void>
+  signInEmail(email: string, password: string): Promise<void>
+  signUpEmail(email: string, password: string, nickname: string): Promise<'signed-in' | 'confirm-email'>
+  signOut(): Promise<void>
+  localMembers?(): Promise<Member[]>
+  localSwitch?(id: string): Promise<void>
+  me(): Promise<Member | null>
+  member(id: string): Promise<Member | null>
+  updateProfile(patch: ProfilePatch): Promise<void>
+  heartbeat(): Promise<void>
+  isAdmin(): Promise<boolean>
+
+  // 광장
+  myCharacter(): Promise<Character | null>
+  saveCharacter(c: { name: string; age: number; gender: Gender; city: string }): Promise<void>
+  findPeople(q: PeopleQuery): Promise<PersonHit[]>
+  onlinePeople(): Promise<PersonHit[]>
+  rooms(): Promise<(Thread & { memberCount: number })[]>
+
+  // 대화
+  openDirect(otherId: string, kind?: 'dm' | 'job' | 'trade', ref?: string | null): Promise<string>
+  createRoom(title: string): Promise<string>
+  joinRoom(threadId: string): Promise<void>
+  leaveRoom(threadId: string): Promise<void>
+  threads(): Promise<ThreadSummary[]>
+  conversation(threadId: string): Promise<ConversationData | null>
+  send(threadId: string, text: string): Promise<void>
+  markRead(threadId: string): Promise<void>
+
+  // 친구·차단·신고
+  friends(): Promise<FriendEntry[]>
+  friendStatus(otherId: string): Promise<FriendStatus>
+  requestFriend(otherId: string): Promise<void>
+  acceptFriend(otherId: string): Promise<void>
+  removeFriend(otherId: string): Promise<void>
+  block(otherId: string): Promise<void>
+  unblock(otherId: string): Promise<void>
+  blocked(): Promise<Member[]>
+  report(kind: 'member' | 'message' | 'listing', targetId: string, reason: string): Promise<void>
+
+  // 등록물(일자리·방·중고·상점)
+  createListing(input: NewListing): Promise<Listing>
+  listings(q?: ListingQuery): Promise<Listing[]>
+  listing(id: string): Promise<Listing | null>
+  hideListing(id: string): Promise<void>
+
+  // 관심·알림
+  favoriteIds(): Promise<string[]>
+  toggleFavorite(ref: string): Promise<void>
+  favoriteListings(): Promise<Listing[]>
+  notices(): Promise<Notice[]>
+  markNoticesRead(): Promise<void>
+
+  // 파일
+  uploadImage(file: File): Promise<string>
+
+  // 관리자
+  adminReports(): Promise<ReportRow[]>
+  adminResolveReport(id: string): Promise<void>
+  adminHideListing(id: string): Promise<void>
+}

@@ -13,5 +13,7 @@ jobs:
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - run: npm run typecheck
+      - run: npm run check:boundaries
       - run: npm test
+      - run: npm run test:db
       - run: npm run build

@@ -1,0 +1,212 @@
+// DB가 연결되기 전의 저장소(브라우저 localStorage). 실제 DB 어댑터가 같은 메서드를 구현해 갈아끼운다.
+// 화면은 이 파일을 직접 쓰지 않고 core/index.ts의 store만 쓴다.
+import { emptyState, type Character, type Favorite, type Gender, type Listing, type ListingKind, type Member, type Message, type State, type Thread, type ThreadKind } from './types'
+
+export interface StorageLike { getItem(k: string): string | null; setItem(k: string, v: string): void }
+const KEY = 'gh_local_state_v1'
+const SESSION_KEY = 'gh_current_member'
+const ONLINE_MS = 2 * 60 * 1000
+
+export { RepoError as StoreError } from './errors'
+import { RepoError as StoreError } from './errors'
+
+let seq = 0
+const newId = (p: string) => `${p}${Date.now().toString(36)}${(seq++).toString(36)}${Math.random().toString(36).slice(2, 6)}`
+
+export class LocalStore {
+  private state: State
+  private listeners = new Set<() => void>()
+  // session: 탭마다 따로 기억하는 '지금 로그인한 회원'(sessionStorage). 없으면 저장 상태의 값을 쓴다(시험용).
+  constructor(private storage: StorageLike, private now: () => number = Date.now, private session: StorageLike | null = null) {
+    this.state = this.load()
+    if (session) { const id = session.getItem(SESSION_KEY); if (id) this.state.currentMemberId = id }
+  }
+  private setCurrent(id: string | null) { this.state.currentMemberId = id; this.session?.setItem(SESSION_KEY, id ?? '') }
+  private load(): State {
+    try { const raw = this.storage.getItem(KEY); if (raw) return { ...emptyState(), ...JSON.parse(raw) } } catch { /* 깨진 저장분은 무시 */ }
+    return emptyState()
+  }
+  /** 다른 탭에서 바뀐 내용을 다시 읽는다. */
+  reload() { const cur = this.state.currentMemberId; this.state = this.load(); if (this.session) this.state.currentMemberId = cur; this.emit() }
+  private save() { this.storage.setItem(KEY, JSON.stringify(this.state)); this.emit() }
+  private emit() { this.listeners.forEach((l) => l()) }
+  subscribe = (fn: () => void) => { this.listeners.add(fn); return () => { this.listeners.delete(fn) } }
+  snapshot = (): State => this.state
+
+  // ── 회원 ──
+  me(): Member | null { return this.state.members.find((m) => m.id === this.state.currentMemberId) ?? null }
+  private requireMe(): Member { const m = this.me(); if (!m) throw new StoreError('not_signed_in'); return m }
+  signUp(input: { nickname: string; country: string; language: string }): Member {
+    const nickname = input.nickname.trim()
+    if (!nickname) throw new StoreError('empty')
+    const m: Member = { id: newId('m'), nickname, country: input.country, language: input.language, bio: '', seeker: null, business: null, createdAt: this.now(), lastSeen: this.now() }
+    this.state.members.push(m); this.setCurrent(m.id); this.save(); return m
+  }
+  switchTo(id: string) { if (this.state.members.some((m) => m.id === id)) { this.setCurrent(id); this.save() } }
+  signOut() { this.setCurrent(null); this.save() }
+  updateProfile(patch: Partial<Pick<Member, 'nickname' | 'country' | 'language' | 'bio' | 'seeker' | 'business'>>) {
+    const m = this.requireMe(); Object.assign(m, patch); this.save()
+  }
+  heartbeat() { const m = this.me(); if (m) { m.lastSeen = this.now(); this.save() } }
+  member(id: string) { return this.state.members.find((m) => m.id === id) ?? null }
+
+  // ── 광장: 캐릭터·사람 찾기 ──
+  saveCharacter(c: { name: string; age: number; gender: Gender; city: string }): Character {
+    const m = this.requireMe()
+    if (!c.name.trim()) throw new StoreError('empty')
+    const next: Character = { memberId: m.id, name: c.name.trim(), age: c.age, gender: c.gender, city: c.city.trim(), updatedAt: this.now() }
+    const i = this.state.characters.findIndex((x) => x.memberId === m.id)
+    if (i >= 0) this.state.characters[i] = next; else this.state.characters.push(next)
+    this.save(); return next
+  }
+  characterOf(memberId: string) { return this.state.characters.find((c) => c.memberId === memberId) ?? null }
+  isOnline(memberId: string) { const m = this.member(memberId); return !!m && this.now() - m.lastSeen < ONLINE_MS }
+  /** 사람 찾기: 이름·성별·지역. 나와 차단 관계인 사람은 제외. */
+  findPeople(q: { name?: string; gender?: Gender | ''; city?: string }): Character[] {
+    const me = this.state.currentMemberId
+    const name = q.name?.trim().toLowerCase(); const city = q.city?.trim().toLowerCase()
+    return this.state.characters.filter((c) => {
+      if (c.memberId === me) return false
+      if (this.isBlockedEither(me, c.memberId)) return false
+      if (name && !c.name.toLowerCase().includes(name)) return false
+      if (q.gender && c.gender !== q.gender) return false
+      if (city && !c.city.toLowerCase().includes(city)) return false
+      return true
+    })
+  }
+  onlineCharacters(): Character[] { return this.state.characters.filter((c) => c.memberId !== this.state.currentMemberId && this.isOnline(c.memberId) && !this.isBlockedEither(this.state.currentMemberId, c.memberId)) }
+
+  // ── 대화 ──
+  private threadFor(kind: ThreadKind, ids: string[], ref: string | null): Thread | undefined {
+    const key = [...ids].sort().join(',')
+    return this.state.threads.find((t) => t.kind === kind && t.ref === ref && [...t.memberIds].sort().join(',') === key)
+  }
+  /** 두 사람 사이 대화(개인·채용·거래 공통). 이미 있으면 그대로 돌려준다. */
+  openDirect(otherId: string, kind: 'dm' | 'job' | 'trade' = 'dm', ref: string | null = null): Thread {
+    const me = this.requireMe()
+    if (otherId === me.id) throw new StoreError('self')
+    if (!this.member(otherId)) throw new StoreError('not_found')
+    if (this.isBlockedEither(me.id, otherId)) throw new StoreError('blocked')
+    const found = this.threadFor(kind, [me.id, otherId], ref); if (found) return found
+    const t: Thread = { id: newId('t'), kind, title: '', memberIds: [me.id, otherId], ref, createdAt: this.now() }
+    this.state.threads.push(t); this.save(); return t
+  }
+  createRoom(title: string): Thread {
+    const me = this.requireMe(); if (!title.trim()) throw new StoreError('empty')
+    const t: Thread = { id: newId('t'), kind: 'group', title: title.trim(), memberIds: [me.id], ref: null, createdAt: this.now() }
+    this.state.threads.push(t); this.save(); return t
+  }
+  joinRoom(threadId: string) {
+    const me = this.requireMe(); const t = this.thread(threadId)
+    if (!t || t.kind !== 'group') throw new StoreError('not_found')
+    if (!t.memberIds.includes(me.id)) { t.memberIds.push(me.id); this.save() }
+  }
+  leaveRoom(threadId: string) {
+    const me = this.requireMe(); const t = this.thread(threadId)
+    if (t && t.kind === 'group') { t.memberIds = t.memberIds.filter((x) => x !== me.id); this.save() }
+  }
+  thread(id: string) { return this.state.threads.find((t) => t.id === id) ?? null }
+  openRooms(): Thread[] { return this.state.threads.filter((t) => t.kind === 'group') }
+  myThreads(): Thread[] {
+    const me = this.state.currentMemberId; if (!me) return []
+    return this.state.threads.filter((t) => t.memberIds.includes(me) && !(t.kind !== 'group' && this.isBlockedEither(me, t.memberIds.find((x) => x !== me) ?? '')))
+      .sort((a, b) => this.lastActivity(b.id) - this.lastActivity(a.id))
+  }
+  private lastActivity(threadId: string) { const ms = this.messagesOf(threadId); return ms.length ? ms[ms.length - 1].createdAt : (this.thread(threadId)?.createdAt ?? 0) }
+  messagesOf(threadId: string): Message[] { return this.state.messages.filter((m) => m.threadId === threadId) }
+  lastMessage(threadId: string): Message | null { const ms = this.messagesOf(threadId); return ms.length ? ms[ms.length - 1] : null }
+  send(threadId: string, text: string): Message {
+    const me = this.requireMe(); const t = this.thread(threadId)
+    if (!t) throw new StoreError('not_found')
+    if (!t.memberIds.includes(me.id)) throw new StoreError('not_member')
+    if (!text.trim()) throw new StoreError('empty')
+    if (t.kind !== 'group') {
+      const other = t.memberIds.find((x) => x !== me.id)
+      if (other && this.isBlockedEither(me.id, other)) throw new StoreError('blocked')
+    }
+    const msg: Message = { id: newId('g'), threadId, senderId: me.id, text: text.trim(), lang: me.language, createdAt: this.now() }
+    this.state.messages.push(msg)
+    for (const id of t.memberIds) if (id !== me.id) this.state.notices.push({ id: newId('n'), memberId: id, text: `${me.nickname}: ${msg.text.slice(0, 60)}`, link: `/chat/${threadId}`, read: false, createdAt: msg.createdAt })
+    this.state.reads[`${threadId}:${me.id}`] = msg.createdAt
+    this.save(); return msg
+  }
+  markRead(threadId: string) {
+    const me = this.me(); if (!me) return
+    this.state.reads[`${threadId}:${me.id}`] = this.now() + 1
+    this.save()
+  }
+  unreadCount(threadId: string): number {
+    const me = this.state.currentMemberId; if (!me) return 0
+    const seen = this.state.reads[`${threadId}:${me}`] ?? 0
+    return this.messagesOf(threadId).filter((m) => m.senderId !== me && m.createdAt > seen).length
+  }
+
+  // ── 친구·차단·신고 ──
+  requestFriend(otherId: string) {
+    const me = this.requireMe(); if (otherId === me.id) throw new StoreError('self')
+    if (this.isBlockedEither(me.id, otherId)) throw new StoreError('blocked')
+    const ex = this.friendEdge(me.id, otherId)
+    if (ex) { if (ex.status === 'pending' && ex.a === otherId) ex.status = 'accepted'; this.save(); return }
+    this.state.friends.push({ a: me.id, b: otherId, status: 'pending' })
+    this.state.notices.push({ id: newId('n'), memberId: otherId, text: `${me.nickname} →`, link: '/me', read: false, createdAt: this.now() })
+    this.save()
+  }
+  acceptFriend(otherId: string) { const me = this.requireMe(); const e = this.friendEdge(me.id, otherId); if (e && e.b === me.id) { e.status = 'accepted'; this.save() } }
+  removeFriend(otherId: string) { const me = this.requireMe(); this.state.friends = this.state.friends.filter((f) => !((f.a === me.id && f.b === otherId) || (f.a === otherId && f.b === me.id))); this.save() }
+  friendEdge(x: string, y: string) { return this.state.friends.find((f) => (f.a === x && f.b === y) || (f.a === y && f.b === x)) ?? null }
+  friendsOf(): { member: Member; status: 'pending-in' | 'pending-out' | 'accepted' }[] {
+    const me = this.state.currentMemberId; if (!me) return []
+    const out: { member: Member; status: 'pending-in' | 'pending-out' | 'accepted' }[] = []
+    for (const f of this.state.friends) {
+      if (f.a !== me && f.b !== me) continue
+      const other = this.member(f.a === me ? f.b : f.a); if (!other) continue
+      out.push({ member: other, status: f.status === 'accepted' ? 'accepted' : f.a === me ? 'pending-out' : 'pending-in' })
+    }
+    return out
+  }
+  block(targetId: string) {
+    const me = this.requireMe(); if (targetId === me.id) throw new StoreError('self')
+    if (!this.state.blocks.some((b) => b.by === me.id && b.target === targetId)) this.state.blocks.push({ by: me.id, target: targetId })
+    this.state.friends = this.state.friends.filter((f) => !((f.a === me.id && f.b === targetId) || (f.a === targetId && f.b === me.id)))
+    this.save()
+  }
+  unblock(targetId: string) { const me = this.requireMe(); this.state.blocks = this.state.blocks.filter((b) => !(b.by === me.id && b.target === targetId)); this.save() }
+  isBlockedEither(x: string | null, y: string | null) { return !!x && !!y && this.state.blocks.some((b) => (b.by === x && b.target === y) || (b.by === y && b.target === x)) }
+  blockedByMe(): Member[] { const me = this.state.currentMemberId; return this.state.blocks.filter((b) => b.by === me).map((b) => this.member(b.target)).filter((m): m is Member => !!m) }
+  report(targetKind: 'member' | 'message' | 'listing', targetId: string, reason: string) {
+    const me = this.requireMe(); if (!reason.trim()) throw new StoreError('empty')
+    this.state.reports.push({ id: newId('r'), reporterId: me.id, targetKind, targetId, reason: reason.trim(), createdAt: this.now() }); this.save()
+  }
+
+  // ── 등록(일자리·생활 공통) ──
+  createListing(input: { kind: ListingKind; title: string; desc: string; price: string; city: string; imageUrl?: string | null }): Listing {
+    const me = this.requireMe(); if (!input.title.trim()) throw new StoreError('empty')
+    const l: Listing = { id: newId('l'), kind: input.kind, ownerId: me.id, title: input.title.trim(), desc: input.desc.trim(), price: input.price.trim(), city: input.city.trim(), imageUrl: input.imageUrl ?? null, hidden: false, createdAt: this.now() }
+    this.state.listings.push(l); this.save(); return l
+  }
+  listings(kind?: ListingKind, query = ''): Listing[] {
+    const q = query.trim().toLowerCase(); const me = this.state.currentMemberId
+    return this.state.listings.filter((l) => !l.hidden && !this.isBlockedEither(me, l.ownerId) && (!kind || l.kind === kind) && (!q || `${l.title} ${l.desc} ${l.city}`.toLowerCase().includes(q))).sort((a, b) => b.createdAt - a.createdAt)
+  }
+  listing(id: string) { return this.state.listings.find((l) => l.id === id) ?? null }
+  hideListing(id: string) { const me = this.requireMe(); const l = this.listing(id); if (l && l.ownerId === me.id) { l.hidden = true; this.save() } }
+  myListings(): Listing[] { const me = this.state.currentMemberId; return this.state.listings.filter((l) => l.ownerId === me && !l.hidden) }
+
+  // ── 관심·알림 ──
+  toggleFavorite(ref: string) {
+    const me = this.requireMe(); const i = this.state.favorites.findIndex((f) => f.memberId === me.id && f.ref === ref)
+    if (i >= 0) this.state.favorites.splice(i, 1); else this.state.favorites.push({ memberId: me.id, ref } as Favorite)
+    this.save()
+  }
+  isFavorite(ref: string) { const me = this.state.currentMemberId; return this.state.favorites.some((f) => f.memberId === me && f.ref === ref) }
+  favorites(): string[] { const me = this.state.currentMemberId; return this.state.favorites.filter((f) => f.memberId === me).map((f) => f.ref) }
+  notices() { const me = this.state.currentMemberId; return this.state.notices.filter((n) => n.memberId === me).sort((a, b) => b.createdAt - a.createdAt) }
+  unreadNotices() { return this.notices().filter((n) => !n.read).length }
+  markNoticesRead() { const me = this.state.currentMemberId; this.state.notices.forEach((n) => { if (n.memberId === me) n.read = true }); this.save() }
+
+  // ── 통합 검색(1차: 등록물·사람) ──
+  search(q: string): { listings: Listing[]; people: Character[]; rooms: Thread[] } {
+    const t = q.trim().toLowerCase(); if (!t) return { listings: [], people: [], rooms: [] }
+    return { listings: this.listings(undefined, t), people: this.findPeople({ name: t }), rooms: this.openRooms().filter((r) => r.title.toLowerCase().includes(t)) }
+  }
+}

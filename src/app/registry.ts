@@ -1,0 +1,12 @@
+// 서비스(블록) 목록은 여기 한 곳. 새 서비스 = blocks/<이름>/ 폴더를 만들고 아래에 한 줄 추가. 다른 파일은 고치지 않는다.
+import type { BlockDef } from '../platform/blocks'
+import { chatBlock } from '../blocks/chat'
+import { financeBlock } from '../blocks/finance'
+import { jobsBlock } from '../blocks/jobs'
+import { livingBlock } from '../blocks/living'
+import { mainBlock } from '../blocks/main'
+import { favoritesBlock, meBlock, noticesBlock } from '../blocks/me'
+import { plazaBlock } from '../blocks/plaza'
+
+// 탭 순서 = 이 배열 순서
+export const BLOCKS: BlockDef[] = [mainBlock, jobsBlock, livingBlock, plazaBlock, financeBlock, chatBlock, meBlock, favoritesBlock, noticesBlock]

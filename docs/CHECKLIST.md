@@ -2,7 +2,7 @@
 
 갱신: 2026-12-05. 규칙: CLAUDE.md. 기준: docs/PLAN.md, 설계: docs/BLUEPRINT.md, 조사: docs/RESEARCH-infra.md.
 문서 작성은 구현 완료가 아니다. 칸 표시: ✔ 완료 / ◐ 일부(로컬 저장) / – 시작 전 / ⛔ 막힘(사유).
-"작동"은 실제 브라우저 점검(e2e/smoke.mjs) 결과. "DB"는 전용 Supabase 연결 뒤에만 가능한 부분. 배포 검증은 운영 도메인 확인 전까지 비움.
+"작동"은 실제 브라우저 점검(e2e/smoke.mjs·flows.mjs, 시험 모드) 결과. "DB"는 전용 Supabase 연결 뒤에만 가능한 부분. 배포 검증은 운영 도메인 확인 전까지 비움.
 
 ## B01~B10 (1차 구현 기준, 대표 지시 2026-12-05)
 | 번호 | 항목 | 문서 | 구현 | 작동 | 서비스 연결 | 필수 검사 | 배포 검증 | DB 필요 |
@@ -21,19 +21,22 @@
 ## 작업 단계(지시 3절)
 1 확인 ✔ / 2 기준 반영 ✔ / 3 재사용 구분 ✔ / 4 연결·업무 흐름 ✔ / 5 블록·데이터 ✔(초안, DB는 전용 프로젝트) / 6 기본 화면·기능 ◐(로컬 저장으로 구현) / 7 실제 화면 검증 ◐(로컬 브라우저 점검 통과, 운영 확인 전) / 8 보완 – 
 
-## 검증 결과 [직접 확인, 2026-12-05]
-- `npm run typecheck`·`npm test`(15개)·`npm run build` 통과.
-- `node e2e/smoke.mjs`: 가입, 언어/국가 따로 전환, 캐릭터, 자유방·1:1 메시지, 사람 찾기, 통화 수신·연결 모두 PASS(11/11).
-- 미확인: GitHub 필수 검사(ci.yml) 실행, 데모/운영 배포, 모바일 실기기.
+## 구조 (2026-12-07 뼈대 개편)
+- `src/platform/`(공통: 회원·권한·국가/언어·i18n·데이터 접근·통화·신고·관리자·등록 화면) / `src/blocks/<main|jobs|living|plaza|finance|chat|me>/`(서비스) / `src/app/registry.ts`(서비스 목록 한 곳).
+- 경계는 `scripts/check-boundaries.mjs`(CI 필수): 블록→다른 블록·app 금지, platform→blocks·app 금지, supabase·브라우저 저장소는 `platform/data`에서만. 새 서비스 = 블록 폴더 + registry 한 줄.
+- 데이터는 `Repo`(비동기) 한 곳: 시험용 `LocalRepo`(브라우저 저장소), 실제용 `SupabaseRepo`(VITE_SUPABASE_URL·ANON_KEY가 있으면 자동 선택).
 
-## DB 없이 계속 진행하는 것 / DB가 있어야 하는 것
-- 계속 진행(DB 불필요): 화면 다듬기, 서비스 모듈 분리, 언어 추가, 통화 UI, 시험 확충, 이미지 자리 연결(원본 받으면).
-- DB 필요: 실제 회원·로그인, 여러 기기 간 대화·접속자 실시간, 서버 저장·RLS, JOBI 한국 일자리 읽기, 번역 서버, 이미지 저장, 알림 푸시, 그룹 통화 토큰.
+## 검증 결과 [직접 확인, 2026-12-07, 시험 모드(브라우저 저장소) 기준]
+- typecheck·경계 검사·vitest 21개·`npm run test:db`(PGlite로 RLS·함수·트리거)·build 통과.
+- `e2e/smoke.mjs` 11/11, `e2e/flows.mjs` 13/13: 등록→내 정보, 검색→상세, 관심→목록→상세, 상세→1:1 대화, 알림→대화, 광장→친구 요청·수락, 차단, 두 탭 1:1 통화 connected.
+- **미확인(전용 Supabase 프로젝트가 없어 못 함)**: 실제 가입·Google 로그인, 실제 DB 읽기/쓰기, 다른 기기·다른 회원 간 데이터 공유, 실시간 대화, 마이그레이션 실제 적용, 이미지 업로드, 다른 기기 통화(신호 교환은 아직 같은 브라우저용 BroadcastChannel), Vercel 배포·접속, 모바일 실기기. SupabaseRepo는 타입 검사만 통과했고 실제 서버에 대해 실행한 적 없음.
+- 미구현: 번역 제공자, 그룹 통화(LiveKit), 푸시, 송금·금융 실거래, JOBI 한국 공고 읽기, 디자인 이미지.
 
 ## 대표 조치 (Supabase 전용 프로젝트)
 1. supabase.com에서 **새 조직(무료)** 만들고 그 안에 새 프로젝트 생성(JOBI 조직과 분리해 청구·장애 분리). 지역은 서울(ap-northeast-2) 권장. 무료 등급 한도는 공식 가격 페이지에서 확인(조사 자료는 2개 프로젝트·DB 500MB·1주 비활동 시 일시정지).
-2. GitHub korea-site → Settings → Secrets → Actions에 등록: `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD`. 값은 채팅에 붙이지 않는다.
-3. 등록했다고만 알려 주시면 마이그레이션 PR(표·RLS·확인 SQL)부터 진행한다.
+2. GitHub korea-site → Settings → Secrets → Actions에 등록: `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD`, `SUPABASE_PROJECT_REF`. 값은 채팅에 붙이지 않는다.
+3. Google 로그인: Google Cloud에서 OAuth 클라이언트(웹)를 만들고, Supabase → Authentication → Providers → Google에 입력, Supabase 리디렉션 URL에 배포 주소를 추가.
+4. 등록했다고만 알려 주시면 마이그레이션(이미 `supabase/migrations/`에 있음)은 master 병합 때 `migrations-apply`가 자동 적용하고, 실제 DB 대상 검증을 진행한다.
 
 ## 승인 링크
 - PR #1(광장 독립·0002 사업 방향 변경 안건·기준 문서·이 구현): https://github.com/KHOAILANG0926/korea-site/pull/1

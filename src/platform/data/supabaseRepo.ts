@@ -1,0 +1,194 @@
+// 전용 Supabase 프로젝트 저장소. 쓰기 권한은 DB의 RLS가 정한다(supabase/migrations). 여기서는 호출만 한다.
+import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+import { RepoError, type RepoErrorCode } from './errors'
+import type { ConversationData, FriendEntry, FriendStatus, ListingQuery, PersonHit, Repo, ReportRow, ThreadSummary } from './repo'
+import type { Character, Listing, Member, Message, Notice, Thread } from './types'
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+type Row = Record<string, any>
+const t = (v: unknown) => (v ? Date.parse(String(v)) : 0)
+const ONLINE_MS = 2 * 60 * 1000
+
+function toMember(r: Row): Member {
+  return { id: r.id, nickname: r.nickname, country: r.country, language: r.language, bio: r.bio ?? '', seeker: r.seeker ?? null, business: r.business ?? null, createdAt: t(r.created_at), lastSeen: t(r.last_seen) }
+}
+const toChar = (r: Row): Character => ({ memberId: r.member_id, name: r.name, age: r.age, gender: r.gender, city: r.city ?? '', updatedAt: t(r.updated_at) })
+const toListing = (r: Row): Listing => ({ id: r.id, kind: r.kind, ownerId: r.owner_id, title: r.title, desc: r.description ?? '', price: r.price ?? '', city: r.city ?? '', imageUrl: r.image_url ?? null, hidden: !!r.hidden, createdAt: t(r.created_at) })
+const toMessage = (r: Row): Message => ({ id: String(r.id), threadId: r.thread_id, senderId: r.sender_id, text: r.body, lang: r.lang, createdAt: t(r.created_at) })
+const toNotice = (r: Row): Notice => ({ id: r.id, memberId: r.member_id, text: r.text, link: r.link ?? null, read: !!r.read, createdAt: t(r.created_at) })
+
+function fail(error: { message: string; code?: string } | null): void {
+  if (!error) return
+  const m = error.message ?? ''
+  const known: RepoErrorCode[] = ['not_signed_in', 'blocked', 'self', 'not_found', 'empty']
+  const hit = known.find((k) => m.includes(k))
+  if (hit) throw new RepoError(hit)
+  if (error.code === '42501' || /row-level security|permission denied/i.test(m)) throw new RepoError('forbidden', m)
+  if (error.code === '23514') throw new RepoError('empty', m) // 길이·형식 검사 위반
+  throw new RepoError('unknown', m)
+}
+const clean = (q: string) => q.replace(/[,()%*\\]/g, ' ').trim()
+
+export function createSupabaseRepo(url: string, anonKey: string): Repo {
+  const sb: SupabaseClient = createClient(url, anonKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } })
+  const listeners = new Set<() => void>()
+  const bump = () => listeners.forEach((l) => l())
+  let channel: ReturnType<SupabaseClient['channel']> | null = null
+  const ensureRealtime = () => {
+    if (channel) return
+    let c = sb.channel('gh-changes')
+    for (const table of ['messages', 'notices', 'thread_members', 'threads', 'friends', 'listings', 'favorites']) c = c.on('postgres_changes', { event: '*', schema: 'public', table }, bump)
+    channel = c.subscribe()
+  }
+  sb.auth.onAuthStateChange(() => bump())
+
+  const uid = async (): Promise<string> => {
+    const { data } = await sb.auth.getSession(); const id = data.session?.user.id
+    if (!id) throw new RepoError('not_signed_in'); return id
+  }
+  const myLang = async () => { const { data } = await sb.from('profiles').select('language').eq('id', await uid()).maybeSingle(); return (data?.language as string) ?? 'ko' }
+  const members = async (ids: string[]): Promise<Map<string, Member>> => {
+    const map = new Map<string, Member>(); if (!ids.length) return map
+    const { data, error } = await sb.from('profiles').select('*').in('id', [...new Set(ids)]); fail(error)
+    for (const r of data ?? []) map.set(r.id, toMember(r)); return map
+  }
+  const mutate = async <T>(fn: () => PromiseLike<{ data?: T; error: any }>): Promise<T | undefined> => { const { data, error } = await fn(); fail(error); bump(); return data }
+
+  const peopleQuery = async (online: boolean, q: { name?: string; gender?: string; city?: string } = {}): Promise<PersonHit[]> => {
+    const me = await uid()
+    let query = sb.from('characters').select('*, profiles!inner(last_seen)').neq('member_id', me).limit(100)
+    if (q.name?.trim()) query = query.ilike('name', `%${clean(q.name)}%`)
+    if (q.gender) query = query.eq('gender', q.gender)
+    if (q.city?.trim()) query = query.ilike('city', `%${clean(q.city)}%`)
+    if (online) query = query.gte('profiles.last_seen', new Date(Date.now() - ONLINE_MS).toISOString())
+    const { data, error } = await query; fail(error)
+    return (data ?? []).map((r: Row) => ({ character: toChar(r), online: Date.now() - t(r.profiles?.last_seen) < ONLINE_MS }))
+  }
+
+  const repo: Repo = {
+    mode: 'supabase',
+    subscribe(fn) { listeners.add(fn); ensureRealtime(); return () => { listeners.delete(fn) } },
+
+    async session() { const { data } = await sb.auth.getSession(); const u = data.session?.user; return u ? { id: u.id, email: u.email ?? null } : null },
+    async signInGoogle() { const { error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: window.location.origin } }); fail(error) },
+    async signInEmail(email, password) { const { error } = await sb.auth.signInWithPassword({ email, password }); fail(error); bump() },
+    async signUpEmail(email, password, nickname) {
+      const { data, error } = await sb.auth.signUp({ email, password, options: { data: { nickname } } }); fail(error); bump()
+      return data.session ? 'signed-in' : 'confirm-email'
+    },
+    async signOut() { await sb.auth.signOut(); bump() },
+    async me() { const { data } = await sb.auth.getSession(); const id = data.session?.user.id; if (!id) return null; const r = await sb.from('profiles').select('*').eq('id', id).maybeSingle(); fail(r.error); return r.data ? toMember(r.data) : null },
+    async member(id) { return (await members([id])).get(id) ?? null },
+    async updateProfile(p) {
+      const patch: Row = {}; for (const [k, v] of Object.entries(p)) if (v !== undefined) patch[k] = v
+      const me = await uid(); await mutate(() => sb.from('profiles').update(patch).eq('id', me))
+    },
+    async heartbeat() { const id = (await sb.auth.getSession()).data.session?.user.id; if (id) await sb.from('profiles').update({ last_seen: new Date().toISOString() }).eq('id', id) },
+    async isAdmin() { const me = await repo.me(); if (!me) return false; const r = await sb.from('profiles').select('role').eq('id', me.id).maybeSingle(); return r.data?.role === 'admin' },
+
+    async myCharacter() { const r = await sb.from('characters').select('*').eq('member_id', await uid()).maybeSingle(); fail(r.error); return r.data ? toChar(r.data) : null },
+    async saveCharacter(c) { await mutate(async () => sb.from('characters').upsert({ member_id: await uid(), name: c.name.trim(), age: c.age, gender: c.gender, city: c.city.trim(), updated_at: new Date().toISOString() })) },
+    findPeople: (q) => peopleQuery(false, q),
+    onlinePeople: () => peopleQuery(true),
+    async rooms() {
+      const { data, error } = await sb.from('threads').select('*, thread_members(count)').eq('kind', 'group').order('created_at', { ascending: false }).limit(50); fail(error)
+      return (data ?? []).map((r: Row) => ({ id: r.id, kind: 'group' as const, title: r.title, memberIds: [], ref: r.ref ?? null, createdAt: t(r.created_at), memberCount: r.thread_members?.[0]?.count ?? 0 }))
+    },
+
+    async openDirect(otherId, kind = 'dm', ref = null) { const { data, error } = await sb.rpc('open_direct', { other: otherId, p_kind: kind, p_ref: ref }); fail(error); bump(); return data as string },
+    async createRoom(title) { const { data, error } = await sb.rpc('create_room', { p_title: title }); fail(error); bump(); return data as string },
+    async joinRoom(threadId) { const me = await uid(); const r = await sb.from('thread_members').upsert({ thread_id: threadId, member_id: me }, { onConflict: 'thread_id,member_id', ignoreDuplicates: true }); fail(r.error); bump() },
+    async leaveRoom(threadId) { const me = await uid(); await mutate(() => sb.from('thread_members').delete().eq('thread_id', threadId).eq('member_id', me)) },
+    async threads() {
+      const me = await uid()
+      const { data, error } = await sb.from('thread_members').select('last_read_at, threads(id, kind, title, ref, created_at, thread_members(member_id))').eq('member_id', me); fail(error)
+      const rows = (data ?? []).filter((r: Row) => r.threads)
+      const ids = rows.map((r: Row) => r.threads.id as string)
+      const msgs: Message[] = []
+      if (ids.length) { const m = await sb.from('messages').select('*').in('thread_id', ids).order('id', { ascending: false }).limit(400); fail(m.error); msgs.push(...(m.data ?? []).map(toMessage)) }
+      const others = rows.map((r: Row) => r.threads.kind === 'group' ? null : (r.threads.thread_members as Row[]).map((x) => x.member_id as string).find((x) => x !== me) ?? null)
+      const names = await members(others.filter((x: string | null): x is string => !!x))
+      const out: ThreadSummary[] = rows.map((r: Row, i: number) => {
+        const th = r.threads; const mine = msgs.filter((m) => m.threadId === th.id); const seen = t(r.last_read_at)
+        const thread: Thread = { id: th.id, kind: th.kind, title: th.title, memberIds: (th.thread_members as Row[]).map((x) => x.member_id), ref: th.ref ?? null, createdAt: t(th.created_at) }
+        return { thread, title: th.kind === 'group' ? th.title : (others[i] ? names.get(others[i]!)?.nickname ?? '?' : '?'), otherId: others[i], last: mine[0] ?? null, unread: mine.filter((m) => m.senderId !== me && m.createdAt > seen).length, memberCount: thread.memberIds.length }
+      })
+      return out.sort((a, b) => (b.last?.createdAt ?? b.thread.createdAt) - (a.last?.createdAt ?? a.thread.createdAt))
+    },
+    async conversation(threadId): Promise<ConversationData | null> {
+      const th = await sb.from('threads').select('*, thread_members(member_id)').eq('id', threadId).maybeSingle(); fail(th.error)
+      if (!th.data) return null
+      const me = await uid(); const ids = (th.data.thread_members as Row[]).map((x) => x.member_id as string)
+      if (!ids.includes(me)) return null
+      const ms = await sb.from('messages').select('*').eq('thread_id', threadId).order('id', { ascending: true }).limit(500); fail(ms.error)
+      const map = await members(ids)
+      return { thread: { id: th.data.id, kind: th.data.kind, title: th.data.title, memberIds: ids, ref: th.data.ref ?? null, createdAt: t(th.data.created_at) }, members: [...map.values()], messages: (ms.data ?? []).map(toMessage) }
+    },
+    async send(threadId, text) {
+      if (!text.trim()) throw new RepoError('empty')
+      await mutate(async () => sb.from('messages').insert({ thread_id: threadId, body: text.trim(), lang: await myLang() }))
+    },
+    async markRead(threadId) { const me = await uid(); await sb.from('thread_members').update({ last_read_at: new Date().toISOString() }).eq('thread_id', threadId).eq('member_id', me) },
+
+    async friends(): Promise<FriendEntry[]> {
+      const me = await uid()
+      const { data, error } = await sb.from('friends').select('*').or(`a_id.eq.${me},b_id.eq.${me}`); fail(error)
+      const rows = data ?? []; const map = await members(rows.map((r: Row) => (r.a_id === me ? r.b_id : r.a_id)))
+      return rows.flatMap((r: Row) => { const m = map.get(r.a_id === me ? r.b_id : r.a_id); return m ? [{ member: m, status: r.status === 'accepted' ? 'accepted' as const : r.a_id === me ? 'pending-out' as const : 'pending-in' as const }] : [] })
+    },
+    async friendStatus(otherId): Promise<FriendStatus> {
+      const me = await uid()
+      const { data, error } = await sb.from('friends').select('*').or(`and(a_id.eq.${me},b_id.eq.${otherId}),and(a_id.eq.${otherId},b_id.eq.${me})`).maybeSingle(); fail(error)
+      return !data ? 'none' : data.status === 'accepted' ? 'accepted' : data.a_id === me ? 'pending-out' : 'pending-in'
+    },
+    async requestFriend(otherId) { await mutate(async () => sb.from('friends').insert({ a_id: await uid(), b_id: otherId })) },
+    async acceptFriend(otherId) { const me = await uid(); await mutate(() => sb.from('friends').update({ status: 'accepted' }).eq('a_id', otherId).eq('b_id', me)) },
+    async removeFriend(otherId) { const me = await uid(); await mutate(() => sb.from('friends').delete().or(`and(a_id.eq.${me},b_id.eq.${otherId}),and(a_id.eq.${otherId},b_id.eq.${me})`)) },
+    async block(otherId) { await mutate(async () => sb.from('blocks').insert({ blocker_id: await uid(), blocked_id: otherId })) },
+    async unblock(otherId) { const me = await uid(); await mutate(() => sb.from('blocks').delete().eq('blocker_id', me).eq('blocked_id', otherId)) },
+    async blocked() { const { data, error } = await sb.from('blocks').select('blocked_id'); fail(error); return [...(await members((data ?? []).map((r: Row) => r.blocked_id))).values()] },
+    async report(kind, targetId, reason) { if (!reason.trim()) throw new RepoError('empty'); await mutate(async () => sb.from('reports').insert({ reporter_id: await uid(), target_kind: kind, target_id: targetId, reason: reason.trim() })) },
+
+    async createListing(i) {
+      if (!i.title.trim()) throw new RepoError('empty')
+      const { data, error } = await sb.from('listings').insert({ owner_id: await uid(), kind: i.kind, title: i.title.trim(), description: i.desc.trim(), price: i.price.trim(), city: i.city.trim(), image_url: i.imageUrl ?? null }).select().single()
+      fail(error); bump(); return toListing(data!)
+    },
+    async listings(q: ListingQuery = {}) {
+      let query = sb.from('listings').select('*').eq('hidden', false).order('created_at', { ascending: false }).limit(100)
+      if (q.kinds?.length) query = query.in('kind', q.kinds)
+      if (q.ownerId) query = query.eq('owner_id', q.ownerId)
+      const text = clean(q.query ?? ''); if (text) query = query.or(`title.ilike.%${text}%,description.ilike.%${text}%,city.ilike.%${text}%`)
+      const { data, error } = await query; fail(error); return (data ?? []).map(toListing)
+    },
+    async listing(id) { const { data, error } = await sb.from('listings').select('*').eq('id', id).maybeSingle(); fail(error); return data ? toListing(data) : null },
+    async hideListing(id) { await mutate(() => sb.from('listings').update({ hidden: true }).eq('id', id)) },
+
+    async favoriteIds() { const { data, error } = await sb.from('favorites').select('ref'); fail(error); return (data ?? []).map((r: Row) => r.ref as string) },
+    async toggleFavorite(ref) {
+      const me = await uid(); const has = await sb.from('favorites').select('ref').eq('member_id', me).eq('ref', ref).maybeSingle(); fail(has.error)
+      if (has.data) await mutate(() => sb.from('favorites').delete().eq('member_id', me).eq('ref', ref)); else await mutate(() => sb.from('favorites').insert({ member_id: me, ref }))
+    },
+    async favoriteListings() {
+      const ids = (await repo.favoriteIds()).filter((r) => r.startsWith('listing:')).map((r) => r.slice(8)); if (!ids.length) return []
+      const { data, error } = await sb.from('listings').select('*').in('id', ids).eq('hidden', false); fail(error); return (data ?? []).map(toListing)
+    },
+    async notices() { const { data, error } = await sb.from('notices').select('*').order('created_at', { ascending: false }).limit(50); fail(error); return (data ?? []).map(toNotice) },
+    async markNoticesRead() { await mutate(async () => sb.from('notices').update({ read: true }).eq('member_id', await uid()).eq('read', false)) },
+
+    async uploadImage(file) {
+      const me = await uid(); const ext = (file.name.split('.').pop() ?? 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 5) || 'jpg'
+      const path = `${me}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`
+      const up = await sb.storage.from('media').upload(path, file, { contentType: file.type || undefined }); fail(up.error as any)
+      return sb.storage.from('media').getPublicUrl(path).data.publicUrl
+    },
+
+    async adminReports(): Promise<ReportRow[]> {
+      const { data, error } = await sb.from('reports').select('*').order('created_at', { ascending: false }).limit(100); fail(error)
+      return (data ?? []).map((r: Row) => ({ id: r.id, reporterId: r.reporter_id, targetKind: r.target_kind, targetId: r.target_id, reason: r.reason, status: r.status, createdAt: t(r.created_at) }))
+    },
+    async adminResolveReport(id) { await mutate(() => sb.from('reports').update({ status: 'resolved' }).eq('id', id)) },
+    async adminHideListing(id) { await mutate(() => sb.from('listings').update({ hidden: true }).eq('id', id)) },
+  }
+  return repo
+}

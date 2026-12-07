@@ -1,0 +1,80 @@
+// DB 설정이 없을 때(개발·단위 시험) 쓰는 저장소: 브라우저 localStorage. 실제 서비스 검증으로 치지 않는다.
+import { LocalStore, type StorageLike } from './localStore'
+import { RepoError } from './errors'
+import type { ConversationData, FriendEntry, FriendStatus, ListingQuery, PersonHit, Repo, ReportRow, ThreadSummary } from './repo'
+import type { Listing, Member } from './types'
+
+export function createLocalRepo(storage: StorageLike, session: StorageLike | null = null, now: () => number = Date.now): Repo & { store: LocalStore } {
+  const s = new LocalStore(storage, now, session)
+  const needMe = () => { const m = s.me(); if (!m) throw new RepoError('not_signed_in'); return m }
+  const ok = async <T>(fn: () => T): Promise<T> => fn()
+  const hits = (cs: ReturnType<LocalStore['findPeople']>): PersonHit[] => cs.map((character) => ({ character, online: s.isOnline(character.memberId) }))
+  const repo: Repo & { store: LocalStore } = {
+    store: s, mode: 'local',
+    subscribe: s.subscribe,
+    session: () => ok(() => { const m = s.me(); return m ? { id: m.id, email: null } : null }),
+    signInGoogle: () => Promise.reject(new RepoError('unsupported', 'google')),
+    signInEmail: () => Promise.reject(new RepoError('unsupported', 'email')),
+    signUpEmail: (_e, _p, nickname) => ok(() => { s.signUp({ nickname, country: 'KR', language: 'ko' }); return 'signed-in' as const }),
+    signOut: () => ok(() => s.signOut()),
+    localMembers: () => ok(() => s.snapshot().members),
+    localSwitch: (id) => ok(() => s.switchTo(id)),
+    me: () => ok(() => s.me()),
+    member: (id) => ok(() => s.member(id)),
+    updateProfile: (p) => ok(() => s.updateProfile(p)),
+    heartbeat: () => ok(() => s.heartbeat()),
+    isAdmin: () => ok(() => false),
+
+    myCharacter: () => ok(() => { const m = s.me(); return m ? s.characterOf(m.id) : null }),
+    saveCharacter: (c) => ok(() => void s.saveCharacter(c)),
+    findPeople: (q) => ok(() => hits(s.findPeople(q))),
+    onlinePeople: () => ok(() => hits(s.onlineCharacters())),
+    rooms: () => ok(() => s.openRooms().map((t) => ({ ...t, memberCount: t.memberIds.length }))),
+
+    openDirect: (id, kind = 'dm', ref = null) => ok(() => s.openDirect(id, kind, ref).id),
+    createRoom: (t) => ok(() => s.createRoom(t).id),
+    joinRoom: (id) => ok(() => s.joinRoom(id)),
+    leaveRoom: (id) => ok(() => s.leaveRoom(id)),
+    threads: () => ok((): ThreadSummary[] => {
+      const me = needMe()
+      return s.myThreads().map((thread) => {
+        const otherId = thread.kind === 'group' ? null : thread.memberIds.find((x) => x !== me.id) ?? null
+        return { thread, title: thread.kind === 'group' ? thread.title : (otherId ? s.member(otherId)?.nickname ?? '?' : '?'), otherId, last: s.lastMessage(thread.id), unread: s.unreadCount(thread.id), memberCount: thread.memberIds.length }
+      })
+    }),
+    conversation: (id) => ok((): ConversationData | null => {
+      const thread = s.thread(id); const me = s.me(); if (!thread || !me || !thread.memberIds.includes(me.id)) return null
+      return { thread, members: thread.memberIds.map((x) => s.member(x)).filter((m): m is Member => !!m), messages: s.messagesOf(id) }
+    }),
+    send: (id, t) => ok(() => void s.send(id, t)),
+    markRead: (id) => ok(() => s.markRead(id)),
+
+    friends: () => ok((): FriendEntry[] => s.friendsOf()),
+    friendStatus: (other) => ok((): FriendStatus => { const me = needMe(); const e = s.friendEdge(me.id, other); return !e ? 'none' : e.status === 'accepted' ? 'accepted' : e.a === me.id ? 'pending-out' : 'pending-in' }),
+    requestFriend: (id) => ok(() => s.requestFriend(id)),
+    acceptFriend: (id) => ok(() => s.acceptFriend(id)),
+    removeFriend: (id) => ok(() => s.removeFriend(id)),
+    block: (id) => ok(() => s.block(id)),
+    unblock: (id) => ok(() => s.unblock(id)),
+    blocked: () => ok(() => s.blockedByMe()),
+    report: (k, id, r) => ok(() => s.report(k, id, r)),
+
+    createListing: (i) => ok(() => { const l = s.createListing(i); if (i.imageUrl) { l.imageUrl = i.imageUrl } return l }),
+    listings: (q: ListingQuery = {}) => ok(() => s.listings(undefined, q.query ?? '').filter((l) => (!q.kinds || q.kinds.includes(l.kind)) && (!q.ownerId || l.ownerId === q.ownerId))),
+    listing: (id) => ok(() => s.listing(id)),
+    hideListing: (id) => ok(() => s.hideListing(id)),
+
+    favoriteIds: () => ok(() => s.favorites()),
+    toggleFavorite: (ref) => ok(() => s.toggleFavorite(ref)),
+    favoriteListings: () => ok(() => s.favorites().filter((r) => r.startsWith('listing:')).map((r) => s.listing(r.slice(8))).filter((l): l is Listing => !!l && !l.hidden)),
+    notices: () => ok(() => s.notices()),
+    markNoticesRead: () => ok(() => s.markNoticesRead()),
+
+    uploadImage: (file) => new Promise((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(String(r.result)); r.onerror = () => reject(new RepoError('unknown')); r.readAsDataURL(file) }),
+
+    adminReports: () => ok((): ReportRow[] => []),
+    adminResolveReport: () => ok(() => undefined),
+    adminHideListing: () => ok(() => undefined),
+  }
+  return repo
+}

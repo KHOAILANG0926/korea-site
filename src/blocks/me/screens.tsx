@@ -1,0 +1,55 @@
+import { useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { useAsync, useRepo, useSession } from '../../platform/data/provider'
+import { COUNTRIES, LANGS, languageName, regionName, useI18n } from '../../platform/i18n'
+import Gate from '../../platform/ui/Gate'
+
+export function Me() {
+  const { t, language } = useI18n(); const repo = useRepo(); const { me } = useSession()
+  const friends = useAsync((r) => r.friends(), []); const blocked = useAsync((r) => r.blocked(), []); const mine = useAsync(async (r) => (me ? r.listings({ ownerId: me.id }) : []), [me?.id])
+  const admin = useAsync((r) => r.isAdmin(), [me?.id])
+  const [p, setP] = useState<{ bio: string; headline: string; visa: string; biz: string } | null>(null); const [saved, setSaved] = useState(false)
+  const v = p ?? { bio: me?.bio ?? '', headline: me?.seeker?.headline ?? '', visa: me?.seeker?.visa ?? '', biz: me?.business?.name ?? '' }
+  return (
+    <Gate>
+      {me && <section>
+        <h2>{t('me.title')}</h2>
+        <div className="card"><h3>{t('me.account')}</h3>
+          <label>{t('auth.nickname')}<input data-testid="me-nick" defaultValue={me.nickname} onBlur={(e) => { if (e.target.value.trim() && e.target.value !== me.nickname) void repo.updateProfile({ nickname: e.target.value.trim() }) }} /></label>
+          <label>{t('settings.country')}<select value={me.country} onChange={(e) => void repo.updateProfile({ country: e.target.value })}>{COUNTRIES.map((c) => <option key={c} value={c}>{regionName(language, c)}</option>)}</select></label>
+          <label>{t('settings.language')}<select value={me.language} onChange={(e) => void repo.updateProfile({ language: e.target.value })}>{LANGS.map((l) => <option key={l} value={l}>{languageName(language, l)}</option>)}</select></label>
+          <label>{t('me.bio')}<textarea value={v.bio} onChange={(e) => setP({ ...v, bio: e.target.value })} /></label>
+        </div>
+        <div className="card"><h3>{t('me.seeker')}</h3>
+          <label>{t('me.headline')}<input value={v.headline} onChange={(e) => setP({ ...v, headline: e.target.value })} /></label>
+          <label>{t('me.visa')}<input value={v.visa} onChange={(e) => setP({ ...v, visa: e.target.value })} /></label>
+        </div>
+        <div className="card"><h3>{t('me.business')}</h3><label>{t('me.bizName')}<input value={v.biz} onChange={(e) => setP({ ...v, biz: e.target.value })} /></label></div>
+        <button data-testid="me-save" onClick={() => void repo.updateProfile({ bio: v.bio, seeker: v.headline || v.visa ? { headline: v.headline, visa: v.visa } : null, business: v.biz ? { name: v.biz } : null }).then(() => { setP(null); setSaved(true) })}>{t('common.save')}</button>{saved && <small data-testid="me-saved"> ✓</small>}
+        <div className="card"><h3>{t('me.plaza')}</h3><Link to="/plaza">{t('plaza.character')}</Link></div>
+        <div className="card"><h3>{t('me.friends')}</h3>
+          {(friends.data ?? []).length === 0 && <p className="muted">{t('common.none')}</p>}
+          <ul className="list">{(friends.data ?? []).map(({ member, status }) => <li key={member.id} data-testid="friend"><span>{member.nickname} <small>{status === 'accepted' ? '✓' : status === 'pending-in' ? t('me.friendIn') : t('me.friendOut')}</small></span>
+            <span>{status === 'pending-in' && <button data-testid="friend-accept" onClick={() => void repo.acceptFriend(member.id)}>{t('me.accept')}</button>}{status === 'accepted' && <button onClick={() => void repo.openDirect(member.id).then((id) => { window.location.assign(`/chat/${id}`) })}>{t('plaza.dm')}</button>}<button onClick={() => void repo.removeFriend(member.id)}>{t('me.remove')}</button></span></li>)}</ul>
+        </div>
+        <div className="card"><h3>{t('me.blocked')}</h3><ul className="list">{(blocked.data ?? []).map((m) => <li key={m.id}><span>{m.nickname}</span><button onClick={() => void repo.unblock(m.id)}>{t('common.unblock')}</button></li>)}</ul></div>
+        <div className="card"><h3>{t('me.activity')} · {t('common.mine')}</h3>
+          <ul className="list">{(mine.data ?? []).map((l) => <li key={l.id} data-testid="my-listing"><Link to={`/${l.kind === 'job' ? 'jobs' : 'living'}/${l.id}`}>{l.title}</Link><button onClick={() => void repo.hideListing(l.id)}>{t('common.hide')}</button></li>)}</ul></div>
+        <p><Link to="/favorites">♡ {t('nav.favorites')}</Link> · <Link to="/notices">🔔 {t('nav.notices')}</Link> · <Link to="/auth">{t('auth.title')}</Link>{admin.data && <> · <Link to="/admin" data-testid="admin-link">{t('admin.title')}</Link></>}</p>
+      </section>}
+    </Gate>
+  )
+}
+
+export function Favorites() {
+  const { t } = useI18n(); const repo = useRepo(); const items = useAsync((r) => r.favoriteListings(), [])
+  return <Gate><section><h2>{t('favorites.title')}</h2>{(items.data ?? []).length === 0 && !items.loading && <p className="muted">{t('common.none')}</p>}
+    <ul className="list">{(items.data ?? []).map((l) => <li key={l.id} data-testid="favorite"><Link to={`/${l.kind === 'job' ? 'jobs' : 'living'}/${l.id}`}>{l.title}</Link><button onClick={() => void repo.toggleFavorite(`listing:${l.id}`)}>♥</button></li>)}</ul></section></Gate>
+}
+
+export function Notices() {
+  const { t } = useI18n(); const repo = useRepo(); const nav = useNavigate(); const list = useAsync((r) => r.notices(), [])
+  return <Gate><section><h2>{t('notices.title')}</h2><button onClick={() => void repo.markNoticesRead()}>{t('notices.markRead')}</button>
+    {(list.data ?? []).length === 0 && !list.loading && <p className="muted">{t('common.none')}</p>}
+    <ul className="list">{(list.data ?? []).map((n) => <li key={n.id} data-testid="notice" style={{ fontWeight: n.read ? 400 : 700 }}><a href={n.link ?? '#'} onClick={(e) => { e.preventDefault(); if (n.link) nav(n.link) }}>{n.text}</a></li>)}</ul></section></Gate>
+}
