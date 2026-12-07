@@ -5,7 +5,7 @@ const wait = (ms = 60) => new Promise((r) => setTimeout(r, ms))
 describe('공통 실시간(로컬 구현)', () => {
   it('보낸 사람 외에게 전달, 주제 분리', async () => {
     const a = createLocalRealtime(); const b = createLocalRealtime(); const got: unknown[] = []; const other: unknown[] = []
-    b.on('t1', 'signal', (p) => got.push(p)); b.on('t2', 'signal', (p) => other.push(p)); a.on('t1', 'signal', (p) => got.push('self'))
+    b.on('t1', 'signal', (p) => got.push(p)); b.on('t2', 'signal', (p) => other.push(p)); a.on('t1', 'signal', () => got.push('self'))
     a.send('t1', 'signal', { x: 1 }); await wait()
     expect(got).toEqual([{ x: 1 }]); expect(other).toEqual([])
   })
