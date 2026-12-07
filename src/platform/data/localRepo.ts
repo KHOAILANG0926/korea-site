@@ -1,6 +1,7 @@
 // DB 설정이 없을 때(개발·단위 시험) 쓰는 저장소: 브라우저 localStorage. 실제 서비스 검증으로 치지 않는다.
 import { LocalStore, type StorageLike } from './localStore'
 import { RepoError } from './errors'
+import { createLocalRealtime } from './realtime'
 import type { ConversationData, FriendEntry, FriendStatus, ListingQuery, PersonHit, Repo, ReportRow, ThreadSummary } from './repo'
 import type { Listing, Member } from './types'
 
@@ -10,7 +11,7 @@ export function createLocalRepo(storage: StorageLike, session: StorageLike | nul
   const ok = async <T>(fn: () => T): Promise<T> => fn()
   const hits = (cs: ReturnType<LocalStore['findPeople']>): PersonHit[] => cs.map((character) => ({ character, online: s.isOnline(character.memberId) }))
   const repo: Repo & { store: LocalStore } = {
-    store: s, mode: 'local',
+    store: s, mode: 'local', realtime: createLocalRealtime(),
     subscribe: s.subscribe,
     session: () => ok(() => { const m = s.me(); return m ? { id: m.id, email: null } : null }),
     signInGoogle: () => Promise.reject(new RepoError('unsupported', 'google')),

@@ -1,4 +1,5 @@
-// 통화 신호 전달. 지금은 같은 브라우저 안(BroadcastChannel). 서버 연결 뒤에는 Supabase Realtime으로 같은 인터페이스를 구현한다.
+import { threadTopic, type Realtime } from '../data/realtime'
+
 export type Signal =
   | { type: 'offer'; threadId: string; from: string; media: 'voice' | 'video'; sdp: string }
   | { type: 'answer'; threadId: string; from: string; sdp: string }
@@ -7,10 +8,8 @@ export type Signal =
 
 export interface Signaling { send(s: Signal): void; onSignal(fn: (s: Signal) => void): () => void }
 
-export function broadcastSignaling(): Signaling {
-  const ch = new BroadcastChannel('gh-calls')
-  return {
-    send: (s) => ch.postMessage(s),
-    onSignal(fn) { const h = (e: MessageEvent<Signal>) => fn(e.data); ch.addEventListener('message', h); return () => ch.removeEventListener('message', h) },
-  }
+/** 통화 신호는 공통 실시간 연결(platform/data/realtime)로 보낸다. 대화방 하나 = 주제 하나. */
+export function realtimeSignaling(rt: Realtime, threadId: string): Signaling {
+  const topic = threadTopic(threadId)
+  return { send: (s) => rt.send(topic, 'signal', s), onSignal: (fn) => rt.on(topic, 'signal', fn) }
 }

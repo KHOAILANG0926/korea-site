@@ -1,4 +1,5 @@
 // 전용 Supabase 프로젝트 저장소. 쓰기 권한은 DB의 RLS가 정한다(supabase/migrations). 여기서는 호출만 한다.
+import { createSupabaseRealtime } from './realtime'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { RepoError, type RepoErrorCode } from './errors'
 import type { ConversationData, FriendEntry, FriendStatus, ListingQuery, PersonHit, Repo, ReportRow, ThreadSummary } from './repo'
@@ -33,12 +34,15 @@ export function createSupabaseRepo(url: string, anonKey: string): Repo {
   const sb: SupabaseClient = createClient(url, anonKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } })
   const listeners = new Set<() => void>()
   const bump = () => listeners.forEach((l) => l())
-  let channel: ReturnType<SupabaseClient['channel']> | null = null
+  const rt = createSupabaseRealtime(sb)
+  const TABLES = ['messages', 'notices', 'thread_members', 'threads', 'friends', 'listings', 'favorites'] as const
+  let started = false
+  let trackedId = ''; let untrack: (() => void) | null = null
+  let present = new Set<string>() // 광장 접속자(presence). 공통 실시간 연결 'app' 주제.
   const ensureRealtime = () => {
-    if (channel) return
-    let c = sb.channel('gh-changes')
-    for (const table of ['messages', 'notices', 'thread_members', 'threads', 'friends', 'listings', 'favorites']) c = c.on('postgres_changes', { event: '*', schema: 'public', table }, bump)
-    channel = c.subscribe()
+    if (started) return; started = true
+    rt.changes(TABLES, bump)
+    rt.presence('app', (keys) => { present = new Set(keys); bump() })
   }
   sb.auth.onAuthStateChange(() => bump())
 
@@ -62,11 +66,16 @@ export function createSupabaseRepo(url: string, anonKey: string): Repo {
     if (q.city?.trim()) query = query.ilike('city', `%${clean(q.city)}%`)
     if (online) query = query.gte('profiles.last_seen', new Date(Date.now() - ONLINE_MS).toISOString())
     const { data, error } = await query; fail(error)
-    return (data ?? []).map((r: Row) => ({ character: toChar(r), online: Date.now() - t(r.profiles?.last_seen) < ONLINE_MS }))
+    const rows: Row[] = [...(data ?? [])]
+    if (online && present.size) { // 지금 접속 중(presence)인데 마지막 접속 시각이 늦은 사람도 포함
+      const extra = [...present].filter((id) => id !== me && !rows.some((r) => r.member_id === id))
+      if (extra.length) { const { data: d2, error: e2 } = await sb.from('characters').select('*, profiles!inner(last_seen)').in('member_id', extra); fail(e2); rows.push(...(d2 ?? [])) }
+    }
+    return rows.map((r: Row) => ({ character: toChar(r), online: present.has(r.member_id) || Date.now() - t(r.profiles?.last_seen) < ONLINE_MS }))
   }
 
   const repo: Repo = {
-    mode: 'supabase',
+    mode: 'supabase', realtime: rt,
     subscribe(fn) { listeners.add(fn); ensureRealtime(); return () => { listeners.delete(fn) } },
 
     async session() { const { data } = await sb.auth.getSession(); const u = data.session?.user; return u ? { id: u.id, email: u.email ?? null } : null },
@@ -83,7 +92,7 @@ export function createSupabaseRepo(url: string, anonKey: string): Repo {
       const patch: Row = {}; for (const [k, v] of Object.entries(p)) if (v !== undefined) patch[k] = v
       const me = await uid(); await mutate(() => sb.from('profiles').update(patch).eq('id', me))
     },
-    async heartbeat() { const id = (await sb.auth.getSession()).data.session?.user.id; if (id) await sb.from('profiles').update({ last_seen: new Date().toISOString() }).eq('id', id) },
+    async heartbeat() { const id = (await sb.auth.getSession()).data.session?.user.id; if (id && trackedId !== id) { untrack?.(); trackedId = id; untrack = rt.track('app', id) } if (id) await sb.from('profiles').update({ last_seen: new Date().toISOString() }).eq('id', id) },
     async isAdmin() { const me = await repo.me(); if (!me) return false; const r = await sb.from('profiles').select('role').eq('id', me.id).maybeSingle(); return r.data?.role === 'admin' },
 
     async myCharacter() { const r = await sb.from('characters').select('*').eq('member_id', await uid()).maybeSingle(); fail(r.error); return r.data ? toChar(r.data) : null },

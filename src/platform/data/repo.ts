@@ -1,5 +1,6 @@
 // 화면과 저장소 사이의 유일한 통로. 구현은 둘: LocalRepo(브라우저, 시험용) / SupabaseRepo(전용 DB).
 // 서비스(blocks/*)는 Supabase·localStorage를 직접 만지지 않고 이 인터페이스만 쓴다(자동 검사로 강제).
+import type { Realtime } from './realtime'
 import type { Character, Gender, Listing, ListingKind, Member, Message, Notice, Thread } from './types'
 
 export interface AuthUser { id: string; email: string | null }
@@ -16,6 +17,8 @@ export interface PeopleQuery { name?: string; gender?: Gender | ''; city?: strin
 
 export interface Repo {
   readonly mode: 'local' | 'supabase'
+  /** 공통 실시간 연결(대화·접속자·통화 신호가 같이 씀). */
+  readonly realtime: Realtime
   /** 데이터가 바뀌면(내가 바꿨거나 실시간으로 남이 바꿨거나) 알려 준다. */
   subscribe(fn: () => void): () => void
 
