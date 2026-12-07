@@ -32,10 +32,11 @@
 - **미확인(전용 Supabase 프로젝트가 없어 못 함)**: 실제 가입·Google 로그인, 실제 DB 읽기/쓰기, 다른 기기·다른 회원 간 데이터 공유, 실시간 대화, 마이그레이션 실제 적용, 이미지 업로드, 다른 기기 통화(신호 교환은 아직 같은 브라우저용 BroadcastChannel), Vercel 배포·접속, 모바일 실기기. SupabaseRepo는 타입 검사만 통과했고 실제 서버에 대해 실행한 적 없음.
 - 공통 실시간 연결(`platform/data/realtime.ts`): 대화·알림 변경, 광장 접속자(presence), 통화 신호가 한 구조를 쓴다(로컬 구현 시험 통과, Supabase 구현은 서버에 대해 미확인).
 - 배포 [직접 확인]: Vercel 배포 자체는 성공(예: https://korea-site-qkk6o1a6u-mshw1895-6089s-projects.vercel.app). 그러나 외부 접속은 Vercel 로그인 보호(302→vercel.com/sso-api)로 막혀 있음 → 대표 조치 0번.
+- 통화 신호·접속자 채널은 비공개 채널 + `realtime.messages` 정책(대화방 참여 회원만)으로 제한. 정책 논리는 PGlite 시험 통과, **실제 Supabase 서버에서의 접근 검증은 미확인**(프로젝트 생성 뒤 실행).
 - 미구현: 번역 제공자, 그룹 통화(LiveKit), 푸시, 송금·금융 실거래, JOBI 한국 공고 읽기, 디자인 이미지.
 
 ## 대표 조치 (순서대로)
-0. Vercel → korea-site 프로젝트 → Settings → Deployment Protection에서 Vercel Authentication을 끈다(지금 배포 주소가 로그인 화면으로 넘어가 외부 접속 불가 — 배포 뒤 접속 확인 단계가 HTTP 302 → vercel.com/sso-api로 확인함, 2026-12-07). 끄면 다음 배포부터 접속 확인이 자동으로 통과/실패를 알린다.
+0. (완료 2026-12-07, 대표 승인) Vercel 로그인 보호 해제는 배포 워크플로가 이 프로젝트에 한해 처리함. 배포 뒤 접속 확인(메인·스크립트·하위 경로 200) 통과 [직접 확인: 배포 실행 47873094076].
 1. supabase.com에서 **새 조직(무료)** 만들고 그 안에 새 프로젝트 생성(JOBI 조직과 분리해 청구·장애 분리). 지역은 서울(ap-northeast-2) 권장. 무료 등급 한도는 공식 가격 페이지에서 확인(조사 자료는 2개 프로젝트·DB 500MB·1주 비활동 시 일시정지).
 2. GitHub korea-site → Settings → Secrets → Actions에 등록: `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD`, `SUPABASE_PROJECT_REF`. 값은 채팅에 붙이지 않는다.
 3. Google 로그인: Google Cloud에서 OAuth 클라이언트(웹)를 만들고, Supabase → Authentication → Providers → Google에 입력, Supabase 리디렉션 URL에 배포 주소를 추가.
