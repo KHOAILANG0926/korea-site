@@ -34,6 +34,13 @@ jobs:
           fi
           if [ "${code:0:1}" != "2" ]; then echo "::error::프로젝트 조회/생성 실패 $code"; cat p.json; exit 1; fi
           echo "VERCEL_PROJECT_ID=$(jq -r .id p.json)" >> "$GITHUB_ENV"
+      - name: 시험 사이트 외부 접속 허용(이 프로젝트의 Vercel 로그인 보호만 해제 — 대표 승인 2026-12-07)
+        run: |
+          code=$(curl -sS -o prot.json -w '%{http_code}' -X PATCH -H "Authorization: Bearer $VERCEL_TOKEN" -H "Content-Type: application/json" \
+            -d '{"ssoProtection":null}' "https://api.vercel.com/v9/projects/$VERCEL_PROJECT_ID?teamId=$VERCEL_ORG_ID")
+          echo "보호 해제 응답 HTTP $code (프로젝트 $PROJECT_NAME 한정)"
+          if [ "${code:0:1}" != "2" ]; then echo "::error::보호 해제 실패 $code"; head -c 400 prot.json; exit 1; fi
+          echo "sso=$(jq -c .ssoProtection prot.json)" 
       - name: 종류
         id: kind
         run: |

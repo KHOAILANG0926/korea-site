@@ -118,4 +118,22 @@ assert.equal((await run(A, `select * from public.favorites`)).rows.length, 0, '�
 // 권한: 익명은 대화·알림·친구 모두 불가
 for (const t of ['messages', 'notices', 'friends', 'threads', 'thread_members', 'blocks', 'characters', 'reports', 'favorites']) no(await run(null, `select * from public.${t}`), `익명은 ${t} 접근 불가`)
 no(await run(null, `select public.create_room('x')`), '익명 방 만들기 거절')
+// 실시간 접근(realtime.messages 정책): 대화방 참여 회원만 통화 신호 주제 접근
+await db.exec(`create schema realtime; create table realtime.messages (id serial primary key, topic text, extension text);
+ create function realtime.topic() returns text language sql stable as $$ select current_setting('realtime.topic', true) $$;
+ grant usage on schema realtime to anon, authenticated; grant select, insert on realtime.messages to authenticated; grant usage on sequence realtime.messages_id_seq to authenticated;`)
+await db.exec(await (async () => readFileSync(new URL('../migrations/20261207000200_realtime_authz.sql', import.meta.url), 'utf8'))())
+await db.exec(`insert into realtime.messages(topic, extension) values ('x','broadcast')`)
+const topicAs = async (uid, topic) => { await db.exec(`select set_config('realtime.topic', '${topic}', false)`); return (await run(uid, `select count(*)::int n from realtime.messages`)).rows?.[0]?.n ?? -1 }
+assert.equal(await topicAs(A, `thread:${t1}`), 1, '참여 회원은 대화방 신호 주제 접근')
+assert.equal(await topicAs(C, `thread:${t1}`), 0, '비참여 회원은 대화방 신호 주제 접근 불가')
+assert.equal(await topicAs(A, `thread:not-a-uuid`), 0, '형식 틀린 주제 거절')
+assert.equal(await topicAs(A, `other`), 0, '모르는 주제는 기본 거절')
+assert.equal(await topicAs(A, `app`), 1, '접속자 주제는 로그인 회원 허용')
+await db.exec(`select set_config('realtime.topic', 'thread:${t1}', false)`)
+ok(await run(A, `insert into realtime.messages(topic, extension) values ('x','broadcast')`), '참여 회원 보내기')
+no(await run(C, `insert into realtime.messages(topic, extension) values ('x','broadcast')`), '비참여 회원 보내기 거절')
+await db.exec(`select set_config('realtime.topic', 'app', false)`)
+assert.equal(await topicAs(null, 'app'), -1, '익명은 접근 불가')
+
 console.log('platform_core pglite test passed')

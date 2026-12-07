@@ -52,7 +52,7 @@ export function createSupabaseRealtime(sb: SupabaseClient): Realtime {
   const get = (name: string): Topic => {
     let t = topics.get(name); if (t) return t
     const nt = { handlers: new Map(), watchers: new Set(), tracked: new Map(), ready: false, queue: [] } as unknown as Topic
-    nt.ch = sb.channel(name, { config: { broadcast: { self: false }, presence: { key: crypto.randomUUID() } } })
+    nt.ch = sb.channel(name, { config: { private: true, broadcast: { self: false }, presence: { key: crypto.randomUUID() } } })
       .on('broadcast', { event: '*' }, (m: { event: string; payload: unknown }) => nt.handlers.get(m.event)?.forEach((f) => f(m.payload)))
       .on('presence', { event: 'sync' }, () => { const k = keysOf(nt); nt.watchers.forEach((w) => w(k)) })
     nt.ch.subscribe((status: string) => { if (status === 'SUBSCRIBED') { nt.ready = true; nt.queue.splice(0).forEach((f) => f()) } })
