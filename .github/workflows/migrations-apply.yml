@@ -7,6 +7,8 @@ on:
     branches: [master]
     paths: ['supabase/migrations/**', 'supabase/tests/*_production_check.sql', 'scripts/ops/apply-migrations.mjs', 'scripts/ops/live-check.mjs']
   workflow_dispatch:
+    inputs:
+      diagnose: { description: '읽기 전용 진단만 실행(DB 변경 없음)', type: boolean, default: false }
 concurrency: { group: migrations-apply, cancel-in-progress: false }
 env:
   SUPABASE_PROJECT_REF: wuorkrreiryqrfhajgwz
@@ -21,13 +23,21 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci
+      - name: 읽기 전용 진단
+        if: ${{ inputs.diagnose }}
+        run: |
+          set -o pipefail
+          node scripts/ops/apply-migrations.mjs --diagnose | tee diag.txt
+          sed 's/^/- /' diag.txt >> "$GITHUB_STEP_SUMMARY"
       - name: 마이그레이션 적용·운영 확인 SQL
+        if: ${{ !inputs.diagnose }}
         run: |
           set -o pipefail
           [ -n "$SUPABASE_ACCESS_TOKEN" ] || { echo "### 건너뜀: SUPABASE_ACCESS_TOKEN Secret 없음" >> "$GITHUB_STEP_SUMMARY"; exit 0; }
           node scripts/ops/apply-migrations.mjs | tee out.txt
           sed 's/^/- /' out.txt >> "$GITHUB_STEP_SUMMARY"
       - name: 실제 서버 점검(live-check)
+        if: ${{ !inputs.diagnose }}
         run: |
           set -o pipefail
           [ -n "$SUPABASE_ACCESS_TOKEN" ] && [ -n "$SUPABASE_ANON_KEY" ] || { echo "### 서버 점검 건너뜀: SUPABASE_ANON_KEY Secret 없음" >> "$GITHUB_STEP_SUMMARY"; exit 0; }
