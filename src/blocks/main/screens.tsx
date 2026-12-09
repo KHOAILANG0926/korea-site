@@ -79,9 +79,21 @@ export function Home() {
       </section>
       <section className="sheet">
         <div className="sec-h"><h2>{t('home.popular')}</h2><Link to="/jobs">{t('home.more')} {Icon.chevron({ size: 14 })}</Link></div>
-        {(jobs.data ?? []).length === 0 && !jobs.loading
-          ? <div className="empty" data-testid="home-jobs-empty">{Icon.briefcase({ size: 26 })}<p>{t('home.noJobs')}</p><Link to="/jobs/new" className="empty-cta">{t('home.firstPost')}</Link></div>
-          : <div className="jrow">{(jobs.data ?? []).slice(0, 3).map((l) => <JobCard key={l.id} l={l} fav={favs.includes(`listing:${l.id}`)} onFav={() => toggleFav(l.id)} />)}</div>}
+        {(() => {
+          const list = (jobs.data ?? []).slice(0, 3); const none = list.length === 0 && !jobs.loading
+          return (
+            <div className="jrow" data-testid={none ? 'home-jobs-empty' : undefined}>
+              {list.map((l) => <JobCard key={l.id} l={l} fav={favs.includes(`listing:${l.id}`)} onFav={() => toggleFav(l.id)} />)}
+              {Array.from({ length: 3 - list.length }, (_, i) => (
+                <Link key={`slot${i}`} to="/jobs/new" className="jcard jslot" aria-label={t('home.firstPost')}>
+                  <div className="jphoto">{Icon.briefcase({ size: 30 })}</div>
+                  <small>{list.length === 0 && i === 0 ? t('home.noJobs') : ''}</small>
+                  <span className="jslot-cta">+ {t('nav.post')}</span>
+                </Link>
+              ))}
+            </div>
+          )
+        })()}
         <div className="sec-h"><h2>{t('home.recommend')}</h2><Link to="/living">{t('home.more')} {Icon.chevron({ size: 14 })}</Link></div>
         <div className="rrow">
           <RecCard to="/living?kind=shop" icon={Icon.bag({ size: 26 })} title={t('home.recShop')} sub={t('home.recShopSub')} item={(shops.data ?? [])[0]} newTo="/living/new" newText={t('home.firstPost')} tone="shop" />
