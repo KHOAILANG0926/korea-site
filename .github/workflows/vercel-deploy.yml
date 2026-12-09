@@ -41,6 +41,9 @@ jobs:
           echo "보호 해제 응답 HTTP $code (프로젝트 $PROJECT_NAME 한정)"
           if [ "${code:0:1}" != "2" ]; then echo "::error::보호 해제 실패 $code"; head -c 400 prot.json; exit 1; fi
           echo "sso=$(jq -c .ssoProtection prot.json)" 
+      - name: 고정 운영 주소 표시(Supabase Site URL·Google OAuth에 쓸 주소)
+        run: |
+          curl -sS -H "Authorization: Bearer $VERCEL_TOKEN" "https://api.vercel.com/v9/projects/$VERCEL_PROJECT_ID/domains?teamId=$VERCEL_ORG_ID" | jq -r '.domains[]?.name' | sed 's/^/- https:\/\//' | { echo "### 프로젝트 고정 도메인"; cat; } >> "$GITHUB_STEP_SUMMARY"
       - name: 종류
         id: kind
         run: |

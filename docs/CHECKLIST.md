@@ -46,7 +46,7 @@
 1. 공개 키 복사: https://supabase.com/dashboard/project/wuorkrreiryqrfhajgwz/settings/api-keys → `anon`(또는 publishable) 키. 주소는 `https://wuorkrreiryqrfhajgwz.supabase.co`.
 2. Vercel 프로젝트 korea-site → Settings → Environment Variables(Production·Preview): `VITE_SUPABASE_URL`(위 주소), `VITE_SUPABASE_ANON_KEY`(1번 키).
 3. GitHub Secret `SUPABASE_ANON_KEY`(1번 키): https://github.com/KHOAILANG0926/korea-site/settings/secrets/actions (서버 점검용).
-4. Auth 설정: https://supabase.com/dashboard/project/wuorkrreiryqrfhajgwz/auth/url-configuration → Site URL = 운영 주소, Redirect URLs에 운영 주소 추가. https://supabase.com/dashboard/project/wuorkrreiryqrfhajgwz/auth/providers → Email의 "Confirm email"은 시험 기간 OFF.
+4. Auth 설정: https://supabase.com/dashboard/project/wuorkrreiryqrfhajgwz/auth/url-configuration → Site URL = Vercel 프로젝트의 고정 운영 주소(별도 도메인 구매 없음, 배포 실행 요약 "프로젝트 고정 도메인"에 표시), Redirect URLs에 운영 주소 추가. https://supabase.com/dashboard/project/wuorkrreiryqrfhajgwz/auth/providers → Email의 "Confirm email"은 서버 점검(live-check)을 돌리는 동안에만 OFF, 점검이 끝나면 바로 ON으로 되돌린다. 이메일 인증 해제 상태로 공개 서비스를 운영하지 않는다.
 5. Google 로그인: https://console.cloud.google.com/apis/credentials → OAuth 클라이언트(웹), 승인된 JavaScript 원본 = 운영 주소, 승인된 리디렉션 URI = `https://wuorkrreiryqrfhajgwz.supabase.co/auth/v1/callback`. 같은 ID·비밀번호를 Supabase auth/providers의 Google에 입력·활성화.
 이후: master 병합 → `migrations-apply`가 마이그레이션·운영 확인 SQL·서버 점검을 자동 실행(CLAUDE.md 운영 DB 규칙 경로). 결과는 Actions 실행 요약에서 확인.
 
