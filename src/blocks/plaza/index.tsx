@@ -5,7 +5,7 @@ const PlazaHome = lazy(() => import('./screens').then((m) => ({ default: m.Plaza
 const People = lazy(() => import('./screens').then((m) => ({ default: m.People })))
 
 export const plazaBlock: BlockDef = {
-  id: 'plaza', path: 'plaza', labelKey: 'nav.plaza', icon: '⛲', tab: true,
+  id: 'plaza', path: 'plaza', labelKey: 'nav.plaza', icon: '⛲',
   search: async (repo, q) => {
     const [people, rooms] = await Promise.all([repo.findPeople({ name: q }), repo.rooms()])
     return [

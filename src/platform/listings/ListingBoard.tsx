@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useAsync, useRepo, useSession } from '../data/provider'
 import type { ListingKind } from '../data/types'
 import { useI18n, type MsgKey } from '../i18n'
@@ -8,7 +8,8 @@ import { errorKey } from '../ui/errorText'
 /** 일자리·생활이 같이 쓰는 등록물 목록. 서비스는 종류(kinds)와 주소만 다르다. */
 export default function ListingBoard({ kinds, basePath, titleKey, noteKey }: { kinds: ListingKind[]; basePath: string; titleKey: MsgKey; noteKey: MsgKey }) {
   const { t } = useI18n(); const repo = useRepo(); const { me } = useSession()
-  const [kind, setKind] = useState<ListingKind | ''>(''); const [q, setQ] = useState(''); const [msg, setMsg] = useState('')
+  const [sp] = useSearchParams(); const k0 = sp.get('kind') as ListingKind | null
+  const [kind, setKind] = useState<ListingKind | ''>(k0 && kinds.includes(k0) ? k0 : ''); const [q, setQ] = useState(''); const [msg, setMsg] = useState('')
   const items = useAsync((r) => r.listings({ kinds: kind ? [kind] : kinds, query: q }), [kind, q, kinds.join()])
   const favs = useAsync(async (r) => (me ? r.favoriteIds() : []), [me?.id]).data ?? []
   return (

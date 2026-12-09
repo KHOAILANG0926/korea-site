@@ -18,8 +18,14 @@ try {
   await A.goto(base + '/post'); await A.locator('a.svc[href="/jobs/new"]').click()
   await A.getByTestId('post-title').fill('Kho hàng Incheon'); await A.getByTestId('post-desc').fill('창고 포장'); await A.getByTestId('post-submit').click()
   await A.goto(base + '/me'); ok('등록 공고가 내 정보에 표시', await seen(A, 'my-listing'))
+  // 메인: 실제 등록 공고가 '인기 일자리'에 보이고, 메뉴·광장 진입·하단 메뉴가 동작
+  await B.goto(base + '/'); ok('메인 인기 일자리에 실제 공고', await seen(B, 'home-job'))
+  await B.getByTestId('menu-room').click(); ok('방/숙소 바로가기 → 생활(방)', B.url().includes('/living?kind=room'))
+  await B.goto(base + '/'); await B.getByTestId('svc-plaza').click({ position: { x: 150, y: 400 } }).catch(() => {}); await B.waitForTimeout(300)
+  ok('미니어처 클릭 → 광장 진입', B.url().endsWith('/plaza'))
+  await B.getByTestId('tab-me').click(); ok('하단 내 정보', B.url().endsWith('/me'))
   // 검색 → 서비스 → 상세
-  await B.goto(base + '/'); await B.getByTestId('home-search').fill('Incheon'); await B.getByTestId('home-search-btn').click()
+  await B.goto(base + '/'); await B.getByTestId('home-search').fill('Incheon'); await B.getByTestId('home-search').press('Enter')
   ok('통합 검색에 결과', await seen(B, 'search-hit')); await B.getByTestId('search-hit').first().click()
   ok('결과 → 상세', await seen(B, 'listing-detail'))
   // 관심 → 관심 목록 → 상세

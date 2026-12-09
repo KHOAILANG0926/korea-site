@@ -13,7 +13,6 @@ export interface BlockDef {
   labelKey: MsgKey
   icon: string
   /** 아래 탭에 표시 */
-  tab?: boolean
   /** 통합 검색에 내 결과를 내는 함수(선택) */
   search?: (repo: Repo, query: string) => Promise<SearchHit[]>
   /** path 아래의 하위 주소와 화면(화면은 lazy로 따로 불러온다) */
