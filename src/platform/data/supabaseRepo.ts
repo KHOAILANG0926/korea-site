@@ -3,6 +3,7 @@ import { createSupabaseRealtime } from './realtime'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { RepoError, type RepoErrorCode } from './errors'
 import type { ConversationData, FriendEntry, FriendStatus, ListingQuery, PersonHit, Repo, ReportRow, ThreadSummary } from './repo'
+import { isListingRef, listingIdOf } from '../listings/ref'
 import type { Character, Listing, Member, Message, Notice, Thread } from './types'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -14,7 +15,7 @@ function toMember(r: Row): Member {
   return { id: r.id, nickname: r.nickname, country: r.country, language: r.language, bio: r.bio ?? '', seeker: r.seeker ?? null, business: r.business ?? null, createdAt: t(r.created_at), lastSeen: t(r.last_seen) }
 }
 const toChar = (r: Row): Character => ({ memberId: r.member_id, name: r.name, age: r.age, gender: r.gender, city: r.city ?? '', updatedAt: t(r.updated_at) })
-const toListing = (r: Row): Listing => ({ id: r.id, kind: r.kind, ownerId: r.owner_id, title: r.title, desc: r.description ?? '', price: r.price ?? '', city: r.city ?? '', imageUrl: r.image_url ?? null, hidden: !!r.hidden, createdAt: t(r.created_at) })
+const toListing = (r: Row): Listing => ({ id: r.id, kind: r.kind, ownerId: r.owner_id, title: r.title, desc: r.description ?? '', price: r.price ?? '', city: r.city ?? '', country: r.country ?? '', attrs: r.attrs ?? {}, imageUrl: r.image_url ?? null, hidden: !!r.hidden, createdAt: t(r.created_at) })
 const toMessage = (r: Row): Message => ({ id: String(r.id), threadId: r.thread_id, senderId: r.sender_id, text: r.body, lang: r.lang, createdAt: t(r.created_at) })
 const toNotice = (r: Row): Notice => ({ id: r.id, memberId: r.member_id, text: r.text, link: r.link ?? null, read: !!r.read, createdAt: t(r.created_at) })
 
@@ -160,13 +161,14 @@ export function createSupabaseRepo(url: string, anonKey: string): Repo {
 
     async createListing(i) {
       if (!i.title.trim()) throw new RepoError('empty')
-      const { data, error } = await sb.from('listings').insert({ owner_id: await uid(), kind: i.kind, title: i.title.trim(), description: i.desc.trim(), price: i.price.trim(), city: i.city.trim(), image_url: i.imageUrl ?? null }).select().single()
+      const { data, error } = await sb.from('listings').insert({ owner_id: await uid(), kind: i.kind, title: i.title.trim(), description: i.desc.trim(), price: i.price.trim(), city: i.city.trim(), country: i.country ?? '', attrs: i.attrs ?? {}, image_url: i.imageUrl ?? null }).select().single()
       fail(error); bump(); return toListing(data!)
     },
     async listings(q: ListingQuery = {}) {
       let query = sb.from('listings').select('*').eq('hidden', false).order('created_at', { ascending: false }).limit(100)
       if (q.kinds?.length) query = query.in('kind', q.kinds)
       if (q.ownerId) query = query.eq('owner_id', q.ownerId)
+      if (q.country) query = query.or(`country.eq.${clean(q.country)},country.eq.`)
       const text = clean(q.query ?? ''); if (text) query = query.or(`title.ilike.%${text}%,description.ilike.%${text}%,city.ilike.%${text}%`)
       const { data, error } = await query; fail(error); return (data ?? []).map(toListing)
     },
@@ -179,7 +181,7 @@ export function createSupabaseRepo(url: string, anonKey: string): Repo {
       if (has.data) await mutate(() => sb.from('favorites').delete().eq('member_id', me).eq('ref', ref)); else await mutate(() => sb.from('favorites').insert({ member_id: me, ref }))
     },
     async favoriteListings() {
-      const ids = (await repo.favoriteIds()).filter((r) => r.startsWith('listing:')).map((r) => r.slice(8)); if (!ids.length) return []
+      const ids = (await repo.favoriteIds()).filter(isListingRef).map(listingIdOf); if (!ids.length) return []
       const { data, error } = await sb.from('listings').select('*').in('id', ids).eq('hidden', false); fail(error); return (data ?? []).map(toListing)
     },
     async notices() { const { data, error } = await sb.from('notices').select('*').order('created_at', { ascending: false }).limit(50); fail(error); return (data ?? []).map(toNotice) },

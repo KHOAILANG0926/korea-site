@@ -179,9 +179,9 @@ export class LocalStore {
   }
 
   // ── 등록(일자리·생활 공통) ──
-  createListing(input: { kind: ListingKind; title: string; desc: string; price: string; city: string; imageUrl?: string | null }): Listing {
+  createListing(input: { kind: ListingKind; title: string; desc: string; price: string; city: string; country?: string; attrs?: Record<string, unknown>; imageUrl?: string | null }): Listing {
     const me = this.requireMe(); if (!input.title.trim()) throw new StoreError('empty')
-    const l: Listing = { id: newId('l'), kind: input.kind, ownerId: me.id, title: input.title.trim(), desc: input.desc.trim(), price: input.price.trim(), city: input.city.trim(), imageUrl: input.imageUrl ?? null, hidden: false, createdAt: this.now() }
+    const l: Listing = { id: newId('l'), kind: input.kind, ownerId: me.id, title: input.title.trim(), desc: input.desc.trim(), price: input.price.trim(), city: input.city.trim(), country: input.country ?? '', attrs: input.attrs ?? {}, imageUrl: input.imageUrl ?? null, hidden: false, createdAt: this.now() }
     this.state.listings.push(l); this.save(); return l
   }
   listings(kind?: ListingKind, query = ''): Listing[] {

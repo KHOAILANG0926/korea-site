@@ -3,6 +3,7 @@ import { LocalStore, type StorageLike } from './localStore'
 import { RepoError } from './errors'
 import { createLocalRealtime } from './realtime'
 import type { ConversationData, FriendEntry, FriendStatus, ListingQuery, PersonHit, Repo, ReportRow, ThreadSummary } from './repo'
+import { isListingRef, listingIdOf } from '../listings/ref'
 import type { Listing, Member } from './types'
 
 export function createLocalRepo(storage: StorageLike, session: StorageLike | null = null, now: () => number = Date.now): Repo & { store: LocalStore } {
@@ -61,13 +62,13 @@ export function createLocalRepo(storage: StorageLike, session: StorageLike | nul
     report: (k, id, r) => ok(() => s.report(k, id, r)),
 
     createListing: (i) => ok(() => { const l = s.createListing(i); if (i.imageUrl) { l.imageUrl = i.imageUrl } return l }),
-    listings: (q: ListingQuery = {}) => ok(() => s.listings(undefined, q.query ?? '').filter((l) => (!q.kinds || q.kinds.includes(l.kind)) && (!q.ownerId || l.ownerId === q.ownerId))),
+    listings: (q: ListingQuery = {}) => ok(() => s.listings(undefined, q.query ?? '').filter((l) => (!q.kinds || q.kinds.includes(l.kind)) && (!q.ownerId || l.ownerId === q.ownerId) && (!q.country || !l.country || l.country === q.country))),
     listing: (id) => ok(() => s.listing(id)),
     hideListing: (id) => ok(() => s.hideListing(id)),
 
     favoriteIds: () => ok(() => s.favorites()),
     toggleFavorite: (ref) => ok(() => s.toggleFavorite(ref)),
-    favoriteListings: () => ok(() => s.favorites().filter((r) => r.startsWith('listing:')).map((r) => s.listing(r.slice(8))).filter((l): l is Listing => !!l && !l.hidden)),
+    favoriteListings: () => ok(() => s.favorites().filter(isListingRef).map((r) => s.listing(listingIdOf(r))).filter((l): l is Listing => !!l && !l.hidden)),
     notices: () => ok(() => s.notices()),
     markNoticesRead: () => ok(() => s.markNoticesRead()),
 

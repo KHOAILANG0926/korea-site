@@ -18,12 +18,7 @@ const ko = {
   'common.mine': '내 등록', 'common.hide': '숨기기', 'common.reportReason': '신고 이유', 'common.reported': '신고했습니다.', 'common.blocked': '차단된 상대입니다.',
   'common.translate': '번역', 'common.original': '원문', 'common.translateOff': '번역 기능은 서버 연결 후 켜집니다.',
   'auth.title': '가입 / 회원 선택', 'auth.nickname': '닉네임', 'auth.signup': '가입', 'auth.members': '이 기기의 회원', 'auth.signout': '로그아웃', 'auth.pick': '선택',
-  'kind.job': '일자리', 'kind.room': '방·숙소', 'kind.used': '중고거래', 'kind.shop': '상점·상품',
-  'jobs.title': '일자리', 'jobs.note': '기존 JOBI 한국 일자리 표시는 서버 연결 후 붙습니다. 지금은 직접 등록한 공고만 보입니다.', 'jobs.contact': '대화하기',
-  'living.title': '생활', 'living.note': '플랫폼은 직접 판매·배송·숙소 운영을 하지 않습니다.',
-  'finance.title': '송금·금융', 'finance.note': '준비 중입니다. 법적 요건 확인 전에는 실제 자금 이동 기능을 만들지 않습니다.',
-  'finance.p1': '국가 간 송금', 'finance.p2': '안전거래(에스크로)', 'finance.p3': 'P2P 거래', 'finance.p4': '통화 교환',
-  'plaza.title': '광장', 'plaza.online': '지금 접속한 사람', 'plaza.rooms': '열린 대화방', 'plaza.people': '사람 찾기', 'plaza.character': '내 캐릭터',
+            'plaza.title': '광장', 'plaza.online': '지금 접속한 사람', 'plaza.rooms': '열린 대화방', 'plaza.people': '사람 찾기', 'plaza.character': '내 캐릭터',
   'plaza.empty': '지금은 아무도 없습니다. 먼저 들어와 있어도 좋아요.', 'plaza.stage': '광장 무대',
   'plaza.makeChar': '캐릭터 만들기', 'plaza.charName': '이름', 'plaza.charAge': '나이', 'plaza.charGender': '성별', 'plaza.charCity': '사는 곳',
   'plaza.needChar': '광장에 들어오려면 캐릭터를 먼저 만드세요.', 'plaza.useSignup': '가입 정보 불러오기',
@@ -77,12 +72,7 @@ const vi: Partial<Record<MsgKey, string>> = {
   'common.mine': 'Tin của tôi', 'common.hide': 'Ẩn', 'common.reportReason': 'Lý do báo cáo', 'common.reported': 'Đã báo cáo.', 'common.blocked': 'Người này đã bị chặn.',
   'common.translate': 'Dịch', 'common.original': 'Bản gốc', 'common.translateOff': 'Tính năng dịch sẽ bật sau khi kết nối máy chủ.',
   'auth.title': 'Đăng ký / chọn thành viên', 'auth.nickname': 'Biệt danh', 'auth.signup': 'Đăng ký', 'auth.members': 'Thành viên trên thiết bị', 'auth.signout': 'Đăng xuất', 'auth.pick': 'Chọn',
-  'kind.job': 'Việc làm', 'kind.room': 'Phòng · Nhà ở', 'kind.used': 'Đồ cũ', 'kind.shop': 'Cửa hàng · Sản phẩm',
-  'jobs.title': 'Việc làm', 'jobs.note': 'Việc làm Hàn Quốc của JOBI sẽ hiển thị sau khi kết nối máy chủ. Hiện chỉ có tin tự đăng.', 'jobs.contact': 'Trò chuyện',
-  'living.title': 'Đời sống', 'living.note': 'Nền tảng không trực tiếp bán hàng, giao hàng hay vận hành nhà ở.',
-  'finance.title': 'Chuyển tiền · Tài chính', 'finance.note': 'Đang chuẩn bị. Chưa có chức năng chuyển tiền thật khi chưa xác nhận yêu cầu pháp lý.',
-  'finance.p1': 'Chuyển tiền quốc tế', 'finance.p2': 'Giao dịch an toàn (ký quỹ)', 'finance.p3': 'Giao dịch P2P', 'finance.p4': 'Đổi tiền',
-  'plaza.title': 'Quảng trường', 'plaza.online': 'Đang trực tuyến', 'plaza.rooms': 'Phòng chat đang mở', 'plaza.people': 'Tìm người', 'plaza.character': 'Nhân vật của tôi',
+            'plaza.title': 'Quảng trường', 'plaza.online': 'Đang trực tuyến', 'plaza.rooms': 'Phòng chat đang mở', 'plaza.people': 'Tìm người', 'plaza.character': 'Nhân vật của tôi',
   'plaza.empty': 'Hiện chưa có ai. Bạn cứ vào trước cũng được.', 'plaza.stage': 'Sân quảng trường',
   'plaza.makeChar': 'Tạo nhân vật', 'plaza.charName': 'Tên', 'plaza.charAge': 'Tuổi', 'plaza.charGender': 'Giới tính', 'plaza.charCity': 'Nơi sống',
   'plaza.needChar': 'Hãy tạo nhân vật trước khi vào quảng trường.', 'plaza.useSignup': 'Lấy từ thông tin đăng ký',
@@ -134,12 +124,7 @@ const en: Partial<Record<MsgKey, string>> = {
   'common.mine': 'My posts', 'common.hide': 'Hide', 'common.reportReason': 'Reason', 'common.reported': 'Reported.', 'common.blocked': 'This user is blocked.',
   'common.translate': 'Translate', 'common.original': 'Original', 'common.translateOff': 'Translation turns on after the server is connected.',
   'auth.title': 'Sign up / pick member', 'auth.nickname': 'Nickname', 'auth.signup': 'Sign up', 'auth.members': 'Members on this device', 'auth.signout': 'Sign out', 'auth.pick': 'Select',
-  'kind.job': 'Job', 'kind.room': 'Room', 'kind.used': 'Used goods', 'kind.shop': 'Shop / product',
-  'jobs.title': 'Jobs', 'jobs.note': 'JOBI Korean jobs will appear after the server is connected. For now only self-posted jobs show.', 'jobs.contact': 'Chat',
-  'living.title': 'Living', 'living.note': 'The platform does not sell, deliver or run housing itself.',
-  'finance.title': 'Money & finance', 'finance.note': 'Coming later. No real fund transfer is built before legal requirements are verified.',
-  'finance.p1': 'International transfer', 'finance.p2': 'Safe trading (escrow)', 'finance.p3': 'P2P trading', 'finance.p4': 'Currency exchange',
-  'plaza.title': 'Plaza', 'plaza.online': 'Online now', 'plaza.rooms': 'Open rooms', 'plaza.people': 'Find people', 'plaza.character': 'My character',
+            'plaza.title': 'Plaza', 'plaza.online': 'Online now', 'plaza.rooms': 'Open rooms', 'plaza.people': 'Find people', 'plaza.character': 'My character',
   'plaza.empty': 'No one is here right now. Feel free to come in first.', 'plaza.stage': 'Plaza stage',
   'plaza.makeChar': 'Create character', 'plaza.charName': 'Name', 'plaza.charAge': 'Age', 'plaza.charGender': 'Gender', 'plaza.charCity': 'Lives in',
   'plaza.needChar': 'Create a character before entering the plaza.', 'plaza.useSignup': 'Use signup info',
@@ -176,4 +161,8 @@ const en: Partial<Record<MsgKey, string>> = {
   'plaza.findHint': 'Search by name, gender or area to chat 1:1 or add a friend.',
 }
 
-export const MESSAGES: Record<Lang, Partial<Record<MsgKey, string>>> = { ko, vi, en }
+export const MESSAGES: Record<Lang, Record<string, string | undefined>> = { ko, vi, en }
+/** 블록이 자기 글자를 직접 가져온다(app/registry가 시작할 때 한 번 호출). 같은 칸이 이미 있으면 덮어쓰지 않는다. */
+export function registerMessages(m: Partial<Record<Lang, Record<string, string>>>) {
+  for (const l of LANGS) for (const [k, v] of Object.entries(m[l] ?? {})) if (MESSAGES[l][k] === undefined) MESSAGES[l][k] = v
+}

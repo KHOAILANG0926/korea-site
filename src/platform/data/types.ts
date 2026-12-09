@@ -1,7 +1,8 @@
 // 공통(core) 데이터 모양. 서비스(jobs/living/plaza/finance)는 이 모양만 보고 서로의 표를 직접 읽지 않는다.
 export type Gender = 'male' | 'female' | 'other'
 export type ThreadKind = 'dm' | 'group' | 'job' | 'trade'
-export type ListingKind = 'job' | 'room' | 'used' | 'shop'
+/** 등록물 종류는 블록이 정한다(BlockDef.kinds). 코드에 목록을 박아 두지 않는다. DB는 형식(소문자·숫자·_)만 검사. */
+export type ListingKind = string
 
 export interface Member {
   id: string
@@ -20,7 +21,7 @@ export interface Message { id: string; threadId: string; senderId: string; text:
 export interface Friend { a: string; b: string; status: 'pending' | 'accepted' } // a가 요청한 쪽
 export interface Block { by: string; target: string }
 export interface Report { id: string; reporterId: string; targetKind: 'member' | 'message' | 'listing'; targetId: string; reason: string; createdAt: number }
-export interface Listing { id: string; kind: ListingKind; ownerId: string; title: string; desc: string; price: string; city: string; imageUrl?: string | null; hidden: boolean; createdAt: number }
+export interface Listing { id: string; kind: ListingKind; ownerId: string; title: string; desc: string; price: string; city: string; /** 등록물이 속한 나라(빈 값 = 미지정) */ country: string; /** 서비스별 추가 칸(BlockKind.fields) */ attrs: Record<string, unknown>; imageUrl?: string | null; hidden: boolean; createdAt: number }
 export interface Favorite { memberId: string; ref: string } // ref = "kind:id" (예 listing:abc)
 export interface Notice { id: string; memberId: string; text: string; link: string | null; read: boolean; createdAt: number }
 
