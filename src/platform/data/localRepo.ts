@@ -80,6 +80,7 @@ export function createLocalRepo(storage: StorageLike, session: StorageLike | nul
     adminHideListing: () => ok(() => undefined),
     adminListings: () => ok((): Listing[] => []),
     adminSetHidden: () => ok(() => undefined),
+    adminMembers: () => ok((): Member[] => []),
   }
   return repo
 }

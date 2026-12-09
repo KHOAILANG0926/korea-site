@@ -200,6 +200,7 @@ export function createSupabaseRepo(url: string, anonKey: string): Repo {
     },
     async adminResolveReport(id) { await mutate(() => sb.from('reports').update({ status: 'resolved' }).eq('id', id)) },
     async adminListings() { const { data, error } = await sb.from('listings').select('*').order('created_at', { ascending: false }).limit(200); fail(error); return (data ?? []).map(toListing) },
+    async adminMembers() { const { data, error } = await sb.from('profiles').select('*').order('created_at', { ascending: false }).limit(200); fail(error); return (data ?? []).map(toMember) },
     async adminSetHidden(id, hidden) { await mutate(() => sb.from('listings').update({ hidden }).eq('id', id)) },
     async adminHideListing(id) { await mutate(() => sb.from('listings').update({ hidden: true }).eq('id', id)) },
   }
