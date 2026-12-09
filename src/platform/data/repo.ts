@@ -91,5 +91,8 @@ export interface AdminRepo {
   adminReports(): Promise<ReportRow[]>
   adminResolveReport(id: string): Promise<void>
   adminHideListing(id: string): Promise<void>
+  /** 숨김 포함 전체 등록물(관리자만) */
+  adminListings(): Promise<Listing[]>
+  adminSetHidden(id: string, hidden: boolean): Promise<void>
 }
 export type Repo = CoreRepo & AccountRepo & PlazaRepo & ChatRepo & SocialRepo & ListingRepo & InboxRepo & FileRepo & AdminRepo

@@ -14,6 +14,13 @@ try {
   const A = await ctx.newPage(); const B = await ctx.newPage(); const errors = []
   for (const p of [A, B]) p.on('pageerror', (e) => errors.push(e.message))
   for (const [p, n] of [[A, 'Owner'], [B, 'Seeker']]) { await p.goto(base + '/auth'); await p.getByTestId('nick').fill(n); await p.getByTestId('signup').click(); await seen(p, 'home-search') }
+  // 이미지: 잘못된 파일은 안내하고, 이미지는 미리보기 후 등록된다
+  await A.goto(base + '/jobs/new')
+  await A.getByTestId('post-image').setInputFiles({ name: 'a.pdf', mimeType: 'application/pdf', buffer: Buffer.from('x') })
+  ok('이미지 아닌 파일 거절 안내', (await A.locator('p.muted').innerText().catch(() => '')).length > 0)
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
+  await A.getByTestId('post-image').setInputFiles({ name: 'a.png', mimeType: 'image/png', buffer: png })
+  ok('이미지 미리보기', await seen(A, 'post-image-preview'))
   // 등록 → 내 정보
   await A.goto(base + '/post'); await A.locator('a.svc[href="/jobs/new"]').click()
   await A.getByTestId('post-title').fill('Kho hàng Incheon'); await A.getByTestId('post-desc').fill('창고 포장'); await A.getByTestId('post-submit').click()

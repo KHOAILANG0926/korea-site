@@ -3,6 +3,7 @@ import { createSupabaseRealtime } from './realtime'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { RepoError, type RepoErrorCode } from './errors'
 import type { ConversationData, FriendEntry, FriendStatus, ListingQuery, PersonHit, Repo, ReportRow, ThreadSummary } from './repo'
+import { imagePath, validateImage } from './files'
 import { isListingRef, listingIdOf } from '../listings/ref'
 import type { Character, Listing, Member, Message, Notice, Thread } from './types'
 
@@ -188,8 +189,7 @@ export function createSupabaseRepo(url: string, anonKey: string): Repo {
     async markNoticesRead() { await mutate(async () => sb.from('notices').update({ read: true }).eq('member_id', await uid()).eq('read', false)) },
 
     async uploadImage(file) {
-      const me = await uid(); const ext = (file.name.split('.').pop() ?? 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 5) || 'jpg'
-      const path = `${me}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`
+      validateImage(file); const me = await uid(); const path = imagePath(me, file.name)
       const up = await sb.storage.from('media').upload(path, file, { contentType: file.type || undefined }); fail(up.error as any)
       return sb.storage.from('media').getPublicUrl(path).data.publicUrl
     },
@@ -199,6 +199,8 @@ export function createSupabaseRepo(url: string, anonKey: string): Repo {
       return (data ?? []).map((r: Row) => ({ id: r.id, reporterId: r.reporter_id, targetKind: r.target_kind, targetId: r.target_id, reason: r.reason, status: r.status, createdAt: t(r.created_at) }))
     },
     async adminResolveReport(id) { await mutate(() => sb.from('reports').update({ status: 'resolved' }).eq('id', id)) },
+    async adminListings() { const { data, error } = await sb.from('listings').select('*').order('created_at', { ascending: false }).limit(200); fail(error); return (data ?? []).map(toListing) },
+    async adminSetHidden(id, hidden) { await mutate(() => sb.from('listings').update({ hidden }).eq('id', id)) },
     async adminHideListing(id) { await mutate(() => sb.from('listings').update({ hidden: true }).eq('id', id)) },
   }
   return repo

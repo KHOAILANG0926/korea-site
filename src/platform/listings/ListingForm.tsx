@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { validateImage } from '../data/files'
 import { useRepo } from '../data/provider'
 import { useKindDef } from '../blocks'
 import type { ListingKind } from '../data/types'
@@ -11,6 +12,7 @@ export default function ListingForm({ kinds, basePath }: { kinds: ListingKind[];
   const { t, country } = useI18n(); const repo = useRepo(); const nav = useNavigate(); const kindOf = useKindDef()
   const [f, setF] = useState({ kind: kinds[0], title: '', desc: '', price: '', city: '' }); const [attrs, setAttrs] = useState<Record<string, string>>({}); const [file, setFile] = useState<File | null>(null)
   const [msg, setMsg] = useState(''); const [busy, setBusy] = useState(false)
+  const pick = (f2: File | null) => { setMsg(''); if (f2) { try { validateImage(f2) } catch (e) { setMsg(t(errorKey(e))); setFile(null); return } } setFile(f2) }
   const submit = async () => {
     if (!f.title.trim() || busy) return
     setBusy(true)
@@ -32,7 +34,8 @@ export default function ListingForm({ kinds, basePath }: { kinds: ListingKind[];
           <label>{t('common.price')}<input value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} /></label>
           <label>{t('common.city')}<input value={f.city} onChange={(e) => setF({ ...f, city: e.target.value })} /></label>
           {kindOf(f.kind)?.fields?.map((x) => <label key={x.key}>{t(x.labelKey)}<input type={x.type === 'number' ? 'number' : 'text'} data-testid={`post-attr-${x.key}`} value={attrs[x.key] ?? ''} onChange={(e) => setAttrs({ ...attrs, [x.key]: e.target.value })} /></label>)}
-          <label>{t('listing.image')}<input type="file" accept="image/*" data-testid="post-image" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></label>
+          <label>{t('listing.image')}<input type="file" accept="image/*" data-testid="post-image" onChange={(e) => pick(e.target.files?.[0] ?? null)} /></label>
+          {file && <img src={URL.createObjectURL(file)} alt="" data-testid="post-image-preview" style={{ maxWidth: '100%', maxHeight: 160, borderRadius: 8 }} />}
           <button data-testid="post-submit" disabled={busy}>{t('common.register')}</button>
         </form>
         {msg && <p className="muted">{msg}</p>}

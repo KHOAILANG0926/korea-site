@@ -3,6 +3,7 @@ import { LocalStore, type StorageLike } from './localStore'
 import { RepoError } from './errors'
 import { createLocalRealtime } from './realtime'
 import type { ConversationData, FriendEntry, FriendStatus, ListingQuery, PersonHit, Repo, ReportRow, ThreadSummary } from './repo'
+import { validateImage } from './files'
 import { isListingRef, listingIdOf } from '../listings/ref'
 import type { Listing, Member } from './types'
 
@@ -72,11 +73,13 @@ export function createLocalRepo(storage: StorageLike, session: StorageLike | nul
     notices: () => ok(() => s.notices()),
     markNoticesRead: () => ok(() => s.markNoticesRead()),
 
-    uploadImage: (file) => new Promise((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(String(r.result)); r.onerror = () => reject(new RepoError('unknown')); r.readAsDataURL(file) }),
+    uploadImage: (file) => new Promise((resolve, reject) => { try { validateImage(file) } catch (e) { reject(e); return } const r = new FileReader(); r.onload = () => resolve(String(r.result)); r.onerror = () => reject(new RepoError('unknown')); r.readAsDataURL(file) }),
 
     adminReports: () => ok((): ReportRow[] => []),
     adminResolveReport: () => ok(() => undefined),
     adminHideListing: () => ok(() => undefined),
+    adminListings: () => ok((): Listing[] => []),
+    adminSetHidden: () => ok(() => undefined),
   }
   return repo
 }

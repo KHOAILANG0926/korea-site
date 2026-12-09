@@ -8,6 +8,7 @@ export function errorKey(e: unknown): MsgKey {
     if (e.code === 'blocked') return 'common.blocked'
     if (e.code === 'forbidden' || e.code === 'not_member') return 'err.forbidden'
     if (e.code === 'not_found') return 'common.notFound'
+    if (e.code === 'invalid_file') return 'err.file'
   }
   return 'err.unknown'
 }
