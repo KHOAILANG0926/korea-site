@@ -1,4 +1,4 @@
-# 한 번 실행: 전용 Supabase 조직(korea-site-bootstrap, 대표가 만든 것 재사용)에 프로젝트 생성 → 마이그레이션 → Vercel 환경변수 → 로그인 설정 → 재배포 → 실제 서버 점검.
+# 한 번 실행: 전용 Supabase 조직(korea-site-bootstrap)의 프로젝트 준비 → 마이그레이션 → Vercel 환경변수 → 로그인 설정 → 재배포 → 실제 서버 점검.
 # 필요한 Secret: SUPABASE_ACCESS_TOKEN(필수), GOOGLE_CLIENT_ID·GOOGLE_CLIENT_SECRET(Google 로그인용, 없으면 그 부분만 건너뜀). 값은 로그에 출력하지 않는다.
 name: supabase-bootstrap
 on: workflow_dispatch
@@ -40,10 +40,14 @@ jobs:
         if: success()
         env: { GH_TOKEN: '${{ github.token }}' }
         run: gh workflow run vercel-deploy.yml --ref master
-      - name: 실제 서버 점검(회원·등록 공유·실시간 대화·통화 신호 접근)
+      - name: 실제 서버 점검(회원·등록 공유·실시간 대화·통화 신호 접근) — 점검 동안만 이메일 확인을 임시로 끔
         run: |
           ref=$(node scripts/ops/supabase-bootstrap.mjs ref)
-          keys=$(curl -fsS -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" "https://api.supabase.com/v1/projects/$ref/api-keys")
-          export SUPABASE_URL="https://$ref.supabase.co" SUPABASE_ANON_KEY=$(echo "$keys" | jq -r '.[]|select(.name=="anon")|.api_key') SUPABASE_SERVICE_KEY=$(echo "$keys" | jq -r '.[]|select(.name=="service_role")|.api_key')
-          echo "::add-mask::$SUPABASE_SERVICE_KEY"
+          api="https://api.supabase.com/v1/projects/$ref/config/auth"
+          auth="Authorization: Bearer $SUPABASE_ACCESS_TOKEN"
+          restore() { curl -fsS -X PATCH -H "$auth" -H "Content-Type: application/json" -d '{"mailer_autoconfirm":false}' "$api" >/dev/null && echo "이메일 확인 복구 완료"; }
+          trap restore EXIT
+          curl -fsS -X PATCH -H "$auth" -H "Content-Type: application/json" -d '{"mailer_autoconfirm":true}' "$api" >/dev/null
+          keys=$(curl -fsS -H "$auth" "https://api.supabase.com/v1/projects/$ref/api-keys")
+          export SUPABASE_URL="https://$ref.supabase.co" SUPABASE_ANON_KEY=$(echo "$keys" | jq -r '.[]|select(.name=="anon")|.api_key')
           node scripts/ops/live-check.mjs

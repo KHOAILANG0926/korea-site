@@ -1,7 +1,7 @@
 // 전용 Supabase 프로젝트 준비·마이그레이션 적용·로그인 설정을 API로 처리한다(대표 계정의 접근 토큰 1개만 필요).
 // 모드: bootstrap(조직·프로젝트 생성/확인 → 마이그레이션 → Vercel 환경변수 → 인증 설정) / migrate(대기 중인 마이그레이션만).
 // 비밀값(토큰·키·비밀번호)은 로그에 출력하지 않는다. 이 파일은 시험 가능하도록 fetch·환경을 주입받는다.
-import { readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { randomBytes } from 'node:crypto'
 
 const SB = 'https://api.supabase.com'
@@ -9,7 +9,9 @@ const VC = 'https://api.vercel.com'
 // 대표가 만든 전용 조직만 대상으로 한다. 다른 조직(JOBI 등)의 프로젝트는 목록에서도 걸러 접근하지 않는다.
 export const NAMES = { org: 'korea-site-bootstrap', project: 'korea-global-hub', region: 'ap-northeast-2' }
 
-export async function run({ mode = 'bootstrap', env, fetch: f = fetch, migrationsDir = 'supabase/migrations', log = console.log }) {
+export async function run({ mode = 'bootstrap', env, fetch: f = fetch, migrationsDir = 'supabase/migrations', testsDir = `${migrationsDir}/../tests`, log = console.log }) {
+  // 운영 DB 변경은 '검사 통과 → 병합 → 자동 적용' 경로로만(CLAUDE.md 9절): 병합 전 브랜치에서는 읽기 전용 모드(check·ref)만 허용.
+  if ((mode === 'bootstrap' || mode === 'migrate') && env.GITHUB_REF && env.GITHUB_REF !== 'refs/heads/master') throw new Error(`병합 전 브랜치(${env.GITHUB_REF})에서는 DB를 변경하지 않음 — master에서 실행`)
   const need = (k) => { if (!env[k]) throw new Error(`필요한 값이 없음: ${k}`); return env[k] }
   const sb = async (method, path, body, ok = [200, 201]) => {
     const r = await f(SB + path, { method, headers: { Authorization: `Bearer ${need('SUPABASE_ACCESS_TOKEN')}`, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined })
@@ -47,13 +49,24 @@ export async function run({ mode = 'bootstrap', env, fetch: f = fetch, migration
     await new Promise((r) => setTimeout(r, env.POLL_MS ? Number(env.POLL_MS) : 10_000))
   }
 
-  // 2) 권한 사전 점검: 필요한 권한이 모자라면 한 번에 모아서 알려 준다(여러 번 되풀이하지 않게).
+  // 2) 권한 사전 점검: 변경 전에 필요한 권한을 한 번에 확인해 모자란 것을 모아서 알린다(토큰을 반복 재발급하지 않게).
   const missing = new Set()
-  for (const [method, path, body] of [['GET', `/v1/projects/${ref}/api-keys`], ['GET', `/v1/projects/${ref}/config/auth`], ['POST', `/v1/projects/${ref}/database/query`, { query: 'select 1' }]]) {
+  const probe = async (label, method, path, body) => {
     const r = await f(SB + path, { method, headers: { Authorization: `Bearer ${need('SUPABASE_ACCESS_TOKEN')}`, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined })
-    if (r.status === 403) { const t = await r.text(); try { for (const m of JSON.parse(t).error?.missing_permissions ?? []) missing.add(m) } catch { missing.add(`${method} ${path}(403)`) } }
+    const t = await r.text()
+    if (r.status === 403) { try { for (const m of JSON.parse(t).error?.missing_permissions ?? []) missing.add(m) } catch { /* 형식 다름 */ } if (!/missing_permissions/.test(t)) missing.add(`${label}(403: 이 프로젝트가 토큰 범위 밖일 수 있음)`) }
+    else if (r.status >= 400) missing.add(`${label}(HTTP ${r.status}: ${t.slice(0, 120)})`)
+    try { return JSON.parse(t) } catch { return null }
   }
-  if (missing.size) throw new Error(`접근 토큰에 없는 권한: ${[...missing].join(', ')} — 전체 권한(Full access) 토큰으로 SUPABASE_ACCESS_TOKEN을 교체하세요.`)
+  await probe('API 키 읽기', 'GET', `/v1/projects/${ref}/api-keys`)
+  const cfg = await probe('인증 설정 읽기', 'GET', `/v1/projects/${ref}/config/auth`)
+  await probe('DB 쿼리 읽기', 'POST', `/v1/projects/${ref}/database/query`, { query: 'select 1' })
+  const w = await probe('DB 읽기·쓰기', 'POST', `/v1/projects/${ref}/database/query`, { query: 'create temporary table _perm_probe (x int); drop table _perm_probe;' })
+  if (w && /read-only|permission denied/i.test(JSON.stringify(w))) missing.add('Database 읽기·쓰기(현재 읽기 전용)')
+  if (cfg && typeof cfg.site_url === 'string') await probe('인증 설정 쓰기', 'PATCH', `/v1/projects/${ref}/config/auth`, { site_url: cfg.site_url }) // 값은 그대로(변경 없음)
+  if (missing.size) throw new Error(`접근 토큰에 모자란 권한: ${[...missing].join(' | ')}`)
+  log('권한 사전 점검 통과.')
+  if (mode === 'check') return { ref, ok: true }
 
   // 3) 마이그레이션: SQL 실행 API로 파일마다 한 번(한 트랜잭션)에 적용하고 supabase_migrations 기록에 남긴다. 이미 적용된 것은 건너뜀.
   const q = (query) => sb('POST', `/v1/projects/${ref}/database/query`, { query })
@@ -68,6 +81,7 @@ export async function run({ mode = 'bootstrap', env, fetch: f = fetch, migration
     await q(`${readFileSync(`${migrationsDir}/${file}`, 'utf8')}\n;\ninsert into supabase_migrations.schema_migrations (version, name) values ('${version}', '${name}') on conflict do nothing;`)
     n++; log(`마이그레이션 적용: ${file}`)
   }
+  for (const file of (existsSync(testsDir) ? readdirSync(testsDir) : []).filter((n) => /_production_check\.sql$/.test(n)).sort()) { await q(readFileSync(`${testsDir}/${file}`, 'utf8')); log(`운영 확인 SQL 통과: ${file}`) }
   log(`마이그레이션: 새로 ${n}개 적용, ${files.length - n}개는 이미 적용됨.`)
   if (mode === 'migrate') return { ref, applied: n }
 

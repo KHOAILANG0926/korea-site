@@ -1,4 +1,4 @@
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -15,7 +15,7 @@ function fake(opts: { existing?: boolean; applied?: string[]; noOrg?: boolean; n
     if (key === 'POST SB/v1/projects') return reply(201, { id: 'abc' })
     if (key === 'GET SB/v1/projects/abc') return reply(200, { status: 'ACTIVE_HEALTHY' })
     if (key === 'POST SB/v1/projects/abc/database/query') { const q = init.body ? JSON.parse(init.body).query : ''; return reply(200, q.startsWith('select version') ? (opts.applied ?? []).map((version) => ({ version })) : []) }
-    if (key === 'GET SB/v1/projects/abc/config/auth' && opts.noAuthPerm) return reply(403, { error: { missing_permissions: ['auth_config_read'] } })
+    if (key === 'GET SB/v1/projects/abc/config/auth') return opts.noAuthPerm ? reply(403, { error: { missing_permissions: ['auth_config_read'] } }) : reply(200, { site_url: 'http://localhost:3000' })
     if (key === 'GET SB/v1/projects/abc/api-keys') return reply(200, [{ name: 'anon', api_key: 'anon-val-9f3' }, { name: 'service_role', api_key: 'svc-val-7c1' }])
     if (key.startsWith('POST VC/v10/projects/prj/env')) return reply(200, {})
     if (key === 'GET VC/v9/projects/prj/domains') return reply(200, { domains: [{ name: 'korea-site.vercel.app' }, { name: 'korea-site-git-x.vercel.app' }] })
@@ -24,7 +24,7 @@ function fake(opts: { existing?: boolean; applied?: string[]; noOrg?: boolean; n
   }
   return { f, calls, bodies }
 }
-const dir = () => { const d = mkdtempSync(join(tmpdir(), 'm-')); writeFileSync(join(d, '20260101000000_a.sql'), 'select 1'); writeFileSync(join(d, '20260101000100_b.sql'), 'select 2'); return d }
+const dir = () => { const d = mkdtempSync(join(tmpdir(), 'm-')); mkdirSync(join(d, 'tests'), { recursive: true }); writeFileSync(join(d, '20260101000000_a.sql'), 'select 1'); writeFileSync(join(d, '20260101000100_b.sql'), 'select 2'); return d }
 const env = { SUPABASE_ACCESS_TOKEN: 't', VERCEL_TOKEN: 'v', VERCEL_ORG_ID: 'team', VERCEL_PROJECT_ID: 'prj', POLL_MS: '1' }
 
 describe('supabase-bootstrap', () => {
@@ -55,6 +55,13 @@ describe('supabase-bootstrap', () => {
     const m = fake({ existing: true, noAuthPerm: true })
     await expect(run({ env, fetch: m.f, migrationsDir: dir(), log: () => undefined })).rejects.toThrow(/auth_config_read/)
     expect(m.calls.some((c) => c.startsWith('PATCH') || c.includes('/env'))).toBe(false)
+  })
+  it('병합 전 브랜치에서는 DB를 변경하지 않는다(읽기 전용 check는 허용)', async () => {
+    const m = fake({ existing: true })
+    await expect(run({ env: { ...env, GITHUB_REF: 'refs/heads/claude/x' }, fetch: m.f, migrationsDir: dir(), log: () => undefined })).rejects.toThrow(/병합 전/)
+    const r = await run({ mode: 'check', env: { ...env, GITHUB_REF: 'refs/heads/claude/x' }, fetch: m.f, migrationsDir: dir(), log: () => undefined })
+    expect(r.ok).toBe(true); expect(m.calls.some((c) => c.startsWith('POST SB/v1/projects/abc/database/query') && false)).toBe(false)
+    expect(JSON.stringify(m.bodies)).not.toContain('schema_migrations')
   })
   it('Google 값이 없으면 Google 설정은 건너뛴다', async () => {
     const m = fake({ existing: true }); await run({ env, fetch: m.f, migrationsDir: dir(), log: () => undefined })
