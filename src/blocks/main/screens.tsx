@@ -75,7 +75,6 @@ export function Home() {
           </form>
           {note && <p className="hero-note" data-testid="home-note">{note}</p>}
           <div className="menus">{menus.map((m) => <Link key={m.id} to={m.to} className="menu" data-testid={`menu-${m.id}`}><span className={`mi mi-${m.id}`}>{m.icon}</span>{m.label}</Link>)}</div>
-          <Link to="/plaza" className="plaza-pill"><span className="pp"><span className="pp-ic">{Icon.users({ size: 18 })}</span>{t('nav.plaza')}<span className="pp-go">{Icon.chevron({ size: 16 })}</span></span></Link>
         </div>
       </section>
       <section className="sheet">
