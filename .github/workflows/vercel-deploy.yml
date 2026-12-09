@@ -1,0 +1,75 @@
+# 데모(브랜치)·운영(master) 배포 — jobi-app vercel-deploy.yml과 같은 방식:
+# GitHub Actions에서 빌드(vercel build)하고 결과만 올린다(vercel deploy --prebuilt). 열쇠는 Secrets의 VERCEL_TOKEN 한 곳.
+name: vercel-deploy
+on:
+  push:
+    branches: ['**']
+  workflow_dispatch:
+concurrency:
+  group: vercel-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  VERCEL_ORG_ID: team_48tvt6TTdvSNgfLZLMM3bcRi
+  PROJECT_NAME: korea-site
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 열쇠 확인
+        run: |
+          if [ -z "$VERCEL_TOKEN" ]; then echo "::error::VERCEL_TOKEN 이 없습니다 (Settings → Secrets → Actions)"; exit 1; fi
+      - name: Vercel 프로젝트 찾기(없으면 만들기)
+        run: |
+          api="https://api.vercel.com"
+          code=$(curl -sS -o p.json -w '%{http_code}' -H "Authorization: Bearer $VERCEL_TOKEN" "$api/v9/projects/$PROJECT_NAME?teamId=$VERCEL_ORG_ID")
+          if [ "$code" = "404" ]; then
+            code=$(curl -sS -o p.json -w '%{http_code}' -X POST -H "Authorization: Bearer $VERCEL_TOKEN" -H "Content-Type: application/json" \
+              -d "{\"name\":\"$PROJECT_NAME\",\"framework\":\"vite\"}" "$api/v11/projects?teamId=$VERCEL_ORG_ID")
+          fi
+          if [ "${code:0:1}" != "2" ]; then echo "::error::프로젝트 조회/생성 실패 $code"; cat p.json; exit 1; fi
+          echo "VERCEL_PROJECT_ID=$(jq -r .id p.json)" >> "$GITHUB_ENV"
+      - name: 시험 사이트 외부 접속 허용(이 프로젝트의 Vercel 로그인 보호만 해제 — 대표 승인 2026-12-07)
+        run: |
+          code=$(curl -sS -o prot.json -w '%{http_code}' -X PATCH -H "Authorization: Bearer $VERCEL_TOKEN" -H "Content-Type: application/json" \
+            -d '{"ssoProtection":null}' "https://api.vercel.com/v9/projects/$VERCEL_PROJECT_ID?teamId=$VERCEL_ORG_ID")
+          echo "보호 해제 응답 HTTP $code (프로젝트 $PROJECT_NAME 한정)"
+          if [ "${code:0:1}" != "2" ]; then echo "::error::보호 해제 실패 $code"; head -c 400 prot.json; exit 1; fi
+          echo "sso=$(jq -c .ssoProtection prot.json)" 
+      - name: 종류
+        id: kind
+        run: |
+          if [ "${GITHUB_REF_NAME}" = "master" ]; then echo "env=production" >> "$GITHUB_OUTPUT"; echo "prod=--prod" >> "$GITHUB_OUTPUT";
+          else echo "env=preview" >> "$GITHUB_OUTPUT"; echo "prod=" >> "$GITHUB_OUTPUT"; fi
+      - run: npx --yes vercel@latest pull --yes --environment=${{ steps.kind.outputs.env }} --token "$VERCEL_TOKEN"
+      - name: 빌드 (Supabase 공개 주소·공개 키는 Secrets에서 주입, 없으면 시험 모드로 빌드)
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: npx --yes vercel@latest build ${{ steps.kind.outputs.prod }} --token "$VERCEL_TOKEN"
+      - name: 배포
+        run: |
+          npx --yes vercel@latest deploy --prebuilt ${{ steps.kind.outputs.prod }} --token "$VERCEL_TOKEN" >url.txt 2>err.txt || { tail -5 err.txt | sed 's/^/::error::/'; exit 1; }
+          URL=$(tail -1 url.txt)
+          echo "DEPLOY_URL=$URL"
+          echo "### 배포 주소: $URL" >> "$GITHUB_STEP_SUMMARY"
+      - name: 접속 확인(배포 주소 + 화면 파일)
+        run: |
+          URL=$(tail -1 url.txt)
+          code=$(curl -sS -o index.html -D hdr.txt -w '%{http_code}' "$URL/")
+          echo "메인 HTTP $code"; grep -i '^location:' hdr.txt | sed 's/?.*//' || true
+          if [ "$code" = "401" ] || [ "$code" = "403" ] || grep -qi '^location:.*vercel.com' hdr.txt; then
+            echo "### 접속 확인: HTTP $code — Vercel 배포 보호(로그인 필요) 때문에 공개 접속 불가. Vercel → Project → Settings → Deployment Protection 확인 필요" >> "$GITHUB_STEP_SUMMARY"; exit 1
+          fi
+          [ "$code" = "200" ] || { echo "::error::메인 응답 $code"; exit 1; }
+          grep -q '<div id="root">' index.html || { echo "::error::앱 껍데기 없음"; exit 1; }
+          JS=$(grep -o '/assets/index-[^"]*\.js' index.html | head -1)
+          jc=$(curl -sS -o /dev/null -w '%{http_code}' "$URL$JS"); echo "스크립트 $JS HTTP $jc"
+          dc=$(curl -sS -o /dev/null -w '%{http_code}' "$URL/chat/x"); echo "하위 경로 새로고침 HTTP $dc"
+          [ "$jc" = "200" ] && [ "$dc" = "200" ] || { echo "::error::스크립트 $jc / 하위경로 $dc"; exit 1; }
+          echo "### 접속 확인: 메인·스크립트·하위 경로 모두 200 ($URL)" >> "$GITHUB_STEP_SUMMARY"

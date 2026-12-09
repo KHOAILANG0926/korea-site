@@ -1,0 +1,64 @@
+/* 폰 기준 한 벌, PC는 같은 코드를 넓게. 색은 임시(디자인 원본 적용 시 이 변수만 바꾼다). */
+:root { --bg:#fffaf3; --surface:#fff; --ink:#1f2a1f; --muted:#6c6a5e; --line:#ece3d2; --primary:#2e7d32; --accent:#e0793a; --primary-ink:#fff; --radius:14px; font-family: system-ui, -apple-system, 'Noto Sans KR', sans-serif; }
+* { box-sizing: border-box }
+body { margin:0; background:var(--bg); color:var(--ink) }
+.shell { min-height:100vh; max-width:720px; margin:0 auto; display:flex; flex-direction:column }
+.top { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:10px 14px; background:var(--surface); border-bottom:1px solid var(--line); position:sticky; top:0; z-index:5 }
+.brand { font-weight:800; color:var(--primary); text-decoration:none }
+.lang { display:flex; gap:6px; align-items:center }
+.bell { position:relative; text-decoration:none } .bell b { position:absolute; top:-6px; right:-8px; background:#d33; color:#fff; border-radius:9px; font-size:11px; padding:0 5px }
+.banner { background:#fff1cc; color:#6b4e00; font-size:12px; padding:6px 14px }
+.main { flex:1; padding:14px 14px 90px }
+.tabs { position:fixed; bottom:10px; left:10px; right:10px; max-width:500px; margin:0 auto; display:grid; grid-template-columns:repeat(5,1fr); gap:4px; padding:6px; background:#fff; border:1px solid var(--line); border-radius:28px; box-shadow:0 4px 18px rgba(40,50,30,.16); z-index:10 }
+.tabs a { display:flex; flex-direction:column; align-items:center; gap:2px; font-size:12px; padding:7px 0; color:#3b3b33; text-decoration:none; border-radius:20px } .tabs a.on { color:var(--primary); font-weight:700; background:#e3f1e0 } .tabs svg { width:24px; height:24px }
+h1,h2,h3 { margin:.4em 0 } input,select,textarea,button { font:inherit; padding:8px 10px; border:1px solid var(--line); border-radius:10px; background:#fff } textarea { width:100%; min-height:70px }
+button,.btn { background:var(--primary); color:var(--primary-ink); border:0; cursor:pointer; text-decoration:none; display:inline-block } .link { background:none; color:var(--primary); padding:0 4px }
+label { display:block; margin:8px 0; font-size:14px } label input,label select { display:block; width:100%; margin-top:4px }
+.card { background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); padding:12px; margin:10px 0 } .card.disabled { opacity:.55 }
+.cards,.list { list-style:none; padding:0; margin:8px 0 } .list li { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:8px 0; border-bottom:1px solid var(--line) }
+.row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin:8px 0 } .row input { flex:1; min-width:120px }
+.grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:14px 0 } .svc { display:flex; flex-direction:column; gap:4px; padding:16px; background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); color:var(--ink); text-decoration:none } .svc small { color:var(--muted) }
+.search { display:flex; gap:8px } .search input { flex:1 } .muted { color:var(--muted); font-size:14px } .shortcuts a:not(.btn) { color:var(--primary) }
+.stage { position:relative; height:220px; margin:10px 0; border-radius:var(--radius); border:1px solid var(--line); background:linear-gradient(#cfe8ff,#f6ecd5 62%,#d9c9a3); background-size:cover; background-position:center; overflow:hidden }
+.avatar { position:absolute; width:38px; height:38px; border-radius:50%; background:var(--primary); color:#fff; font-weight:700; display:grid; place-items:center; padding:0 } .avatar.me { left:46%; top:62%; background:#3a7bd5; outline:3px solid #fff }
+.msgs { max-height:46vh; overflow:auto; display:flex; flex-direction:column; gap:6px; padding:8px 0 } .msgs p { margin:0; padding:8px 10px; border-radius:12px; max-width:85%; background:#fff; border:1px solid var(--line) } .msgs .mine { align-self:flex-end; background:#ffe6d2 }
+.badge { background:#d33; color:#fff; border-radius:9px; padding:0 6px; font-size:12px }
+.videos { display:flex; gap:6px } .videos video { width:50%; background:#000; border-radius:10px } .call { margin:6px 0 }
+@media (min-width:900px) { .shell { max-width:960px } .grid { grid-template-columns:repeat(4,1fr) } }
+.brand { white-space:nowrap } .btn { padding:8px 12px; border-radius:10px }
+
+/* ===== 메인(대표 시안 2026-12-09: docs/design/main-mock-2026-12-09.webp). 배경 그림은 designAssets.mainBackdrop 한 곳 ===== */
+.sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); padding:0; border:0 }
+.main--home { padding:0 0 96px } .home { max-width:520px; margin:0 auto; background:var(--bg) }
+.hero { position:relative; background:#bfe0f5 center 72% / cover no-repeat; aspect-ratio:100 / 132 }
+.hero-top { position:relative; z-index:2; padding:12px 14px 0; pointer-events:none } .hero-top > * { pointer-events:auto }
+.plaza-hit { position:absolute; inset:0; z-index:1; background:transparent }
+.hero-bar { display:flex; justify-content:space-between; align-items:center; gap:8px }
+.pills.lang select { background:rgba(255,255,255,.82); border:0; border-radius:20px; padding:9px 12px; font-size:15px; font-weight:600 }
+.hero-right { display:flex; align-items:center; gap:10px }
+.bell.round { width:42px; height:42px; display:grid; place-items:center; color:var(--ink); background:rgba(255,255,255,.7); border-radius:50% } .bell .dot { position:absolute; top:6px; right:7px; width:11px; height:11px; border-radius:50%; background:#e53935 }
+.remit { display:inline-flex; align-items:center; gap:6px; background:linear-gradient(#2f8a35,#1f6b25); color:#fff; font-weight:800; font-size:17px; text-decoration:none; padding:11px 18px; border-radius:26px; box-shadow:0 3px 8px rgba(20,80,25,.35) }
+.ask { font-size:28px; font-weight:900; margin:18px 0 12px; color:#121212; text-shadow:0 1px 0 rgba(255,255,255,.5) }
+.sbar { display:flex; align-items:center; gap:6px; background:rgba(255,255,255,.92); border-radius:30px; padding:6px 12px; box-shadow:0 2px 8px rgba(0,0,0,.08) } .sbar input { flex:1; border:0; background:transparent; font-size:17px; padding:10px 4px; min-width:0 } .sbar .s-ic { color:#555; display:grid }
+.sbar .ic { background:none; color:#111; padding:6px; display:grid; place-items:center; border-radius:50% }
+.hero-note { margin:8px 4px 0; font-size:13px; background:rgba(255,255,255,.85); border-radius:10px; padding:6px 10px; display:inline-block }
+.menus { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-top:14px }
+.menu { display:flex; flex-direction:column; align-items:center; gap:6px; padding:12px 4px 10px; background:rgba(255,255,255,.93); border-radius:18px; color:#111; font-weight:800; font-size:16px; text-decoration:none; box-shadow:0 2px 8px rgba(0,0,0,.08) }
+.mi-jobs { color:#2e7d32 } .mi-living { color:#2e7d32 } .mi-used { color:#f2a900 } .mi-room { color:#6a5acd } .mi { display:grid }
+.plaza-pill { display:flex; align-items:center; gap:10px; margin-top:16px; text-decoration:none; background:rgba(255,255,255,.5); border-radius:26px; padding:0 14px 0 0; width:fit-content; max-width:100% }
+.plaza-pill .pp { display:inline-flex; align-items:center; gap:8px; background:#2e7d32; color:#fff; font-weight:900; font-size:22px; padding:10px 20px; border-radius:26px; box-shadow:0 2px 6px rgba(0,0,0,.25) } .plaza-pill .pt { display:inline-flex; align-items:center; gap:4px; color:#2a2a2a; font-size:14px }
+.sheet { position:relative; z-index:3; margin-top:-30px; background:#fffaf5; border-radius:32px 32px 0 0; padding:16px 14px 8px; box-shadow:0 -6px 16px rgba(0,0,0,.06) }
+.login-cta { display:block; text-align:center; padding:12px; border-radius:16px; font-weight:800; margin-bottom:10px }
+.sec-h { display:flex; justify-content:space-between; align-items:center; margin:8px 2px } .sec-h h2 { font-size:22px; font-weight:900; margin:0 } .sec-h a { color:#333; text-decoration:none; font-size:15px; display:inline-flex; align-items:center; gap:2px }
+.jrow { display:grid; grid-template-columns:repeat(3,1fr); gap:10px } .empty { padding:14px 4px }
+.jcard { display:flex; flex-direction:column; gap:3px; background:#fff; border-radius:16px; padding:6px 6px 10px; text-decoration:none; color:#111; box-shadow:0 2px 8px rgba(0,0,0,.08); min-width:0 } .jcard b { font-size:15px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:0 4px } .jcard small { color:#666; padding:0 4px; display:flex; align-items:center; gap:2px } .jcard em { font-style:normal; color:#2e7d32; font-weight:800; padding:0 4px; font-size:15px }
+.jphoto { height:84px; border-radius:12px; background:#e6efe1 center / cover; display:grid; place-items:center; color:#5b8a5e }
+.rrow { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:12px }
+.rcard { position:relative; min-height:150px; border-radius:20px; background:linear-gradient(#f3e3c9,#e7efdd) center / cover; display:flex; align-items:flex-end; padding:8px; box-shadow:0 2px 8px rgba(0,0,0,.08) }
+.rlabel { display:flex; align-items:center; gap:8px; background:rgba(255,255,255,.95); border-radius:24px; padding:8px 12px; width:100%; color:#111; text-decoration:none; min-width:0 } .rlabel span { display:flex; flex-direction:column; min-width:0 } .rlabel b { font-size:16px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap } .rlabel small { color:#555; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.rempty { position:absolute; top:10px; left:12px; right:12px; margin:0; font-size:12px; color:#555 }
+.home { overflow-x:hidden } .hero-bar { flex-wrap:nowrap } .pills.lang { display:flex; gap:6px; min-width:0 } .pills.lang select { max-width:112px; padding:8px 24px 8px 10px; font-size:14px; text-overflow:ellipsis }
+.hero-right { flex-shrink:0; gap:6px } .bell.round { width:38px; height:38px } .remit { white-space:nowrap; font-size:15px; padding:9px 13px }
+.plaza-pill { background:none; padding:0; gap:8px } .plaza-pill .pt { background:rgba(255,255,255,.78); border-radius:14px; padding:4px 10px; font-size:13px }
+.empty a, .rempty a { color:var(--primary); font-weight:700 } .sec-h a:hover { text-decoration:underline }
+@media (max-width:360px) { .ask { font-size:24px } .menu { font-size:14px } }

@@ -1,14 +1,15 @@
-# HANDOFF — 최신 상태 (2026-11-10)
+# HANDOFF — 최신 상태 (2026-12-07)
 
 ## ① 현재 상태
-- 저장소: KHOAILANG0926/korea-site (비공개, 2026-11-10 Lee 생성). 규칙·작업 기록 틀만 있음.
-- 앱 코드: 없음. 배포: 없음. DB: 없음.
-- Lee 결정(채팅 2026-11-10): 방향은 CLAUDE.md 0절 — 나라·국적 구분 없는 해외 일자리 겸 커뮤니티, 베트남 사람부터·한국 내용부터, 폰 기준 한 벌, 지금은 Việc gần Bạn 안 구성원·떼어내기 쉽게.
+- 저장소: KHOAILANG0926/korea-site. 브랜치 `docs/b05-plaza`(PR #1)에 기본 플랫폼 뼈대: `src/platform`(공통) / `src/blocks/*`(main·jobs·living·plaza·finance·chat·me) / `src/app/registry.ts`. 경계 검사 CI 필수.
+- 데이터: `Repo` 인터페이스(`platform/data`) — LocalRepo(시험)·SupabaseRepo(실제, 서버에 대해 미실행). 스키마·RLS는 `supabase/migrations/`, PGlite 시험 통과.
+- 검증 상세·미확인 목록: docs/CHECKLIST.md. JOBI와 무관한 전용 Supabase 프로젝트는 아직 없음.
 
 ## ② 다음 할 일 3개
-1. 폰 첫 화면 구성 글 모형 → Lee 확인 → 앱 뼈대(React+Vite+TS). 큰 그림은 확정(CLAUDE.md 0절), 경쟁사 조사 완료(2026-11-10 채팅).
-2. 자동화 옮기기: PR 검사 → 봇 병합 → Vercel 배포 → 운영 검사, Claude·Codex 자동 협업(열쇠 등록 필요 — Lee에게 기존 열쇠 재사용 여부부터 설명).
-3. 메뉴 구성·첫 겨냥 대상 확정 — needs-lee. DB는 jobi-app Supabase 공유 + 전용 칸 분리 방향(Claude 제안, Lee 확정 전).
+1. (실행 가능) Supabase Realtime 기반 통화 신호 어댑터, 번역 제공자 자리 연결, 화면 다듬기.
+2. (실행 가능) 실제 DB용 e2e 스크립트 작성(서비스 키로 시험 회원 생성, 두 회원·두 기기 검증) — 프로젝트 생기면 즉시 실행.
+3. 이미지 자리(대표 원본 받으면 `platform/theme/designAssets.ts`).
+대기: 대표 조치(Supabase 새 프로젝트·Secrets·Google OAuth — CHECKLIST 하단), PR #1 승인.
 
 ## ③ 필수 규칙
-CLAUDE.md 전체. 특히 보고 검증 규정([직접 확인]/[기존 기록]/[추정]), 수평 전개, 완료 = 운영 배포+화면 확인, PC 저장 금지.
+CLAUDE.md 전체. 보고 검증 규정([직접 확인]/[기존 기록]/[추정]), PC에 키·데이터 저장 금지, JOBI 영향 금지.

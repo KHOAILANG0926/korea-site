@@ -1,0 +1,41 @@
+import { NavLink, Outlet, Link, useLocation } from 'react-router-dom'
+import { Suspense } from 'react'
+import { useI18n, type MsgKey } from '../i18n'
+import { useAsync, useRepo, useSession } from '../data/provider'
+import ErrorBoundary from './ErrorBoundary'
+import LangCountry from './LangCountry'
+import { Icon } from './icons'
+
+// 하단 고정 메뉴는 공통 시스템 5개(서비스가 아니라 모든 서비스를 관통하는 입구). 생활·일자리 등은 여기 두지 않는다.
+const NAV: { to: string; key: MsgKey; icon: () => JSX.Element; id: string; end?: boolean }[] = [
+  { to: '/', key: 'nav.home', icon: () => Icon.home(), id: 'home', end: true },
+  { to: '/favorites', key: 'nav.favorites', icon: () => Icon.heart(), id: 'favorites' },
+  { to: '/post', key: 'nav.post', icon: () => Icon.plus(), id: 'post' },
+  { to: '/chat', key: 'nav.chat', icon: () => Icon.chat(), id: 'chat' },
+  { to: '/me', key: 'nav.me', icon: () => Icon.user(), id: 'me' },
+]
+
+export default function Layout() {
+  const { t } = useI18n(); const repo = useRepo(); const { me } = useSession(); const home = useLocation().pathname === '/'
+  const unread = useAsync(async (r) => (me ? (await r.notices()).filter((n) => !n.read).length : 0), [me?.id]).data ?? 0
+  return (
+    <div className="shell">
+      {!home && (
+        <header className="top">
+          <Link to="/" className="brand">{t('app.name')}</Link>
+          <div className="lang">
+            <LangCountry />
+            <Link to="/notices" aria-label={t('nav.notices')} className="bell">{Icon.bell({ size: 20 })}{unread > 0 && <b data-testid="unread-badge">{unread}</b>}</Link>
+          </div>
+        </header>
+      )}
+      {repo.mode === 'local' && <div className="banner" data-testid="local-banner">{t('app.localMode')}</div>}
+      <main className={home ? 'main main--home' : 'main'}>
+        <ErrorBoundary><Suspense fallback={<p className="muted">{t('common.loading')}</p>}><Outlet /></Suspense></ErrorBoundary>
+      </main>
+      <nav className="tabs" aria-label="menu">
+        {NAV.map((n) => <NavLink key={n.id} to={n.to} end={n.end} className={({ isActive }) => (isActive ? 'on' : '')} data-testid={`tab-${n.id}`}>{n.icon()}<span>{t(n.key)}</span></NavLink>)}
+      </nav>
+    </div>
+  )
+}

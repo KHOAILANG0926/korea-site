@@ -1,0 +1,51 @@
+// 핵심 흐름 점검(시험 모드·같은 브라우저 두 탭=두 회원): node e2e/flows.mjs (먼저 npm run build)
+// 등록→내 정보 관리 / 검색→서비스→상세 / 상세→1:1 대화 / 알림→이동 / 관심→목록→상세
+import { spawn } from 'node:child_process'
+import { createRequire } from 'node:module'
+const { chromium } = createRequire(import.meta.url)('playwright')
+const srv = spawn('npx', ['vite', 'preview', '--port', '4174', '--strictPort'], { stdio: 'ignore' })
+await new Promise((r) => setTimeout(r, 2500))
+const base = 'http://localhost:4174'; const results = []
+const ok = (n, c) => { results.push(!!c); console.log((c ? 'PASS ' : 'FAIL ') + n) }
+const seen = (p, id, ms = 5000) => p.getByTestId(id).first().waitFor({ timeout: ms }).then(() => true, () => false)
+const browser = await chromium.launch()
+try {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 800 }, locale: 'ko-KR' })
+  const A = await ctx.newPage(); const B = await ctx.newPage(); const errors = []
+  for (const p of [A, B]) p.on('pageerror', (e) => errors.push(e.message))
+  for (const [p, n] of [[A, 'Owner'], [B, 'Seeker']]) { await p.goto(base + '/auth'); await p.getByTestId('nick').fill(n); await p.getByTestId('signup').click(); await seen(p, 'home-search') }
+  // 등록 → 내 정보
+  await A.goto(base + '/post'); await A.locator('a.svc[href="/jobs/new"]').click()
+  await A.getByTestId('post-title').fill('Kho hàng Incheon'); await A.getByTestId('post-desc').fill('창고 포장'); await A.getByTestId('post-submit').click()
+  await A.goto(base + '/me'); ok('등록 공고가 내 정보에 표시', await seen(A, 'my-listing'))
+  // 메인: 실제 등록 공고가 '인기 일자리'에 보이고, 메뉴·광장 진입·하단 메뉴가 동작
+  await B.goto(base + '/'); ok('메인 인기 일자리에 실제 공고', await seen(B, 'home-job'))
+  await B.getByTestId('menu-room').click(); ok('방/숙소 바로가기 → 생활(방)', B.url().includes('/living?kind=room'))
+  await B.goto(base + '/'); await B.getByTestId('svc-plaza').click({ position: { x: 150, y: 400 } }).catch(() => {}); await B.waitForTimeout(300)
+  ok('미니어처 클릭 → 광장 진입', B.url().endsWith('/plaza'))
+  await B.getByTestId('tab-me').click(); ok('하단 내 정보', B.url().endsWith('/me'))
+  // 검색 → 서비스 → 상세
+  await B.goto(base + '/'); await B.getByTestId('home-search').fill('Incheon'); await B.getByTestId('home-search').press('Enter')
+  ok('통합 검색에 결과', await seen(B, 'search-hit')); await B.getByTestId('search-hit').first().click()
+  ok('결과 → 상세', await seen(B, 'listing-detail'))
+  // 관심 → 관심 목록 → 상세
+  await B.getByTestId('detail-fav').click(); await B.goto(base + '/favorites')
+  ok('관심 목록에 표시', await seen(B, 'favorite')); await B.getByTestId('favorite').first().getByRole('link').click(); ok('관심 → 상세', await seen(B, 'listing-detail'))
+  // 상세 → 1:1 대화
+  await B.getByTestId('detail-chat').click(); await seen(B, 'chat-input'); await B.getByTestId('chat-input').fill('지원합니다'); await B.getByTestId('chat-send').click()
+  ok('상세에서 시작한 1:1 메시지', await seen(B, 'msg'))
+  // 알림 → 대화로 이동
+  await A.goto(base + '/notices'); ok('상대에게 알림 도착', await seen(A, 'notice')); await A.getByTestId('notice').first().getByRole('link').click()
+  ok('알림 → 대화 화면', await seen(A, 'msg')); ok('상대 메시지 내용', (await A.getByTestId('msg').first().innerText()).includes('지원합니다'))
+  // 광장 → 친구 → 대화
+  await A.goto(base + '/plaza'); await A.getByTestId('char-name').fill('오너'); await A.getByTestId('char-save').click()
+  await B.goto(base + '/plaza'); await B.getByTestId('char-name').fill('시커'); await B.getByTestId('char-save').click()
+  await B.goto(base + '/plaza/people'); await B.getByTestId('find-name').fill('오너'); await seen(B, 'person'); await B.getByTestId('friend-add').click()
+  await A.goto(base + '/me'); ok('친구 요청이 내 정보에 표시', await seen(A, 'friend-accept')); await A.getByTestId('friend-accept').click()
+  await A.waitForTimeout(300); await B.goto(base + '/me'); await B.waitForTimeout(500); ok('수락 후 양쪽 친구', (await B.getByTestId('friend').first().innerText()).includes('✓'))
+  // 차단
+  await B.goto(base + '/chat'); await B.getByTestId('thread').first().getByRole('link').click(); await seen(B, 'block'); await B.getByTestId('block').click()
+  await B.waitForURL('**/chat'); ok('차단 후 대화 목록으로', true)
+  ok('페이지 오류 없음', errors.length === 0); if (errors.length) console.log(errors)
+} finally { await browser.close(); srv.kill() }
+process.exit(results.every(Boolean) ? 0 : 1)
