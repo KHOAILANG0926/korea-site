@@ -14,6 +14,7 @@ export async function run({ mode = 'bootstrap', env, fetch: f = fetch, migration
   const sb = async (method, path, body, ok = [200, 201]) => {
     const r = await f(SB + path, { method, headers: { Authorization: `Bearer ${need('SUPABASE_ACCESS_TOKEN')}`, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined })
     const text = await r.text(); let json = null; try { json = text ? JSON.parse(text) : null } catch { /* 본문이 JSON 아님 */ }
+    if (r.status === 403 && /permission/i.test(text)) throw new Error(`접근 토큰에 필요한 권한이 없음 — 전체 권한(Full access) 토큰으로 다시 만들어 SUPABASE_ACCESS_TOKEN을 교체하세요. (${method} ${path}: ${text.slice(0, 160)})`)
     if (!ok.includes(r.status)) throw new Error(`Supabase ${method} ${path} → ${r.status} ${text.slice(0, 200)}`)
     return json
   }
