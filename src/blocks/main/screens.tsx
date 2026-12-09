@@ -55,6 +55,7 @@ export function Home() {
     <div className="home">
       <section className="hero" style={ASSET ? { backgroundImage: `url(${ASSET})` } : undefined}>
         <Link to="/plaza" className="plaza-hit" aria-label={t('nav.plaza')} data-testid="svc-plaza" />
+        <div className="bubbles" aria-hidden="true">{(['b1', 'b2', 'b3'] as const).map((k, i) => <span key={k} className={`bubble bubble-${i + 1}`} data-testid="plaza-bubble"><i>{t('home.bEx')}</i>{t(`home.${k}`)}</span>)}</div>
         <div className="hero-top">
           <div className="hero-bar">
             <LangCountry className="pills" />
@@ -74,7 +75,7 @@ export function Home() {
           </form>
           {note && <p className="hero-note" data-testid="home-note">{note}</p>}
           <div className="menus">{menus.map((m) => <Link key={m.id} to={m.to} className="menu" data-testid={`menu-${m.id}`}><span className={`mi mi-${m.id}`}>{m.icon}</span>{m.label}</Link>)}</div>
-          <Link to="/plaza" className="plaza-pill"><span className="pp">{Icon.users({ size: 24 })} {t('nav.plaza')}</span><span className="pt">{t('home.plazaNow')} {Icon.chevron({ size: 14 })}</span></Link>
+          <Link to="/plaza" className="plaza-pill"><span className="pp">{Icon.users({ size: 24 })} {t('nav.plaza')}</span></Link>
         </div>
       </section>
       <section className="sheet">
