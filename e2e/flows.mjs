@@ -53,6 +53,13 @@ try {
   // 차단
   await B.goto(base + '/chat'); await B.getByTestId('thread').first().getByRole('link').click(); await seen(B, 'block'); await B.getByTestId('block').click()
   await B.waitForURL('**/chat'); ok('차단 후 대화 목록으로', true)
+  // 오류 격리: 한 서비스(일자리) 화면을 못 불러와도 상단·하단 메뉴와 다른 서비스는 계속 쓸 수 있다
+  const C = await ctx.newPage(); await C.goto(base + '/auth'); await C.getByTestId('nick').fill('Iso'); await C.getByTestId('signup').click(); await seen(C, 'home-search')
+  await C.route('**/assets/*.js', (r) => r.abort())
+  await C.getByTestId('menu-jobs').click()
+  ok('서비스 오류는 그 영역에만 표시', await seen(C, 'service-error') && await C.getByTestId('tab-me').isVisible())
+  await C.unroute('**/assets/*.js'); await C.getByTestId('tab-home').click()
+  ok('다른 서비스로 이동하면 오류가 풀림', await seen(C, 'home-search') && (await C.getByTestId('service-error').count()) === 0)
   ok('페이지 오류 없음', errors.length === 0); if (errors.length) console.log(errors)
 } finally { await browser.close(); srv.kill() }
 process.exit(results.every(Boolean) ? 0 : 1)

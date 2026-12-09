@@ -31,7 +31,7 @@ export default function Layout() {
       )}
       {repo.mode === 'local' && <div className="banner" data-testid="local-banner">{t('app.localMode')}</div>}
       <main className={home ? 'main main--home' : 'main'}>
-        <ErrorBoundary><Suspense fallback={<p className="muted">{t('common.loading')}</p>}><Outlet /></Suspense></ErrorBoundary>
+        <ErrorBoundary resetKey={useLocation().pathname}><Suspense fallback={<p className="muted">{t('common.loading')}</p>}><Outlet /></Suspense></ErrorBoundary>
       </main>
       <nav className="tabs" aria-label="menu">
         {NAV.map((n) => <NavLink key={n.id} to={n.to} end={n.end} className={({ isActive }) => (isActive ? 'on' : '')} data-testid={`tab-${n.id}`}>{n.icon()}<span>{t(n.key)}</span></NavLink>)}
