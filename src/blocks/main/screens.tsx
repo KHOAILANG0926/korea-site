@@ -60,6 +60,7 @@ export function Home() {
             <LangCountry className="pills" />
             <div className="hero-right">
               <Link to="/notices" className="bell round" aria-label={t('nav.notices')}>{Icon.bell({ size: 22 })}{unread > 0 && <i className="dot" data-testid="unread-badge" />}</Link>
+              {!me && <Link to="/auth" className="login-pill" data-testid="home-login">{t('auth.login')}</Link>}
               <Link to="/finance" className="remit" data-testid="svc-finance">{Icon.swap({ size: 20 })} {t('nav.remit')}</Link>
             </div>
           </div>
@@ -73,11 +74,10 @@ export function Home() {
           </form>
           {note && <p className="hero-note" data-testid="home-note">{note}</p>}
           <div className="menus">{menus.map((m) => <Link key={m.id} to={m.to} className="menu" data-testid={`menu-${m.id}`}><span className={`mi mi-${m.id}`}>{m.icon}</span>{m.label}</Link>)}</div>
+          <Link to="/plaza" className="plaza-pill"><span className="pp">{Icon.users({ size: 24 })} {t('nav.plaza')}</span><span className="pt">{t('home.plazaNow')} {Icon.chevron({ size: 14 })}</span></Link>
         </div>
-        <Link to="/plaza" className="plaza-pill"><span className="pp">{Icon.users({ size: 24 })} {t('nav.plaza')}</span><span className="pt">{t('home.plazaNow')} {Icon.chevron({ size: 14 })}</span></Link>
       </section>
       <section className="sheet">
-        {!me && <Link to="/auth" className="login-cta" data-testid="home-login">{Icon.user({ size: 18 })} {t('auth.login')} <span>{Icon.chevron({ size: 14 })}</span></Link>}
         <div className="sec-h"><h2>{t('home.popular')}</h2><Link to="/jobs">{t('home.more')} {Icon.chevron({ size: 14 })}</Link></div>
         {(jobs.data ?? []).length === 0 && !jobs.loading
           ? <div className="empty" data-testid="home-jobs-empty">{Icon.briefcase({ size: 26 })}<p>{t('home.noJobs')}</p><Link to="/jobs/new" className="empty-cta">{t('home.firstPost')}</Link></div>

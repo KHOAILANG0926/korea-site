@@ -9,7 +9,7 @@ const ko = {
   'nav.chat': '대화', 'nav.me': '내 정보', 'nav.favorites': '관심', 'nav.post': '등록', 'nav.notices': '알림',
   'home.title': '어디로 갈까요?', 'home.searchPh': '일자리·방·중고·사람·대화방 검색', 'home.search': '검색',
   'home.jobs.d': '국내외 구인·구직', 'home.living.d': '숙소·중고거래·상점', 'home.plaza.d': '사람을 만나고 대화', 'home.finance.d': '송금·안전거래(준비 중)',
-  'home.ask': '오늘, 무엇을 할까요?', 'home.ph': '무엇이든 찾아보세요.', 'home.plazaNow': '광장에서 사람들을 만나 보세요', 'home.popular': '지금 인기 있는 일자리', 'home.more': '더보기', 'home.recommend': '오늘의 추천', 'home.recShop': '추천 상점', 'home.recShopSub': '우리 동네 상점·상품', 'home.recRoom': '추천 숙소', 'home.recRoomSub': '월세·쉐어하우스·원룸', 'home.noJobs': '아직 등록된 공고가 없어요.', 'home.noRec': '아직 등록된 항목이 없어요.', 'home.firstPost': '첫 글 등록하기', 'home.photo': '사진 검색', 'home.voice': '음성 검색', 'home.photoSoon': '사진 검색은 준비 중입니다.', 'home.voiceNo': '이 브라우저는 음성 검색을 지원하지 않습니다.', 'nav.remit': '송금',
+  'home.ask': '오늘, 무엇을 할까요?', 'home.ph': '무엇이든 찾아보세요.', 'home.plazaNow': '지금 많은 사람들이 함께하고 있어요', 'home.popular': '지금 인기 있는 일자리', 'home.more': '더보기', 'home.recommend': '오늘의 추천', 'home.recShop': '추천 상점', 'home.recShopSub': '우리 동네 상점·상품', 'home.recRoom': '추천 숙소', 'home.recRoomSub': '월세·쉐어하우스·원룸', 'home.noJobs': '아직 등록된 공고가 없어요.', 'home.noRec': '아직 등록된 항목이 없어요.', 'home.firstPost': '첫 글 등록하기', 'home.photo': '사진 검색', 'home.voice': '음성 검색', 'home.photoSoon': '사진 검색은 준비 중입니다.', 'home.voiceNo': '이 브라우저는 음성 검색을 지원하지 않습니다.', 'nav.remit': '송금',
   'search.empty': '결과가 없습니다.', 'search.listings': '등록물', 'search.people': '사람', 'search.rooms': '대화방',
   'settings.title': '국가·언어', 'settings.country': '국가', 'settings.language': '표시 언어', 'settings.note': '국가와 언어는 따로 정합니다.',
   'common.save': '저장', 'common.cancel': '취소', 'common.send': '보내기', 'common.report': '신고', 'common.block': '차단', 'common.unblock': '차단 해제',
