@@ -5,33 +5,38 @@ import type { Listing } from '../../platform/data/types'
 import { DESIGN } from '../../platform/theme/designAssets'
 import LangCountry from '../../platform/ui/LangCountry'
 import { Icon } from '../../platform/ui/icons'
-import { useAsync, useSession } from '../../platform/data/provider'
+import { useAsync, useRepo, useSession } from '../../platform/data/provider'
 import { useI18n } from '../../platform/i18n'
 
 const ASSET = DESIGN.mainBackdrop
 
-function JobCard({ l }: { l: Listing }) {
+function JobCard({ l, fav, onFav }: { l: Listing; fav: boolean; onFav: () => void }) {
   return (
-    <Link to={`/jobs/${l.id}`} className="jcard" data-testid="home-job">
-      <div className="jphoto" style={l.imageUrl ? { backgroundImage: `url(${l.imageUrl})` } : undefined}>{!l.imageUrl && Icon.briefcase({ size: 28 })}</div>
-      <b>{l.title}</b><small>{Icon.pin({ size: 12 })} {l.city || '—'}</small><em>{l.price || ''}</em>
-    </Link>
+    <div className="jcard" data-testid="home-job">
+      <Link to={`/jobs/${l.id}`} className="jlink">
+        <div className="jphoto" style={l.imageUrl ? { backgroundImage: `url(${l.imageUrl})` } : undefined}>{!l.imageUrl && Icon.briefcase({ size: 30 })}</div>
+        <b>{l.title}</b><small>{Icon.pin({ size: 12 })} {l.city || '—'}</small>
+      </Link>
+      <div className="jfoot"><em>{l.price || ''}</em><button type="button" className={`heart${fav ? ' on' : ''}`} aria-pressed={fav} aria-label="favorite" data-testid="home-job-fav" onClick={onFav}>{Icon.heart({ size: 20 })}</button></div>
+    </div>
   )
 }
 
-function RecCard({ to, icon, title, sub, item, emptyText, emptyCta, emptyTo }: { to: string; icon: ReactNode; title: string; sub: string; item?: Listing; emptyText: string; emptyCta: string; emptyTo: string }) {
+function RecCard({ to, icon, title, sub, item, newTo, newText, tone }: { to: string; icon: ReactNode; title: string; sub: string; item?: Listing; newTo: string; newText: string; tone: 'shop' | 'room' }) {
   return (
-    <div className="rcard" style={item?.imageUrl ? { backgroundImage: `url(${item.imageUrl})` } : undefined} data-testid="home-rec">
+    <div className={`rcard rcard--${tone}${item?.imageUrl ? ' has-img' : ''}`} style={item?.imageUrl ? { backgroundImage: `url(${item.imageUrl})` } : undefined} data-testid="home-rec">
+      {!item && <Link to={newTo} className="rnew" data-testid="home-rec-new">+ {newText}</Link>}
       <Link to={item ? `/living/${item.id}` : to} className="rlabel">{icon}<span><b>{item ? item.title : title}</b><small>{item ? `${item.city} · ${item.price}` : sub}</small></span></Link>
-      {!item && <p className="rempty">{emptyText} <Link to={emptyTo}>{emptyCta}</Link></p>}
     </div>
   )
 }
 
 export function Home() {
-  const { t, language } = useI18n(); const nav = useNavigate(); const { me } = useSession(); const [q, setQ] = useState(''); const [note, setNote] = useState('')
+  const { t, language } = useI18n(); const nav = useNavigate(); const repo = useRepo(); const { me } = useSession(); const [q, setQ] = useState(''); const [note, setNote] = useState('')
   const unread = useAsync(async (r) => (me ? (await r.notices()).filter((n) => !n.read).length : 0), [me?.id]).data ?? 0
   const jobs = useAsync((r) => r.listings({ kinds: ['job'] }), []); const shops = useAsync((r) => r.listings({ kinds: ['shop'] }), []); const rooms = useAsync((r) => r.listings({ kinds: ['room'] }), [])
+  const favs = useAsync(async (r) => (me ? r.favoriteIds() : []), [me?.id]).data ?? []
+  const toggleFav = (id: string) => { if (!me) { nav('/auth'); return } void repo.toggleFavorite(`listing:${id}`) }
   const go = (v: string) => { if (v.trim()) nav(`/search?q=${encodeURIComponent(v.trim())}`) }
   const voice = () => {
     const SR = (window as unknown as { SpeechRecognition?: new () => any; webkitSpeechRecognition?: new () => any }).SpeechRecognition ?? (window as unknown as { webkitSpeechRecognition?: new () => any }).webkitSpeechRecognition
@@ -68,19 +73,19 @@ export function Home() {
           </form>
           {note && <p className="hero-note" data-testid="home-note">{note}</p>}
           <div className="menus">{menus.map((m) => <Link key={m.id} to={m.to} className="menu" data-testid={`menu-${m.id}`}><span className={`mi mi-${m.id}`}>{m.icon}</span>{m.label}</Link>)}</div>
-          <Link to="/plaza" className="plaza-pill"><span className="pp">{Icon.users({ size: 24 })} {t('nav.plaza')}</span><span className="pt">{t('home.plazaNow')} {Icon.chevron({ size: 14 })}</span></Link>
         </div>
+        <Link to="/plaza" className="plaza-pill"><span className="pp">{Icon.users({ size: 24 })} {t('nav.plaza')}</span><span className="pt">{t('home.plazaNow')} {Icon.chevron({ size: 14 })}</span></Link>
       </section>
       <section className="sheet">
-        {!me && <Link to="/auth" className="btn login-cta" data-testid="home-login">{t('auth.login')}</Link>}
+        {!me && <Link to="/auth" className="login-cta" data-testid="home-login">{Icon.user({ size: 18 })} {t('auth.login')} <span>{Icon.chevron({ size: 14 })}</span></Link>}
         <div className="sec-h"><h2>{t('home.popular')}</h2><Link to="/jobs">{t('home.more')} {Icon.chevron({ size: 14 })}</Link></div>
         {(jobs.data ?? []).length === 0 && !jobs.loading
-          ? <p className="muted empty" data-testid="home-jobs-empty">{t('home.noJobs')} <Link to="/jobs/new">{t('home.firstPost')}</Link></p>
-          : <div className="jrow">{(jobs.data ?? []).slice(0, 3).map((l) => <JobCard key={l.id} l={l} />)}</div>}
+          ? <div className="empty" data-testid="home-jobs-empty">{Icon.briefcase({ size: 26 })}<p>{t('home.noJobs')}</p><Link to="/jobs/new" className="empty-cta">{t('home.firstPost')}</Link></div>
+          : <div className="jrow">{(jobs.data ?? []).slice(0, 3).map((l) => <JobCard key={l.id} l={l} fav={favs.includes(`listing:${l.id}`)} onFav={() => toggleFav(l.id)} />)}</div>}
         <div className="sec-h"><h2>{t('home.recommend')}</h2><Link to="/living">{t('home.more')} {Icon.chevron({ size: 14 })}</Link></div>
         <div className="rrow">
-          <RecCard to="/living?kind=shop" icon={Icon.bag({ size: 26 })} title={t('home.recShop')} sub={t('home.recShopSub')} item={(shops.data ?? [])[0]} emptyText={t('home.noRec')} emptyCta={t('home.firstPost')} emptyTo="/living/new" />
-          <RecCard to="/living?kind=room" icon={Icon.home({ size: 26 })} title={t('home.recRoom')} sub={t('home.recRoomSub')} item={(rooms.data ?? [])[0]} emptyText={t('home.noRec')} emptyCta={t('home.firstPost')} emptyTo="/living/new" />
+          <RecCard to="/living?kind=shop" icon={Icon.bag({ size: 26 })} title={t('home.recShop')} sub={t('home.recShopSub')} item={(shops.data ?? [])[0]} newTo="/living/new" newText={t('home.firstPost')} tone="shop" />
+          <RecCard to="/living?kind=room" icon={Icon.home({ size: 26 })} title={t('home.recRoom')} sub={t('home.recRoomSub')} item={(rooms.data ?? [])[0]} newTo="/living/new" newText={t('home.firstPost')} tone="room" />
         </div>
       </section>
     </div>
