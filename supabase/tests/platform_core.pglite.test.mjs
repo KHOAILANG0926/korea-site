@@ -119,7 +119,7 @@ assert.equal((await run(A, `select * from public.favorites`)).rows.length, 0, '�
 for (const t of ['messages', 'notices', 'friends', 'threads', 'thread_members', 'blocks', 'characters', 'reports', 'favorites']) no(await run(null, `select * from public.${t}`), `익명은 ${t} 접근 불가`)
 no(await run(null, `select public.create_room('x')`), '익명 방 만들기 거절')
 // 실시간 접근(realtime.messages 정책): 대화방 참여 회원만 통화 신호 주제 접근
-await db.exec(`create schema realtime; create table realtime.messages (id serial primary key, topic text, extension text);
+await db.exec(`create schema realtime; create table realtime.messages (id serial primary key, topic text, extension text); alter table realtime.messages enable row level security;
  create function realtime.topic() returns text language sql stable as $$ select current_setting('realtime.topic', true) $$;
  grant usage on schema realtime to anon, authenticated; grant select, insert on realtime.messages to authenticated; grant usage on sequence realtime.messages_id_seq to authenticated;`)
 await db.exec(await (async () => readFileSync(new URL('../migrations/20261207000200_realtime_authz.sql', import.meta.url), 'utf8'))())

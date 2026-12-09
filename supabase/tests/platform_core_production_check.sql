@@ -8,6 +8,7 @@ begin
   end loop;
   if to_regprocedure('public.open_direct(uuid,text,text)') is null then missing := missing || '함수 없음: open_direct'; end if;
   if to_regprocedure('public.create_room(text)') is null then missing := missing || '함수 없음: create_room'; end if;
+  if not exists (select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'realtime' and c.relname = 'messages' and c.relrowsecurity) then missing := missing || 'realtime.messages RLS 꺼짐'; end if;
   if not exists (select 1 from pg_policies where schemaname = 'realtime' and tablename = 'messages' and policyname = 'rt_topic_read') then missing := missing || '실시간 접근 정책 없음: rt_topic_read'; end if;
   if exists (select 1 from information_schema.role_table_grants where table_schema = 'public' and grantee = 'anon' and privilege_type in ('INSERT','UPDATE','DELETE') ) then missing := missing || '익명 쓰기 권한이 있음'; end if;
   if array_length(missing, 1) > 0 then raise exception '운영 확인 실패: %', array_to_string(missing, ' / '); end if;
