@@ -23,13 +23,13 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci
-      - name: Realtime 서비스 초기화 접속
+      - name: Realtime 서비스 초기화 접속(realtime 스키마 생성 유도)
+        if: ${{ env.SUPABASE_ACCESS_TOKEN != '' }}
         run: node scripts/ops/realtime-init.mjs
       - name: 읽기 전용 진단
         if: ${{ inputs.diagnose }}
         run: |
           set -o pipefail
-          sleep 15
           node scripts/ops/apply-migrations.mjs --diagnose | tee diag.txt
           sed 's/^/- /' diag.txt >> "$GITHUB_STEP_SUMMARY"
       - name: 마이그레이션 적용·운영 확인 SQL

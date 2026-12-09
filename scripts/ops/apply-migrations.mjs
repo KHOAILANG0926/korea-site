@@ -42,7 +42,7 @@ export async function diagnoseOnly({ env, fetch: f = fetch, log = console.log })
   const items = {
     realtime_messages: "select to_regclass('realtime.messages')::text as v",
     schemas: "select string_agg(schema_name, ',' order by schema_name) as v from information_schema.schemata",
-    realtime_objects: "select string_agg(c.relname || ':' || c.relkind, ',' order by c.relname) as v from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'realtime'",
+    realtime_objects: "select string_agg(c.relname || ':' || c.relkind::text, ',' order by c.relname) as v from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'realtime'",
     realtime_functions: "select string_agg(p.proname, ',' order by p.proname) as v from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'realtime'",
     extensions: "select string_agg(extname, ',' order by extname) as v from pg_extension",
     roles: "select string_agg(rolname, ',' order by rolname) as v from pg_roles where rolname in ('anon','authenticated','service_role','supabase_realtime_admin','supabase_admin')",
