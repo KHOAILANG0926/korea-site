@@ -1,7 +1,6 @@
--- [초안 · 아직 적용하지 않음] 회원 권한 변경·정지·관리자 작업 기록.
--- 적용 절차: ① 이 파일을 supabase/migrations/ 로 옮긴다 ② member_admin_production_check.sql 을 supabase/tests/ 로 옮긴다
---  ③ PR 승인·병합 → migrations-apply 가 자동 적용 + 운영 확인 SQL 실행. 시험: node supabase/pending/member_admin.pending.test.mjs
--- 변경 성격: 추가(새 표 2개·함수 4개)와 쓰기 정책 강화(정지 회원은 글·대화·친구 요청 불가). 데이터 삭제·권한 완화 없음.
+-- 회원 권한 변경·정지·관리자 작업 기록. 병합되면 migrations-apply 가 자동 적용하고 member_admin_production_check.sql 을 실행한다.
+-- 시험: npm run test:db (PGlite).
+-- 변경 성격: 추가(새 표 2개·함수 3개)와 쓰기 정책 강화(정지 회원은 글·대화·친구 요청 불가). 데이터 삭제·권한 완화 없음.
 
 -- 정지 기록: 본인과 관리자만 읽는다(다른 회원에게 정지 사유가 보이지 않게 profiles와 분리).
 create table public.member_suspensions (
@@ -27,8 +26,9 @@ alter table public.admin_actions enable row level security;
 grant select on public.admin_actions to authenticated;
 create policy admin_actions_read on public.admin_actions for select to authenticated using (public.is_admin());
 
-create function public.is_suspended(uid uuid default auth.uid()) returns boolean language sql stable security definer set search_path = public as $$
-  select exists (select 1 from public.member_suspensions where member_id = uid and until > now())
+-- 인자 없음: 호출한 본인의 정지 여부만 알 수 있다(남의 정지 여부를 물어볼 수 없게).
+create function public.is_suspended() returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.member_suspensions where member_id = auth.uid() and until > now())
 $$;
 
 -- 권한 변경: 관리자만, 자기 자신은 못 바꿈(마지막 관리자가 사라지는 사고 방지).
@@ -59,8 +59,8 @@ begin
   end if;
 end $$;
 
-revoke all on function public.is_suspended(uuid), public.admin_set_role(uuid, text), public.admin_suspend(uuid, timestamptz, text) from public, anon, authenticated;
-grant execute on function public.is_suspended(uuid) to anon, authenticated;
+revoke all on function public.is_suspended(), public.admin_set_role(uuid, text), public.admin_suspend(uuid, timestamptz, text) from public, anon, authenticated;
+grant execute on function public.is_suspended() to anon, authenticated;
 grant execute on function public.admin_set_role(uuid, text), public.admin_suspend(uuid, timestamptz, text) to authenticated;
 
 -- 정지 회원은 새 글·대화·친구 요청을 못 한다(읽기와 자기 정보 수정은 가능).

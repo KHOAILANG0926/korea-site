@@ -1,5 +1,5 @@
-// 초안 마이그레이션 시험(PGlite): 기존 마이그레이션 위에 member_admin 초안을 얹어 권한·정지 규칙을 확인한다.
-// 실행: node supabase/pending/member_admin.pending.test.mjs  (운영·클라우드 DB 접속 없음)
+// member_admin 마이그레이션 시험(PGlite): 기존 마이그레이션 위에 member_admin을 얹어 권한·정지 규칙을 확인한다.
+// 실행: npm run test:db  (운영·클라우드 DB 접속 없음)
 import { PGlite } from '@electric-sql/pglite'
 import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
@@ -13,7 +13,7 @@ create function auth.uid() returns uuid language sql stable as $$ select nullif(
 create table auth.users (id uuid primary key, email text, raw_user_meta_data jsonb default '{}'::jsonb);
 grant usage on schema public to anon, authenticated;`)
 await db.exec(sql('../migrations/20261207000000_platform_core.sql')); await db.exec(sql('../migrations/20261209000000_listings_extension.sql'))
-await db.exec(sql('./20261210000000_member_admin.sql'))
+await db.exec(sql('../migrations/20261210000000_member_admin.sql'))
 await db.exec(`insert into auth.users(id,email) values ('${A}','a@x.com'),('${B}','b@x.com'),('${ADM}','adm@x.com'),('${ADM2}','adm2@x.com'); update public.profiles set role='admin' where id in ('${ADM}','${ADM2}');`)
 await db.exec(sql('./member_admin_production_check.sql'))
 
@@ -47,6 +47,7 @@ ok(await run(A, `update public.profiles set bio='읽기·내 정보 수정은 �
 const th = (await run(B, `select public.open_direct($1)`, [A])); ok(th, '대화 열기'); const tid = th.rows[0].open_direct
 no(await run(A, `insert into public.messages(thread_id,body) values ($1,'hi')`, [tid]), '정지 회원은 메시지 불가')
 ok(await run(B, `insert into public.messages(thread_id,body) values ($1,'hi')`, [tid]), '상대는 보낼 수 있음')
+no(await run(A, `select public.is_suspended($1)`, [B]), '남의 정지 여부는 물어볼 수 없다(인자 없는 함수)')
 // 해제
 ok(await run(ADM, `select public.admin_suspend($1, null)`, [A]), '해제')
 ok(await run(A, `insert into public.listings(kind,title) values ('job','y')`), '해제 뒤 등록 가능')
