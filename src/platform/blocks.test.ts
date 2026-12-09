@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { BLOCKS } from '../app/registry'
-import { searchAll, kindDef, listingPathIn, picksOf, shortcutsOf, postEntriesOf, type BlockDef } from './blocks'
+import { searchAll, popularsOf, kindDef, listingPathIn, picksOf, shortcutsOf, postEntriesOf, type BlockDef } from './blocks'
 import { LANGS, translate } from './i18n'
 import { listingService } from './listings/service'
 
@@ -33,6 +33,7 @@ describe('블록 계약', () => {
     expect(listingPathIn(all, { id: 'a', kind: 'market' })).toBe('/market/a')
     expect(kindDef(all, 'market')?.fields?.[0].key).toBe('brand')
     expect(shortcutsOf(all)[0].id).toBe('market')
+    expect(popularsOf([...all, { ...market, popular: { kinds: ['market'], titleKey: 'x', moreTo: '/market', newTo: '/market/new' } }])).toHaveLength(2)
   })
   it('등록물 서비스는 종류·글자만 선언하면 화면·검색·등록 입구가 붙는다', async () => {
     const b = listingService({ id: 'market', path: 'market', labelKey: 'nav.home', icon: '🛒', titleKey: 'x', noteKey: 'y', kinds: [{ id: 'market', labelKey: 'x' }, { id: 'swap', labelKey: 'y' }] })

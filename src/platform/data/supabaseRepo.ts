@@ -59,8 +59,11 @@ export function createSupabaseRepo(url: string, anonKey: string): Repo {
     for (const r of data ?? []) map.set(r.id, toMember(r)); return map
   }
   // 정지 정보: member_suspensions는 본인·관리자만 읽는다. 표가 아직 없거나 권한이 없으면 정지 없음으로 본다.
+  let suspensionsTable = true // 표가 없는 서버(아직 미적용)에서는 한 번 확인한 뒤 다시 묻지 않는다
   const withSuspensions = async (list: Member[]): Promise<Member[]> => {
+    if (!suspensionsTable) return list.map((x) => ({ ...x, suspendedUntil: null }))
     const r = await sb.from('member_suspensions').select('member_id, until').in('member_id', list.map((x) => x.id))
+    if (r.error && (r.error.code === 'PGRST205' || r.error.code === '42P01')) suspensionsTable = false
     const m = new Map<string, number>(); for (const x of r.error ? [] : (r.data ?? [])) m.set(x.member_id, t(x.until))
     return list.map((x) => ({ ...x, suspendedUntil: m.get(x.id) ?? null }))
   }

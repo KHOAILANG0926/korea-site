@@ -53,7 +53,7 @@ export const kindDef = (blocks: BlockDef[], kind: string) => kindOwner(blocks, k
 export const listingPathIn = (blocks: BlockDef[], l: Pick<Listing, 'id' | 'kind'>) => { const b = kindOwner(blocks, l.kind); return b ? `/${b.path}/${l.id}` : '/' }
 export const shortcutsOf = (blocks: BlockDef[], max = 4) => blocks.flatMap((b) => b.shortcuts ?? []).sort((a, b) => a.order - b.order).slice(0, max)
 export const picksOf = (blocks: BlockDef[], max = 2) => blocks.flatMap((b) => b.picks ?? []).sort((a, b) => a.order - b.order).slice(0, max)
-export const popularOf = (blocks: BlockDef[]) => blocks.find((b) => b.popular)?.popular
+export const popularsOf = (blocks: BlockDef[]) => blocks.flatMap((b) => (b.popular ? [b.popular] : []))
 export const postEntriesOf = (blocks: BlockDef[]) => blocks.flatMap((b) => (b.post ? [b.post] : [])).sort((a, b) => a.order - b.order)
 
 export function useListingPath() { const blocks = useBlocks(); return useCallback((l: Pick<Listing, 'id' | 'kind'>) => listingPathIn(blocks, l), [blocks]) }

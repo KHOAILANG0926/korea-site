@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { picksOf, popularOf, postEntriesOf, shortcutsOf, searchAll, useBlocks, useListingPath, type PickDef } from '../../platform/blocks'
+import { picksOf, popularsOf, postEntriesOf, shortcutsOf, searchAll, useBlocks, useListingPath, type PickDef } from '../../platform/blocks'
 import ErrorBoundary from '../../platform/ui/ErrorBoundary'
 import { useFavorites } from '../../platform/listings/useFavorites'
 import type { Listing } from '../../platform/data/types'
@@ -25,7 +25,7 @@ function JobCard({ l, fav, onFav, to }: { l: Listing; fav: boolean; onFav: () =>
 }
 
 /** '지금 인기 있는' 영역: 블록이 popular로 알린 종류의 최신 등록물 3개 + 빈 자리. */
-function PopularSection({ def }: { def: NonNullable<ReturnType<typeof popularOf>> }) {
+function PopularSection({ def }: { def: ReturnType<typeof popularsOf>[number] }) {
   const { t } = useI18n(); const fav = useFavorites(); const pathOf = useListingPath()
   const jobs = useAsync((r) => r.listings({ kinds: def.kinds }), [def.kinds.join()])
   const list = (jobs.data ?? []).slice(0, 3); const none = list.length === 0 && !jobs.loading
@@ -69,7 +69,7 @@ export function Home() {
     r.onerror = () => setNote(t('home.voiceNo')); r.start()
   }
   const menus = shortcutsOf(blocks).map((m) => ({ ...m, icon: Icon[m.icon]({ size: 30 }), label: t(m.labelKey) }))
-  const popular = popularOf(blocks); const picks = picksOf(blocks)
+  const populars = popularsOf(blocks); const picks = picksOf(blocks)
   return (
     <div className="home">
       <section className="hero" style={ASSET ? { backgroundImage: `url(${ASSET})` } : undefined}>
@@ -97,7 +97,7 @@ export function Home() {
         </div>
       </section>
       <section className="sheet">
-        {popular && <ErrorBoundary><PopularSection def={popular} /></ErrorBoundary>}
+        {populars.map((p) => <ErrorBoundary key={p.titleKey + p.moreTo}><PopularSection def={p} /></ErrorBoundary>)}
         {picks.length > 0 && <ErrorBoundary>
           <div className="sec-h"><h2>{t('home.recommend')}</h2><Link to={picks[0].to.split('?')[0]}>{t('home.more')} {Icon.chevron({ size: 14 })}</Link></div>
           <div className="rrow">{picks.map((p) => <RecCard key={p.id} pick={p} />)}</div>
