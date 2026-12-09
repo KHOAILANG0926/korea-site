@@ -56,4 +56,4 @@ const log = await run(ADM, `select action from public.admin_actions order by cre
 assert.ok(log.rows.length === 4 && log.rows.some((r) => r.action === 'suspend') && log.rows.some((r) => r.action === 'unsuspend'), '관리 기록')
 assert.equal((await run(A, `select * from public.admin_actions`)).rows.length, 0, '일반 회원은 관리 기록을 못 봄')
 no(await run(ADM, `insert into public.admin_actions(action) values ('set_role')`), '관리자도 기록을 직접 쓰지 못함(함수로만)')
-console.log('member_admin pending test passed')
+console.log('member_admin pglite test passed')
