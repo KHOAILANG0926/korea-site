@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 // @ts-expect-error mjs
 import { run } from './supabase-bootstrap.mjs'
 
-function fake(opts: { existing?: boolean; applied?: string[]; noOrg?: boolean } = {}) {
+function fake(opts: { existing?: boolean; applied?: string[]; noOrg?: boolean; noAuthPerm?: boolean } = {}) {
   const calls: string[] = []; const bodies: Record<string, any> = {}
   const f = async (url: string, init: any) => {
     const u = url.replace('https://api.supabase.com', 'SB').replace('https://api.vercel.com', 'VC').replace(/[?&]teamId=[^&]*/, ''); const key = `${init.method} ${u}`; calls.push(key); bodies[key] = init.body ? JSON.parse(init.body) : null
@@ -14,8 +14,8 @@ function fake(opts: { existing?: boolean; applied?: string[]; noOrg?: boolean } 
     if (key === 'GET SB/v1/organizations') return reply(200, opts.noOrg ? [{ id: 'x', slug: 'jobi-org', name: 'JOBI' }] : [{ id: 'o1', slug: 'org-slug', name: 'korea-site-bootstrap' }])
     if (key === 'POST SB/v1/projects') return reply(201, { id: 'abc' })
     if (key === 'GET SB/v1/projects/abc') return reply(200, { status: 'ACTIVE_HEALTHY' })
-    if (key === 'POST SB/v1/projects/abc/database/query') return reply(200, (opts.applied ?? []).map((version) => ({ version })))
-    if (key === 'POST SB/v1/projects/abc/database/migrations') return reply(201, {})
+    if (key === 'POST SB/v1/projects/abc/database/query') { const q = init.body ? JSON.parse(init.body).query : ''; return reply(200, q.startsWith('select version') ? (opts.applied ?? []).map((version) => ({ version })) : []) }
+    if (key === 'GET SB/v1/projects/abc/config/auth' && opts.noAuthPerm) return reply(403, { error: { missing_permissions: ['auth_config_read'] } })
     if (key === 'GET SB/v1/projects/abc/api-keys') return reply(200, [{ name: 'anon', api_key: 'anon-val-9f3' }, { name: 'service_role', api_key: 'svc-val-7c1' }])
     if (key.startsWith('POST VC/v10/projects/prj/env')) return reply(200, {})
     if (key === 'GET VC/v9/projects/prj/domains') return reply(200, { domains: [{ name: 'korea-site.vercel.app' }, { name: 'korea-site-git-x.vercel.app' }] })
@@ -31,7 +31,8 @@ describe('supabase-bootstrap', () => {
   it('기존 조직 재사용: 프로젝트→마이그레이션 2개→Vercel 환경변수→인증(Google 포함)', async () => {
     const m = fake(); const logs: string[] = []
     const r = await run({ env: { ...env, GOOGLE_CLIENT_ID: 'gid', GOOGLE_CLIENT_SECRET: 'gsec' }, fetch: m.f, migrationsDir: dir(), log: (s: string) => logs.push(s) })
-    expect(r.applied).toBe(2); expect(m.calls.filter((c) => c.endsWith('/database/migrations')).length).toBe(2)
+    expect(r.applied).toBe(2); expect(m.calls.filter((c) => c === 'POST SB/v1/projects/abc/database/query').length).toBeGreaterThanOrEqual(5)
+    expect(JSON.stringify(m.bodies)).toContain('schema_migrations')
     expect(m.bodies['POST SB/v1/projects'].organization_slug).toBe('org-slug')
     expect(m.bodies['PATCH SB/v1/projects/abc/config/auth']).toMatchObject({ external_google_enabled: true, external_google_client_id: 'gid', site_url: 'https://korea-site.vercel.app' })
     expect(logs.join('\n')).not.toMatch(/anon-val-9f3|svc-val-7c1|gsec/) // 비밀값은 로그에 안 나온다
@@ -49,6 +50,11 @@ describe('supabase-bootstrap', () => {
     const m = fake({ existing: true, applied: ['20260101000000'] })
     const r = await run({ env, fetch: m.f, migrationsDir: dir(), log: () => undefined })
     expect(m.calls).not.toContain('POST SB/v1/projects'); expect(r.applied).toBe(1)
+  })
+  it('권한이 모자라면 변경 전에 필요한 권한을 모아서 알린다', async () => {
+    const m = fake({ existing: true, noAuthPerm: true })
+    await expect(run({ env, fetch: m.f, migrationsDir: dir(), log: () => undefined })).rejects.toThrow(/auth_config_read/)
+    expect(m.calls.some((c) => c.startsWith('PATCH') || c.includes('/env'))).toBe(false)
   })
   it('Google 값이 없으면 Google 설정은 건너뛴다', async () => {
     const m = fake({ existing: true }); await run({ env, fetch: m.f, migrationsDir: dir(), log: () => undefined })

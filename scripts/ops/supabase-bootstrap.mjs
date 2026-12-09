@@ -47,24 +47,31 @@ export async function run({ mode = 'bootstrap', env, fetch: f = fetch, migration
     await new Promise((r) => setTimeout(r, env.POLL_MS ? Number(env.POLL_MS) : 10_000))
   }
 
-  // 2) 마이그레이션: 이미 적용된 것은 건너뜀(supabase_migrations 기록 기준)
+  // 2) 권한 사전 점검: 필요한 권한이 모자라면 한 번에 모아서 알려 준다(여러 번 되풀이하지 않게).
+  const missing = new Set()
+  for (const [method, path, body] of [['GET', `/v1/projects/${ref}/api-keys`], ['GET', `/v1/projects/${ref}/config/auth`], ['POST', `/v1/projects/${ref}/database/query`, { query: 'select 1' }]]) {
+    const r = await f(SB + path, { method, headers: { Authorization: `Bearer ${need('SUPABASE_ACCESS_TOKEN')}`, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined })
+    if (r.status === 403) { const t = await r.text(); try { for (const m of JSON.parse(t).error?.missing_permissions ?? []) missing.add(m) } catch { missing.add(`${method} ${path}(403)`) } }
+  }
+  if (missing.size) throw new Error(`접근 토큰에 없는 권한: ${[...missing].join(', ')} — 전체 권한(Full access) 토큰으로 SUPABASE_ACCESS_TOKEN을 교체하세요.`)
+
+  // 3) 마이그레이션: SQL 실행 API로 파일마다 한 번(한 트랜잭션)에 적용하고 supabase_migrations 기록에 남긴다. 이미 적용된 것은 건너뜀.
+  const q = (query) => sb('POST', `/v1/projects/${ref}/database/query`, { query })
+  await q('create schema if not exists supabase_migrations; create table if not exists supabase_migrations.schema_migrations (version text primary key, statements text[], name text);')
   const files = readdirSync(migrationsDir).filter((n) => /^\d+_.+\.sql$/.test(n)).sort()
-  let applied = new Set()
-  try {
-    const rows = await sb('POST', `/v1/projects/${ref}/database/query`, { query: 'select version from supabase_migrations.schema_migrations' })
-    applied = new Set((rows ?? []).map((r) => String(r.version)))
-  } catch { /* 기록 표가 아직 없으면 전부 새로 적용 */ }
+  const applied = new Set(((await q('select version from supabase_migrations.schema_migrations')) ?? []).map((r) => String(r.version)))
   let n = 0
   for (const file of files) {
     const [version, ...rest] = file.replace(/\.sql$/, '').split('_')
     if (applied.has(version)) continue
-    await sb('POST', `/v1/projects/${ref}/database/migrations`, { name: rest.join('_'), query: readFileSync(`${migrationsDir}/${file}`, 'utf8') })
+    const name = rest.join('_').replace(/'/g, "''")
+    await q(`${readFileSync(`${migrationsDir}/${file}`, 'utf8')}\n;\ninsert into supabase_migrations.schema_migrations (version, name) values ('${version}', '${name}') on conflict do nothing;`)
     n++; log(`마이그레이션 적용: ${file}`)
   }
   log(`마이그레이션: 새로 ${n}개 적용, ${files.length - n}개는 이미 적용됨.`)
   if (mode === 'migrate') return { ref, applied: n }
 
-  // 3) 공개 주소·공개 키 → Vercel 프로젝트 환경변수(서버에 보관, 저장소에는 안 둠)
+  // 4) 공개 주소·공개 키 → Vercel 프로젝트 환경변수(서버에 보관, 저장소에는 안 둠)
   const keys = await sb('GET', `/v1/projects/${ref}/api-keys`)
   const anon = (keys ?? []).find((k) => k.name === 'anon')?.api_key
   if (!anon) throw new Error('공개(anon) 키를 찾지 못함')
@@ -74,7 +81,7 @@ export async function run({ mode = 'bootstrap', env, fetch: f = fetch, migration
     await vc('POST', `/v10/projects/${pid}/env?upsert=true`, { key, value, type: 'plain', target: ['production', 'preview'] })
   log('Vercel 환경변수(VITE_SUPABASE_URL·VITE_SUPABASE_ANON_KEY) 설정 완료.')
 
-  // 4) 인증 설정: 사이트 주소·리디렉션, Google(값이 있을 때만)
+  // 5) 인증 설정: 사이트 주소·리디렉션, Google(값이 있을 때만)
   const doms = (await vc('GET', `/v9/projects/${pid}/domains`))?.domains ?? []
   const site = doms.map((d) => d.name).filter((d) => d.endsWith('.vercel.app') && !d.includes('-git-')).sort((a, b) => a.length - b.length)[0]
   const patch = {}
