@@ -10,7 +10,7 @@ const stamp = Date.now(); const pw = 'Pw-' + stamp + '-x!'
 const results = []; const ok = (n, c) => { results.push(!!c); console.log((c ? 'PASS ' : 'FAIL ') + n) }
 
 async function member(tag) {
-  const email = `live-${tag}-${stamp}@example.com`
+  const email = `livecheck.${tag}.${stamp}.${Math.random().toString(36).slice(2, 10)}@gmail.com` // Supabase가 example.com 등 없는 도메인을 거절함. 확인 메일이 꺼져 있어 실제로 발송되지 않음
   const c = createClient(url, anon, { auth: { persistSession: false } })
   const { data, error } = await c.auth.signUp({ email, password: pw, options: { data: { nickname: `L${tag}` } } })
   if (error) throw error
@@ -53,5 +53,5 @@ try {
   const csub = await new Promise((r) => cch.subscribe((s) => { if (['SUBSCRIBED', 'CHANNEL_ERROR', 'TIMED_OUT', 'CLOSED'].includes(s)) r(s) })); ok('제3자는 신호 채널 구독 거절', csub !== 'SUBSCRIBED')
   for (const c of [bch, ach, cch]) await c.unsubscribe()
 } catch (e) { console.error('오류:', e.message); results.push(false) }
-finally { /* 시험 회원(live-*@example.com)은 시험 프로젝트에 남는다 */ }
+finally { /* 시험 회원(livecheck.*@gmail.com)은 시험 프로젝트에 남는다 */ }
 process.exit(results.length && results.every(Boolean) ? 0 : 1)
