@@ -136,4 +136,6 @@ no(await run(C, `insert into realtime.messages(topic, extension) values ('x','br
 await db.exec(`select set_config('realtime.topic', 'app', false)`)
 assert.equal(await topicAs(null, 'app'), -1, '익명은 접근 불가')
 
+// 운영 확인 SQL이 실제로 통과하는지(같은 파일을 운영 적용 뒤에도 자동 실행)
+await db.exec(readFileSync(new URL('./platform_core_production_check.sql', import.meta.url), 'utf8'))
 console.log('platform_core pglite test passed')

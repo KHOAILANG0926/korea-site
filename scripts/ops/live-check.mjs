@@ -1,25 +1,24 @@
 // 실제 Supabase 서버 점검(두 회원·제3자): 등록 공유, 1:1 대화방 생성·메시지, 실시간 수신, 비참여자 차단, 통화 신호 채널 접근.
-// 필요한 값은 환경변수로만 받는다: SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_KEY(시험 회원 생성용, 로그에 출력 안 함).
+// 필요한 값: SUPABASE_URL, SUPABASE_ANON_KEY(공개 키)뿐. service 키는 쓰지 않는다 — 시험 회원은 일반 가입(signUp)으로 만든다.
+// 대시보드에서 Confirm email이 꺼져 있어야 가입 직후 로그인된다.
 import { createClient } from '@supabase/supabase-js'
 import assert from 'node:assert/strict'
 
-const { SUPABASE_URL: url, SUPABASE_ANON_KEY: anon, SUPABASE_SERVICE_KEY: svc } = process.env
-if (!url || !anon || !svc) { console.error('환경변수 부족'); process.exit(2) }
-const admin = createClient(url, svc, { auth: { persistSession: false } })
+const { SUPABASE_URL: url, SUPABASE_ANON_KEY: anon } = process.env
+if (!url || !anon) { console.error('환경변수 부족'); process.exit(2) }
 const stamp = Date.now(); const pw = 'Pw-' + stamp + '-x!'
 const results = []; const ok = (n, c) => { results.push(!!c); console.log((c ? 'PASS ' : 'FAIL ') + n) }
 
 async function member(tag) {
-  const email = `live-${tag}-${stamp}@example.test`
-  const { data, error } = await admin.auth.admin.createUser({ email, password: pw, email_confirm: true, user_metadata: { nickname: `L${tag}` } })
-  if (error) throw error
+  const email = `live-${tag}-${stamp}@example.com`
   const c = createClient(url, anon, { auth: { persistSession: false } })
-  const { error: e2 } = await c.auth.signInWithPassword({ email, password: pw }); if (e2) throw e2
+  const { data, error } = await c.auth.signUp({ email, password: pw, options: { data: { nickname: `L${tag}` } } })
+  if (error) throw error
+  if (!data.session) throw new Error('가입 직후 로그인되지 않음(이메일 확인이 켜져 있음)')
   return { id: data.user.id, c }
 }
-const created = []
 try {
-  const A = await member('a'), B = await member('b'), C = await member('c'); created.push(A.id, B.id, C.id)
+  const A = await member('a'), B = await member('b'), C = await member('c')
   ok('가입·로그인(3명)', A.id && B.id && C.id)
   const prof = await B.c.from('profiles').select('id,nickname').eq('id', B.id).single(); ok('프로필 자동 생성·본인 조회', prof.data?.nickname === 'Lb')
   const role = await A.c.from('profiles').update({ role: 'admin' }).eq('id', A.id).select(); ok('스스로 관리자 승격 불가', !role.data?.length || role.error)
@@ -54,5 +53,5 @@ try {
   const csub = await new Promise((r) => cch.subscribe((s) => { if (['SUBSCRIBED', 'CHANNEL_ERROR', 'TIMED_OUT', 'CLOSED'].includes(s)) r(s) })); ok('제3자는 신호 채널 구독 거절', csub !== 'SUBSCRIBED')
   for (const c of [bch, ach, cch]) await c.unsubscribe()
 } catch (e) { console.error('오류:', e.message); results.push(false) }
-finally { for (const id of created) await admin.auth.admin.deleteUser(id).catch(() => {}) } // 시험 회원 정리
+finally { /* 시험 회원(live-*@example.com)은 시험 프로젝트에 남는다 */ }
 process.exit(results.length && results.every(Boolean) ? 0 : 1)
