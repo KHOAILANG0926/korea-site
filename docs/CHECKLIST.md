@@ -41,12 +41,13 @@
 - 통화 신호·접속자 채널은 비공개 채널 + `realtime.messages` 정책(대화방 참여 회원만)으로 제한. 정책 논리는 PGlite 시험 통과, **실제 Supabase 서버에서의 접근 검증은 미확인**(프로젝트 생성 뒤 실행).
 - 미구현: 번역 제공자, 그룹 통화(LiveKit), 푸시, 송금·금융 실거래, JOBI 한국 공고 읽기, 디자인 이미지.
 
-## 대표 조치 (순서대로)
-0. (완료 2026-12-07, 대표 승인) Vercel 로그인 보호 해제는 배포 워크플로가 이 프로젝트에 한해 처리함. 배포 뒤 접속 확인(메인·스크립트·하위 경로 200) 통과 [직접 확인: 배포 실행 47873094076].
-1. supabase.com에서 **새 조직(무료)** 만들고 그 안에 새 프로젝트 생성(JOBI 조직과 분리해 청구·장애 분리). 지역은 서울(ap-northeast-2) 권장. 무료 등급 한도는 공식 가격 페이지에서 확인(조사 자료는 2개 프로젝트·DB 500MB·1주 비활동 시 일시정지).
-2. GitHub korea-site → Settings → Secrets → Actions에 등록: `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD`, `SUPABASE_PROJECT_REF`. 값은 채팅에 붙이지 않는다.
-3. Google 로그인: Google Cloud에서 OAuth 클라이언트(웹)를 만들고, Supabase → Authentication → Providers → Google에 입력, Supabase 리디렉션 URL에 배포 주소를 추가.
-4. 등록했다고만 알려 주시면 마이그레이션(이미 `supabase/migrations/`에 있음)은 master 병합 때 `migrations-apply`가 자동 적용하고, 실제 DB 대상 검증을 진행한다.
+## 대표 조치 (2026-12-09 정리 — 직접 처리 가능한 것은 워크플로가 처리)
+대표만 할 수 있는 것(계정 로그인 필요, 저는 접근 불가):
+1. Supabase 접근 토큰 만들기: https://supabase.com/dashboard/account/tokens → Generate new token(이름 예: korea-ci). 값은 한 번만 보이니 바로 GitHub Secret `SUPABASE_ACCESS_TOKEN`에 넣는다(채팅에 붙이지 않는다).
+2. (Google 로그인용) Google Cloud 콘솔 https://console.cloud.google.com/apis/credentials → OAuth 클라이언트 ID(웹) 생성. "승인된 리디렉션 URI"에 `https://<프로젝트ref>.supabase.co/auth/v1/callback`(supabase-bootstrap 실행 요약에 정확한 주소가 출력됨)을 넣고, 클라이언트 ID·비밀번호를 GitHub Secret `GOOGLE_CLIENT_ID`·`GOOGLE_CLIENT_SECRET`에 넣는다. (먼저 1번만 하고 bootstrap을 돌려 콜백 주소를 확인한 뒤 2번을 해도 됨. 그 경우 bootstrap을 한 번 더 실행)
+3. GitHub Secrets 등록 화면: https://github.com/KHOAILANG0926/korea-site/settings/secrets/actions
+4. Actions 탭에서 `supabase-bootstrap`을 Run workflow: https://github.com/KHOAILANG0926/korea-site/actions/workflows/supabase-bootstrap.yml
+자동으로 처리되는 것(위 워크플로): 대표가 만든 조직 korea-site-bootstrap 안에 프로젝트 생성(서울, 다른 조직은 조회·접근하지 않음), 마이그레이션 적용, Vercel 환경변수 설정, 로그인 주소·Google 설정, 재배포, 실제 서버 점검(회원 간 등록 공유·실시간 대화·통화 신호 접근 제한). 비밀번호·service 키는 저장하거나 출력하지 않는다.
 
 ## 승인 링크
 - PR #1(광장 독립·0002 사업 방향 변경 안건·기준 문서·이 구현): https://github.com/KHOAILANG0926/korea-site/pull/1
