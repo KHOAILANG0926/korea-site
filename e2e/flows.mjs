@@ -76,6 +76,8 @@ try {
   await A.goto(base + '/jobs/new'); ok('정지 회원에게 안내 배너', await seen(A, 'suspended-banner'))
   await A.getByTestId('post-title').fill('정지 중 등록'); await A.getByTestId('post-submit').click()
   ok('정지 회원의 등록은 거절 안내', await seen(A, 'toast') || (await A.locator('p.muted').allInnerTexts()).some((x) => x.includes('정지')))
+  await ctx.setOffline(true); ok('오프라인 안내', await seen(C, 'offline')); await ctx.setOffline(false); await C.waitForTimeout(300)
+  ok('온라인 복귀 시 안내 사라짐', (await C.getByTestId('offline').count()) === 0)
   ok('페이지 오류 없음', errors.length === 0); if (errors.length) console.log(errors)
 } finally { await browser.close(); srv.kill() }
 process.exit(results.every(Boolean) ? 0 : 1)
