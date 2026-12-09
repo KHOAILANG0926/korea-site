@@ -1,8 +1,8 @@
-import { lazy } from 'react'
+import { lazyRetry } from '../../platform/ui/lazyRetry'
 import type { BlockDef } from '../../platform/blocks'
 
-const PlazaHome = lazy(() => import('./screens').then((m) => ({ default: m.PlazaHome })))
-const People = lazy(() => import('./screens').then((m) => ({ default: m.People })))
+const PlazaHome = lazyRetry(() => import('./screens').then((m) => ({ default: m.PlazaHome })))
+const People = lazyRetry(() => import('./screens').then((m) => ({ default: m.People })))
 
 export const plazaBlock: BlockDef = {
   id: 'plaza', path: 'plaza', labelKey: 'nav.plaza', icon: '⛲',

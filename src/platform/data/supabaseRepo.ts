@@ -3,6 +3,8 @@ import { createSupabaseRealtime } from './realtime'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { RepoError, type RepoErrorCode } from './errors'
 import type { ConversationData, FriendEntry, FriendStatus, ListingQuery, PersonHit, Repo, ReportRow, ThreadSummary } from './repo'
+import { imagePath, validateImage } from './files'
+import { isListingRef, listingIdOf } from '../listings/ref'
 import type { Character, Listing, Member, Message, Notice, Thread } from './types'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -11,17 +13,17 @@ const t = (v: unknown) => (v ? Date.parse(String(v)) : 0)
 const ONLINE_MS = 2 * 60 * 1000
 
 function toMember(r: Row): Member {
-  return { id: r.id, nickname: r.nickname, country: r.country, language: r.language, bio: r.bio ?? '', seeker: r.seeker ?? null, business: r.business ?? null, createdAt: t(r.created_at), lastSeen: t(r.last_seen) }
+  return { id: r.id, nickname: r.nickname, country: r.country, language: r.language, bio: r.bio ?? '', seeker: r.seeker ?? null, business: r.business ?? null, role: r.role === 'admin' ? 'admin' : 'user', createdAt: t(r.created_at), lastSeen: t(r.last_seen) }
 }
 const toChar = (r: Row): Character => ({ memberId: r.member_id, name: r.name, age: r.age, gender: r.gender, city: r.city ?? '', updatedAt: t(r.updated_at) })
-const toListing = (r: Row): Listing => ({ id: r.id, kind: r.kind, ownerId: r.owner_id, title: r.title, desc: r.description ?? '', price: r.price ?? '', city: r.city ?? '', imageUrl: r.image_url ?? null, hidden: !!r.hidden, createdAt: t(r.created_at) })
+const toListing = (r: Row): Listing => ({ id: r.id, kind: r.kind, ownerId: r.owner_id, title: r.title, desc: r.description ?? '', price: r.price ?? '', city: r.city ?? '', country: r.country ?? '', attrs: r.attrs ?? {}, imageUrl: r.image_url ?? null, hidden: !!r.hidden, createdAt: t(r.created_at) })
 const toMessage = (r: Row): Message => ({ id: String(r.id), threadId: r.thread_id, senderId: r.sender_id, text: r.body, lang: r.lang, createdAt: t(r.created_at) })
 const toNotice = (r: Row): Notice => ({ id: r.id, memberId: r.member_id, text: r.text, link: r.link ?? null, read: !!r.read, createdAt: t(r.created_at) })
 
 function fail(error: { message: string; code?: string } | null): void {
   if (!error) return
   const m = error.message ?? ''
-  const known: RepoErrorCode[] = ['not_signed_in', 'blocked', 'self', 'not_found', 'empty']
+  const known: RepoErrorCode[] = ['not_signed_in', 'blocked', 'self', 'not_found', 'empty', 'forbidden']
   const hit = known.find((k) => m.includes(k))
   if (hit) throw new RepoError(hit)
   if (error.code === '42501' || /row-level security|permission denied/i.test(m)) throw new RepoError('forbidden', m)
@@ -56,6 +58,20 @@ export function createSupabaseRepo(url: string, anonKey: string): Repo {
     const { data, error } = await sb.from('profiles').select('*').in('id', [...new Set(ids)]); fail(error)
     for (const r of data ?? []) map.set(r.id, toMember(r)); return map
   }
+  // 정지 정보: member_suspensions는 본인·관리자만 읽는다. 표가 아직 없거나 권한이 없으면 정지 없음으로 본다.
+  let suspensionsTable = true // 표가 없는 서버(아직 미적용)에서는 한 번 확인한 뒤 다시 묻지 않는다
+  const withSuspensions = async (list: Member[]): Promise<Member[]> => {
+    if (!suspensionsTable) return list.map((x) => ({ ...x, suspendedUntil: null }))
+    const r = await sb.from('member_suspensions').select('member_id, until').in('member_id', list.map((x) => x.id))
+    if (r.error && (r.error.code === 'PGRST205' || r.error.code === '42P01')) suspensionsTable = false
+    const m = new Map<string, number>(); for (const x of r.error ? [] : (r.data ?? [])) m.set(x.member_id, t(x.until))
+    return list.map((x) => ({ ...x, suspendedUntil: m.get(x.id) ?? null }))
+  }
+  const rpc = async (fn: string, args: Record<string, unknown>) => {
+    const { error } = await sb.rpc(fn, args)
+    if (error?.code === 'PGRST202') throw new RepoError('unsupported', fn) // 서버에 아직 적용되지 않은 기능
+    fail(error); bump()
+  }
   const mutate = async <T>(fn: () => PromiseLike<{ data?: T; error: any }>): Promise<T | undefined> => { const { data, error } = await fn(); fail(error); bump(); return data }
 
   const peopleQuery = async (online: boolean, q: { name?: string; gender?: string; city?: string } = {}): Promise<PersonHit[]> => {
@@ -86,14 +102,13 @@ export function createSupabaseRepo(url: string, anonKey: string): Repo {
       return data.session ? 'signed-in' : 'confirm-email'
     },
     async signOut() { await sb.auth.signOut(); bump() },
-    async me() { const { data } = await sb.auth.getSession(); const id = data.session?.user.id; if (!id) return null; const r = await sb.from('profiles').select('*').eq('id', id).maybeSingle(); fail(r.error); return r.data ? toMember(r.data) : null },
+    async me() { const { data } = await sb.auth.getSession(); const id = data.session?.user.id; if (!id) return null; const r = await sb.from('profiles').select('*').eq('id', id).maybeSingle(); fail(r.error); return r.data ? (await withSuspensions([toMember(r.data)]))[0] : null },
     async member(id) { return (await members([id])).get(id) ?? null },
     async updateProfile(p) {
       const patch: Row = {}; for (const [k, v] of Object.entries(p)) if (v !== undefined) patch[k] = v
       const me = await uid(); await mutate(() => sb.from('profiles').update(patch).eq('id', me))
     },
     async heartbeat() { const id = (await sb.auth.getSession()).data.session?.user.id; if (id && trackedId !== id) { untrack?.(); trackedId = id; untrack = rt.track('app', id) } if (id) await sb.from('profiles').update({ last_seen: new Date().toISOString() }).eq('id', id) },
-    async isAdmin() { const me = await repo.me(); if (!me) return false; const r = await sb.from('profiles').select('role').eq('id', me.id).maybeSingle(); return r.data?.role === 'admin' },
 
     async myCharacter() { const r = await sb.from('characters').select('*').eq('member_id', await uid()).maybeSingle(); fail(r.error); return r.data ? toChar(r.data) : null },
     async saveCharacter(c) { await mutate(async () => sb.from('characters').upsert({ member_id: await uid(), name: c.name.trim(), age: c.age, gender: c.gender, city: c.city.trim(), updated_at: new Date().toISOString() })) },
@@ -160,13 +175,14 @@ export function createSupabaseRepo(url: string, anonKey: string): Repo {
 
     async createListing(i) {
       if (!i.title.trim()) throw new RepoError('empty')
-      const { data, error } = await sb.from('listings').insert({ owner_id: await uid(), kind: i.kind, title: i.title.trim(), description: i.desc.trim(), price: i.price.trim(), city: i.city.trim(), image_url: i.imageUrl ?? null }).select().single()
+      const { data, error } = await sb.from('listings').insert({ owner_id: await uid(), kind: i.kind, title: i.title.trim(), description: i.desc.trim(), price: i.price.trim(), city: i.city.trim(), country: i.country ?? '', attrs: i.attrs ?? {}, image_url: i.imageUrl ?? null }).select().single()
       fail(error); bump(); return toListing(data!)
     },
     async listings(q: ListingQuery = {}) {
       let query = sb.from('listings').select('*').eq('hidden', false).order('created_at', { ascending: false }).limit(100)
       if (q.kinds?.length) query = query.in('kind', q.kinds)
       if (q.ownerId) query = query.eq('owner_id', q.ownerId)
+      if (q.country) query = query.or(`country.eq.${clean(q.country)},country.eq.`)
       const text = clean(q.query ?? ''); if (text) query = query.or(`title.ilike.%${text}%,description.ilike.%${text}%,city.ilike.%${text}%`)
       const { data, error } = await query; fail(error); return (data ?? []).map(toListing)
     },
@@ -179,15 +195,14 @@ export function createSupabaseRepo(url: string, anonKey: string): Repo {
       if (has.data) await mutate(() => sb.from('favorites').delete().eq('member_id', me).eq('ref', ref)); else await mutate(() => sb.from('favorites').insert({ member_id: me, ref }))
     },
     async favoriteListings() {
-      const ids = (await repo.favoriteIds()).filter((r) => r.startsWith('listing:')).map((r) => r.slice(8)); if (!ids.length) return []
+      const ids = (await repo.favoriteIds()).filter(isListingRef).map(listingIdOf); if (!ids.length) return []
       const { data, error } = await sb.from('listings').select('*').in('id', ids).eq('hidden', false); fail(error); return (data ?? []).map(toListing)
     },
     async notices() { const { data, error } = await sb.from('notices').select('*').order('created_at', { ascending: false }).limit(50); fail(error); return (data ?? []).map(toNotice) },
     async markNoticesRead() { await mutate(async () => sb.from('notices').update({ read: true }).eq('member_id', await uid()).eq('read', false)) },
 
     async uploadImage(file) {
-      const me = await uid(); const ext = (file.name.split('.').pop() ?? 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 5) || 'jpg'
-      const path = `${me}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`
+      validateImage(file); const me = await uid(); const path = imagePath(me, file.name)
       const up = await sb.storage.from('media').upload(path, file, { contentType: file.type || undefined }); fail(up.error as any)
       return sb.storage.from('media').getPublicUrl(path).data.publicUrl
     },
@@ -197,6 +212,14 @@ export function createSupabaseRepo(url: string, anonKey: string): Repo {
       return (data ?? []).map((r: Row) => ({ id: r.id, reporterId: r.reporter_id, targetKind: r.target_kind, targetId: r.target_id, reason: r.reason, status: r.status, createdAt: t(r.created_at) }))
     },
     async adminResolveReport(id) { await mutate(() => sb.from('reports').update({ status: 'resolved' }).eq('id', id)) },
+    async adminListings() { const { data, error } = await sb.from('listings').select('*').order('created_at', { ascending: false }).limit(200); fail(error); return (data ?? []).map(toListing) },
+    async adminMembers() {
+      const { data, error } = await sb.from('profiles').select('*').order('created_at', { ascending: false }).limit(200); fail(error)
+      return withSuspensions((data ?? []).map(toMember))
+    },
+    async adminSetRole(id, role) { await rpc('admin_set_role', { target: id, new_role: role }) },
+    async adminSuspend(id, until, reason = '') { await rpc('admin_suspend', { target: id, p_until: until === null ? null : new Date(until).toISOString(), p_reason: reason }) },
+    async adminSetHidden(id, hidden) { await mutate(() => sb.from('listings').update({ hidden }).eq('id', id)) },
     async adminHideListing(id) { await mutate(() => sb.from('listings').update({ hidden: true }).eq('id', id)) },
   }
   return repo

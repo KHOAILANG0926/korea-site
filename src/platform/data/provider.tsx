@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { reportError } from './errorBus'
 import { createLocalRepo } from './localRepo'
 import { createSupabaseRepo } from './supabaseRepo'
 import type { AuthUser, Repo } from './repo'
@@ -31,7 +32,7 @@ export function RepoProvider({ repo, children }: { repo: Repo; children: ReactNo
 function ctx() { const c = useContext(RepoContext); if (!c) throw new Error('RepoProvider 없음'); return c }
 export const useRepo = () => ctx().repo
 /** 지금 로그인한 회원(없으면 null). ready=false는 아직 확인 중. */
-export const useSession = () => { const { user, me, ready } = ctx(); return { user, me, ready } }
+export const useSession = () => { const { user, me, ready } = ctx(); return { user, me, ready, isAdmin: me?.role === 'admin' } }
 
 /** 저장소에서 읽어 온 값. 데이터가 바뀌면(실시간 포함) 자동으로 다시 읽는다. */
 export function useAsync<T>(fn: (repo: Repo) => Promise<T>, deps: readonly unknown[] = []) {
@@ -40,7 +41,7 @@ export function useAsync<T>(fn: (repo: Repo) => Promise<T>, deps: readonly unkno
   const fnRef = useRef(fn); fnRef.current = fn
   const run = useCallback(() => {
     let alive = true
-    fnRef.current(repo).then((data) => { if (alive) setS({ data, loading: false, error: null }) }, (error: Error) => { if (alive) setS((p) => ({ data: p.data, loading: false, error })) })
+    fnRef.current(repo).then((data) => { if (alive) setS({ data, loading: false, error: null }) }, (error: Error) => { reportError(error); if (alive) setS((p) => ({ data: p.data, loading: false, error })) })
     return () => { alive = false }
   }, [repo]) // eslint-disable-line react-hooks/exhaustive-deps
   // eslint-disable-next-line react-hooks/exhaustive-deps

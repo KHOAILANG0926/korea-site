@@ -81,3 +81,42 @@ describe('등록·관심·검색', () => {
     expect(new LocalStore(st, now).me()?.nickname).toBe('Z')
   })
 })
+
+describe('관리자 권한', () => {
+  it('관리자가 아니면 모든 관리 기능이 forbidden', () => {
+    expect(() => s.adminListings()).toThrow(/forbidden/); expect(() => s.adminMembers()).toThrow(/forbidden/)
+    expect(() => s.adminSetHidden('x', true)).toThrow(/forbidden/); expect(() => s.adminReports()).toThrow(/forbidden/)
+  })
+  it('관리자는 남의 글을 숨기고 되살리며 신고를 처리한다', () => {
+    const l = s.createListing({ kind: 'job', title: 'T', desc: '', price: '', city: '' })
+    s.report('listing', l.id, '스팸')
+    as(b); (s.me() as { role: string }).role = 'admin'
+    expect(s.adminMembers()).toHaveLength(2)
+    s.adminSetHidden(l.id, true); expect(s.adminListings()[0].hidden).toBe(true)
+    const r = s.adminReports()[0]; expect(r.status).toBe('open'); s.adminResolveReport(r.id); expect(s.adminReports()[0].status).toBe('resolved')
+    s.adminSetHidden(l.id, false); expect(s.adminListings()[0].hidden).toBe(false)
+  })
+})
+
+describe('권한 변경·정지', () => {
+  const makeAdmin = () => { as(b); (s.me() as { role: string }).role = 'admin' }
+  it('관리자만, 자기 자신·관리자 대상은 거절', () => {
+    expect(() => s.adminSetRole(b, 'admin')).toThrow(/forbidden/)
+    makeAdmin(); expect(() => s.adminSetRole(b, 'user')).toThrow(/self/)
+    s.adminSetRole(a, 'admin'); expect(s.member(a)?.role).toBe('admin')
+    expect(() => s.adminSuspend(a, clock + 1000)).toThrow(/forbidden/)
+    s.adminSetRole(a, 'user'); expect(s.member(a)?.role).toBe('user')
+  })
+  it('정지 중에는 글·메시지·친구 요청 불가, 기간이 지나거나 해제하면 가능', () => {
+    const t = s.openDirect(b, 'dm', null)
+    makeAdmin(); s.adminSuspend(a, clock + 60_000)
+    as(a)
+    expect(() => s.createListing({ kind: 'job', title: 'x', desc: '', price: '', city: '' })).toThrow(/suspended/)
+    expect(() => s.send(t.id, 'hi')).toThrow(/suspended/)
+    expect(() => s.requestFriend(b)).toThrow(/suspended/)
+    clock += 120_000; expect(() => s.createListing({ kind: 'job', title: 'x', desc: '', price: '', city: '' })).not.toThrow()
+    as(b); s.adminSuspend(a, clock + 60_000); s.adminSuspend(a, null); as(a)
+    expect(() => s.send(t.id, 'hi')).not.toThrow()
+  })
+  it('과거 시각으로는 정지할 수 없다', () => { makeAdmin(); expect(() => s.adminSuspend(a, clock - 1)).toThrow() })
+})

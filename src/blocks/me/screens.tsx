@@ -3,11 +3,12 @@ import { Link, useNavigate } from 'react-router-dom'
 import { useAsync, useRepo, useSession } from '../../platform/data/provider'
 import { COUNTRIES, LANGS, languageName, regionName, useI18n } from '../../platform/i18n'
 import Gate from '../../platform/ui/Gate'
+import { useListingPath } from '../../platform/blocks'
+import { listingRef } from '../../platform/listings/ref'
 
 export function Me() {
-  const { t, language } = useI18n(); const repo = useRepo(); const { me } = useSession()
+  const { t, language } = useI18n(); const repo = useRepo(); const { me, isAdmin } = useSession(); const pathOf = useListingPath()
   const friends = useAsync((r) => r.friends(), []); const blocked = useAsync((r) => r.blocked(), []); const mine = useAsync(async (r) => (me ? r.listings({ ownerId: me.id }) : []), [me?.id])
-  const admin = useAsync((r) => r.isAdmin(), [me?.id])
   const [p, setP] = useState<{ bio: string; headline: string; visa: string; biz: string } | null>(null); const [saved, setSaved] = useState(false)
   const v = p ?? { bio: me?.bio ?? '', headline: me?.seeker?.headline ?? '', visa: me?.seeker?.visa ?? '', biz: me?.business?.name ?? '' }
   return (
@@ -34,17 +35,17 @@ export function Me() {
         </div>
         <div className="card"><h3>{t('me.blocked')}</h3><ul className="list">{(blocked.data ?? []).map((m) => <li key={m.id}><span>{m.nickname}</span><button onClick={() => void repo.unblock(m.id)}>{t('common.unblock')}</button></li>)}</ul></div>
         <div className="card"><h3>{t('me.activity')} · {t('common.mine')}</h3>
-          <ul className="list">{(mine.data ?? []).map((l) => <li key={l.id} data-testid="my-listing"><Link to={`/${l.kind === 'job' ? 'jobs' : 'living'}/${l.id}`}>{l.title}</Link><button onClick={() => void repo.hideListing(l.id)}>{t('common.hide')}</button></li>)}</ul></div>
-        <p><Link to="/favorites">♡ {t('nav.favorites')}</Link> · <Link to="/notices">🔔 {t('nav.notices')}</Link> · <Link to="/auth">{t('auth.title')}</Link>{admin.data && <> · <Link to="/admin" data-testid="admin-link">{t('admin.title')}</Link></>}</p>
+          <ul className="list">{(mine.data ?? []).map((l) => <li key={l.id} data-testid="my-listing"><Link to={pathOf(l)}>{l.title}</Link><button onClick={() => void repo.hideListing(l.id)}>{t('common.hide')}</button></li>)}</ul></div>
+        <p><Link to="/favorites">♡ {t('nav.favorites')}</Link> · <Link to="/notices">🔔 {t('nav.notices')}</Link> · <Link to="/auth">{t('auth.title')}</Link>{isAdmin && <> · <Link to="/admin" data-testid="admin-link">{t('admin.title')}</Link></>}</p>
       </section>}
     </Gate>
   )
 }
 
 export function Favorites() {
-  const { t } = useI18n(); const repo = useRepo(); const items = useAsync((r) => r.favoriteListings(), [])
+  const { t } = useI18n(); const repo = useRepo(); const pathOf = useListingPath(); const items = useAsync((r) => r.favoriteListings(), [])
   return <Gate><section><h2>{t('favorites.title')}</h2>{(items.data ?? []).length === 0 && !items.loading && <p className="muted">{t('common.none')}</p>}
-    <ul className="list">{(items.data ?? []).map((l) => <li key={l.id} data-testid="favorite"><Link to={`/${l.kind === 'job' ? 'jobs' : 'living'}/${l.id}`}>{l.title}</Link><button onClick={() => void repo.toggleFavorite(`listing:${l.id}`)}>♥</button></li>)}</ul></section></Gate>
+    <ul className="list">{(items.data ?? []).map((l) => <li key={l.id} data-testid="favorite"><Link to={pathOf(l)}>{l.title}</Link><button onClick={() => void repo.toggleFavorite(listingRef(l.id))}>♥</button></li>)}</ul></section></Gate>
 }
 
 export function Notices() {

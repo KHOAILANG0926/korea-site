@@ -6,7 +6,9 @@ export const COUNTRIES = ['KR', 'VN', 'JP', 'CN', 'US', 'TH', 'PH', 'ID', 'MN', 
 const KEY = 'gh_settings_v1'
 export interface Settings { language: Lang; country: string }
 
-export function translate(lang: Lang, key: MsgKey, vars?: Record<string, string | number>): string {
+/** 글자 칸 이름: platform 기본 칸(MsgKey) 또는 블록이 registerMessages로 가져온 칸. */
+export type TextKey = MsgKey | (string & {})
+export function translate(lang: Lang, key: TextKey, vars?: Record<string, string | number>): string {
   const raw = MESSAGES[lang][key] ?? MESSAGES.en[key] ?? MESSAGES.ko[key] ?? key
   return vars ? raw.replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? `{${k}}`)) : raw
 }
@@ -19,7 +21,7 @@ export function defaultSettings(navLang = 'ko'): Settings {
 export const regionName = (lang: Lang, code: string) => { try { return new Intl.DisplayNames([lang], { type: 'region' }).of(code) ?? code } catch { return code } }
 export const languageName = (display: Lang, code: Lang) => { try { return new Intl.DisplayNames([display], { type: 'language' }).of(code) ?? code } catch { return code } }
 
-interface Ctx extends Settings { t: (k: MsgKey, vars?: Record<string, string | number>) => string; setLanguage: (l: Lang) => void; setCountry: (c: string) => void }
+interface Ctx extends Settings { t: (k: TextKey, vars?: Record<string, string | number>) => string; setLanguage: (l: Lang) => void; setCountry: (c: string) => void }
 const I18nContext = createContext<Ctx | null>(null)
 
 export function I18nProvider({ children }: { children: ReactNode }) {
@@ -33,4 +35,5 @@ export function I18nProvider({ children }: { children: ReactNode }) {
 }
 export function useI18n() { const c = useContext(I18nContext); if (!c) throw new Error('I18nProvider 없음'); return c }
 export type { Lang, MsgKey }
+export { registerMessages } from './messages'
 export { LANGS }

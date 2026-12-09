@@ -1,0 +1,22 @@
+import type { BlockMessages } from '../../platform/blocks'
+
+export const messages: BlockMessages = {
+  ko: {
+    'kind.job': '일자리',
+    'jobs.title': '일자리',
+    'jobs.note': '기존 JOBI 한국 일자리 표시는 서버 연결 후 붙습니다. 지금은 직접 등록한 공고만 보입니다.',
+    'jobs.contact': '대화하기',
+  },
+  vi: {
+    'kind.job': 'Việc làm',
+    'jobs.title': 'Việc làm',
+    'jobs.note': 'Việc làm Hàn Quốc của JOBI sẽ hiển thị sau khi kết nối máy chủ. Hiện chỉ có tin tự đăng.',
+    'jobs.contact': 'Trò chuyện',
+  },
+  en: {
+    'kind.job': 'Job',
+    'jobs.title': 'Jobs',
+    'jobs.note': 'JOBI Korean jobs will appear after the server is connected. For now only self-posted jobs show.',
+    'jobs.contact': 'Chat',
+  },
+}

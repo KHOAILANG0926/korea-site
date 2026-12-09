@@ -14,6 +14,13 @@ try {
   const A = await ctx.newPage(); const B = await ctx.newPage(); const errors = []
   for (const p of [A, B]) p.on('pageerror', (e) => errors.push(e.message))
   for (const [p, n] of [[A, 'Owner'], [B, 'Seeker']]) { await p.goto(base + '/auth'); await p.getByTestId('nick').fill(n); await p.getByTestId('signup').click(); await seen(p, 'home-search') }
+  // 이미지: 잘못된 파일은 안내하고, 이미지는 미리보기 후 등록된다
+  await A.goto(base + '/jobs/new')
+  await A.getByTestId('post-image').setInputFiles({ name: 'a.pdf', mimeType: 'application/pdf', buffer: Buffer.from('x') })
+  ok('이미지 아닌 파일 거절 안내', (await A.locator('p.muted').innerText().catch(() => '')).length > 0)
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
+  await A.getByTestId('post-image').setInputFiles({ name: 'a.png', mimeType: 'image/png', buffer: png })
+  ok('이미지 미리보기', await seen(A, 'post-image-preview'))
   // 등록 → 내 정보
   await A.goto(base + '/post'); await A.locator('a.svc[href="/jobs/new"]').click()
   await A.getByTestId('post-title').fill('Kho hàng Incheon'); await A.getByTestId('post-desc').fill('창고 포장'); await A.getByTestId('post-submit').click()
@@ -40,12 +47,37 @@ try {
   // 광장 → 친구 → 대화
   await A.goto(base + '/plaza'); await A.getByTestId('char-name').fill('오너'); await A.getByTestId('char-save').click()
   await B.goto(base + '/plaza'); await B.getByTestId('char-name').fill('시커'); await B.getByTestId('char-save').click()
-  await B.goto(base + '/plaza/people'); await B.getByTestId('find-name').fill('오너'); await seen(B, 'person'); await B.getByTestId('friend-add').click()
+  await B.goto(base + '/plaza/people'); await B.getByTestId('find-name').fill('오너'); await seen(B, 'person'); await seen(B, 'friend-add', 15000); await B.getByTestId('friend-add').click()
   await A.goto(base + '/me'); ok('친구 요청이 내 정보에 표시', await seen(A, 'friend-accept')); await A.getByTestId('friend-accept').click()
   await A.waitForTimeout(300); await B.goto(base + '/me'); await B.waitForTimeout(500); ok('수락 후 양쪽 친구', (await B.getByTestId('friend').first().innerText()).includes('✓'))
   // 차단
   await B.goto(base + '/chat'); await B.getByTestId('thread').first().getByRole('link').click(); await seen(B, 'block'); await B.getByTestId('block').click()
   await B.waitForURL('**/chat'); ok('차단 후 대화 목록으로', true)
+  // 오류 격리: 한 서비스(일자리) 화면을 못 불러와도 상단·하단 메뉴와 다른 서비스는 계속 쓸 수 있다
+  const C = await ctx.newPage(); await C.goto(base + '/auth'); await C.getByTestId('nick').fill('Iso'); await C.getByTestId('signup').click(); await seen(C, 'home-search')
+  await C.route('**/assets/*.js', (r) => r.abort())
+  await C.getByTestId('menu-jobs').click()
+  ok('서비스 오류는 그 영역에만 표시', await seen(C, 'service-error') && await C.getByTestId('tab-me').isVisible())
+  await C.unroute('**/assets/*.js'); await C.getByRole('button', { name: /다시 시도|Retry/ }).click()
+  ok('오류 화면의 다시 시도로 서비스가 복구됨', await seen(C, 'listing-new', 8000))
+  await C.getByTestId('tab-home').click()
+  ok('다른 서비스로 이동하면 오류가 풀림', await seen(C, 'home-search') && (await C.getByTestId('service-error').count()) === 0)
+  // 잡히지 않은 약속 실패도 앱을 멈추지 않고 알림으로 보인다
+  await C.evaluate(() => { void Promise.reject(new Error('시험용 실패')) })
+  ok('잡히지 않은 실패는 알림으로', await seen(C, 'toast') && await C.getByTestId('tab-me').isVisible())
+  // 권한: 일반 회원은 관리자 화면 거절, 관리자 권한 회원은 등록물을 숨기고 되살릴 수 있다
+  await A.goto(base + '/admin'); ok('일반 회원은 관리자 화면 거절', await seen(A, 'admin-denied'))
+  await C.evaluate(() => { const st = JSON.parse(localStorage.getItem('gh_local_state_v1')); st.members.find((m) => m.nickname === 'Iso').role = 'admin'; localStorage.setItem('gh_local_state_v1', JSON.stringify(st)) })
+  await C.goto(base + '/admin'); ok('관리자 화면에 회원·등록물', await seen(C, 'admin-page') && (await C.getByTestId('admin-listings').locator('li').count()) >= 1)
+  await C.getByTestId('admin-toggle').first().click(); await C.waitForTimeout(300)
+  ok('관리자가 등록물을 숨김', (await C.getByTestId('admin-listings').locator('li').first().innerText()).includes('(') )
+  // 정지: 관리자가 회원을 정지하면 그 회원은 글을 올릴 수 없고 안내 배너가 보인다
+  await C.getByTestId('admin-member').filter({ hasText: 'Owner' }).getByTestId('admin-suspend').click(); await C.waitForTimeout(300)
+  await A.goto(base + '/jobs/new'); ok('정지 회원에게 안내 배너', await seen(A, 'suspended-banner'))
+  await A.getByTestId('post-title').fill('정지 중 등록'); await A.getByTestId('post-submit').click()
+  ok('정지 회원의 등록은 거절 안내', await seen(A, 'toast') || (await A.locator('p.muted').allInnerTexts()).some((x) => x.includes('정지')))
+  await ctx.setOffline(true); ok('오프라인 안내', await seen(C, 'offline')); await ctx.setOffline(false); await C.waitForTimeout(300)
+  ok('온라인 복귀 시 안내 사라짐', (await C.getByTestId('offline').count()) === 0)
   ok('페이지 오류 없음', errors.length === 0); if (errors.length) console.log(errors)
 } finally { await browser.close(); srv.kill() }
 process.exit(results.every(Boolean) ? 0 : 1)

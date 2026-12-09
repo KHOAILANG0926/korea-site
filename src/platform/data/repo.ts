@@ -11,18 +11,20 @@ export interface PersonHit { character: Character; online: boolean }
 export interface ConversationData { thread: Thread; members: Member[]; messages: Message[] }
 export interface ReportRow { id: string; reporterId: string; targetKind: string; targetId: string; reason: string; status: string; createdAt: number }
 export interface ProfilePatch { nickname?: string; country?: string; language?: string; bio?: string; seeker?: Member['seeker']; business?: Member['business'] }
-export interface ListingQuery { kinds?: ListingKind[]; query?: string; ownerId?: string }
-export interface NewListing { kind: ListingKind; title: string; desc: string; price: string; city: string; imageUrl?: string | null }
+export interface ListingQuery { kinds?: ListingKind[]; query?: string; ownerId?: string; /** 지정하면 그 나라 등록물과 나라 미지정 등록물만 */ country?: string }
+export interface NewListing { kind: ListingKind; title: string; desc: string; price: string; city: string; country?: string; attrs?: Record<string, unknown>; imageUrl?: string | null }
 export interface PeopleQuery { name?: string; gender?: Gender | ''; city?: string }
 
-export interface Repo {
+/** 저장소는 영역별 인터페이스의 합이다. 서비스(블록)는 필요한 영역만 쓰고, 영역을 나눠 만들거나 시험용 가짜로 바꿀 수 있다. */
+export interface CoreRepo {
   readonly mode: 'local' | 'supabase'
   /** 공통 실시간 연결(대화·접속자·통화 신호가 같이 씀). */
   readonly realtime: Realtime
   /** 데이터가 바뀌면(내가 바꿨거나 실시간으로 남이 바꿨거나) 알려 준다. */
   subscribe(fn: () => void): () => void
-
-  // 로그인·회원
+}
+/** 로그인·회원 */
+export interface AccountRepo {
   session(): Promise<AuthUser | null>
   signInGoogle(): Promise<void>
   signInEmail(email: string, password: string): Promise<void>
@@ -34,16 +36,17 @@ export interface Repo {
   member(id: string): Promise<Member | null>
   updateProfile(patch: ProfilePatch): Promise<void>
   heartbeat(): Promise<void>
-  isAdmin(): Promise<boolean>
-
-  // 광장
+}
+/** 광장(캐릭터·사람 찾기·대화방 목록) */
+export interface PlazaRepo {
   myCharacter(): Promise<Character | null>
   saveCharacter(c: { name: string; age: number; gender: Gender; city: string }): Promise<void>
   findPeople(q: PeopleQuery): Promise<PersonHit[]>
   onlinePeople(): Promise<PersonHit[]>
   rooms(): Promise<(Thread & { memberCount: number })[]>
-
-  // 대화
+}
+/** 대화(1:1·그룹·문의) */
+export interface ChatRepo {
   openDirect(otherId: string, kind?: 'dm' | 'job' | 'trade', ref?: string | null): Promise<string>
   createRoom(title: string): Promise<string>
   joinRoom(threadId: string): Promise<void>
@@ -52,8 +55,9 @@ export interface Repo {
   conversation(threadId: string): Promise<ConversationData | null>
   send(threadId: string, text: string): Promise<void>
   markRead(threadId: string): Promise<void>
-
-  // 친구·차단·신고
+}
+/** 친구·차단·신고 */
+export interface SocialRepo {
   friends(): Promise<FriendEntry[]>
   friendStatus(otherId: string): Promise<FriendStatus>
   requestFriend(otherId: string): Promise<void>
@@ -63,25 +67,36 @@ export interface Repo {
   unblock(otherId: string): Promise<void>
   blocked(): Promise<Member[]>
   report(kind: 'member' | 'message' | 'listing', targetId: string, reason: string): Promise<void>
-
-  // 등록물(일자리·방·중고·상점)
+}
+/** 등록물(일자리·방·중고·상점 … 종류는 블록이 정함) */
+export interface ListingRepo {
   createListing(input: NewListing): Promise<Listing>
   listings(q?: ListingQuery): Promise<Listing[]>
   listing(id: string): Promise<Listing | null>
   hideListing(id: string): Promise<void>
-
-  // 관심·알림
+}
+/** 관심·알림 */
+export interface InboxRepo {
   favoriteIds(): Promise<string[]>
   toggleFavorite(ref: string): Promise<void>
   favoriteListings(): Promise<Listing[]>
   notices(): Promise<Notice[]>
   markNoticesRead(): Promise<void>
-
-  // 파일
-  uploadImage(file: File): Promise<string>
-
-  // 관리자
+}
+/** 파일 */
+export interface FileRepo { uploadImage(file: File): Promise<string> }
+/** 관리자 */
+export interface AdminRepo {
   adminReports(): Promise<ReportRow[]>
   adminResolveReport(id: string): Promise<void>
   adminHideListing(id: string): Promise<void>
+  /** 숨김 포함 전체 등록물(관리자만) */
+  adminListings(): Promise<Listing[]>
+  adminSetHidden(id: string, hidden: boolean): Promise<void>
+  /** 가입 회원 목록(관리자만, 읽기 전용) */
+  adminMembers(): Promise<Member[]>
+  adminSetRole(id: string, role: 'user' | 'admin'): Promise<void>
+  /** until=null이면 정지 해제 */
+  adminSuspend(id: string, until: number | null, reason?: string): Promise<void>
 }
+export type Repo = CoreRepo & AccountRepo & PlazaRepo & ChatRepo & SocialRepo & ListingRepo & InboxRepo & FileRepo & AdminRepo

@@ -6,6 +6,8 @@ begin
     if to_regclass('public.' || t) is null then missing := missing || ('표 없음: ' || t); continue; end if;
     if not (select relrowsecurity from pg_class where oid = to_regclass('public.' || t)) then missing := missing || ('RLS 꺼짐: ' || t); end if;
   end loop;
+  if not exists (select 1 from information_schema.columns where table_schema='public' and table_name='listings' and column_name='country') then missing := missing || '칸 없음: listings.country'; end if;
+  if not exists (select 1 from information_schema.columns where table_schema='public' and table_name='listings' and column_name='attrs') then missing := missing || '칸 없음: listings.attrs'; end if;
   if to_regprocedure('public.open_direct(uuid,text,text)') is null then missing := missing || '함수 없음: open_direct'; end if;
   if to_regprocedure('public.create_room(text)') is null then missing := missing || '함수 없음: create_room'; end if;
   if not exists (select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'realtime' and c.relname = 'messages' and c.relrowsecurity) then missing := missing || 'realtime.messages RLS 꺼짐'; end if;

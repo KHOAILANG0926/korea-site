@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 
 const mig = readFileSync(new URL('../migrations/20261207000000_platform_core.sql', import.meta.url), 'utf8')
+const mig2 = readFileSync(new URL('../migrations/20261209000000_listings_extension.sql', import.meta.url), 'utf8')
 const U = (n) => `00000000-0000-0000-0000-00000000000${n}`
 const [A, B, C, ADM] = [U(1), U(2), U(3), U(4)]
 const db = new PGlite()
@@ -15,6 +16,7 @@ create table auth.users (id uuid primary key, email text, raw_user_meta_data jso
 grant usage on schema public to anon, authenticated;
 `)
 await db.exec(mig)
+await db.exec(mig2)
 await db.exec(`insert into auth.users(id,email,raw_user_meta_data) values
  ('${A}','anh@example.com','{"full_name":"Anh"}'),('${B}','bora@example.com','{"nickname":"Bora"}'),('${C}','c@example.com','{}'),('${ADM}','admin@example.com','{}');
  update public.profiles set role='admin' where id='${ADM}';`)
@@ -101,11 +103,20 @@ no(await run(B, `insert into public.listings(kind,title,owner_id) values ('job',
 zero(await run(B, `update public.listings set title='위조' where id=$1`, [L]), '남의 등록물 수정 0건')
 zero(await run(B, `delete from public.listings where id=$1`, [L]), '남의 등록물 삭제 0건')
 ok(await run(A, `update public.listings set hidden=true where id=$1`, [L]), '숨기기')
+ok(await run(ADM, `update public.listings set hidden=false where id=$1`, [L]), '관리자는 남의 글도 숨김 해제')
+ok(await run(ADM, `update public.listings set hidden=true where id=$1`, [L]), '관리자는 남의 글도 숨김')
+assert.equal((await run(ADM, `select * from public.profiles`)).rows.length, 4, '관리자 회원 목록')
 assert.equal((await run(B, `select * from public.listings`)).rows.length, 0, '숨기면 남에게 안 보임')
 assert.equal((await run(A, `select * from public.listings`)).rows.length, 1, '본인은 봄')
 assert.equal((await run(ADM, `select * from public.listings`)).rows.length, 1, '관리자는 봄')
 no(await run(A, `update public.listings set owner_id=$1 where id=$2`, [B, L]), '소유자 변경 거절')
 await db.exec(`update public.listings set hidden=false`)
+// 확장: 새 서비스 종류·국가·속성
+ok(await run(A, `insert into public.listings(kind,title,country,attrs) values ('market','새 서비스','vn','{"k":1}')`), '새 종류(market) 등록 허용')
+no(await run(A, `insert into public.listings(kind,title) values ('Bad Kind','x')`), '형식 틀린 종류 거절')
+no(await run(A, `insert into public.listings(kind,title,attrs) values ('job','x','[1]')`), '속성은 객체만')
+no(await run(A, `insert into public.listings(kind,title,country) values ('job','x','toolongcountry')`), '국가 길이 제한')
+await db.exec(`delete from public.listings where kind='market'`)
 ok(await run(A, `insert into public.blocks(blocked_id) values ($1)`, [B]), '차단')
 assert.equal((await run(B, `select * from public.listings`)).rows.length, 0, '차단 관계는 등록물도 안 보임')
 await db.exec(`delete from public.blocks`)

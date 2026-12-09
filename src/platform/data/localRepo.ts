@@ -3,6 +3,8 @@ import { LocalStore, type StorageLike } from './localStore'
 import { RepoError } from './errors'
 import { createLocalRealtime } from './realtime'
 import type { ConversationData, FriendEntry, FriendStatus, ListingQuery, PersonHit, Repo, ReportRow, ThreadSummary } from './repo'
+import { validateImage } from './files'
+import { isListingRef, listingIdOf } from '../listings/ref'
 import type { Listing, Member } from './types'
 
 export function createLocalRepo(storage: StorageLike, session: StorageLike | null = null, now: () => number = Date.now): Repo & { store: LocalStore } {
@@ -24,7 +26,6 @@ export function createLocalRepo(storage: StorageLike, session: StorageLike | nul
     member: (id) => ok(() => s.member(id)),
     updateProfile: (p) => ok(() => s.updateProfile(p)),
     heartbeat: () => ok(() => s.heartbeat()),
-    isAdmin: () => ok(() => false),
 
     myCharacter: () => ok(() => { const m = s.me(); return m ? s.characterOf(m.id) : null }),
     saveCharacter: (c) => ok(() => void s.saveCharacter(c)),
@@ -61,21 +62,26 @@ export function createLocalRepo(storage: StorageLike, session: StorageLike | nul
     report: (k, id, r) => ok(() => s.report(k, id, r)),
 
     createListing: (i) => ok(() => { const l = s.createListing(i); if (i.imageUrl) { l.imageUrl = i.imageUrl } return l }),
-    listings: (q: ListingQuery = {}) => ok(() => s.listings(undefined, q.query ?? '').filter((l) => (!q.kinds || q.kinds.includes(l.kind)) && (!q.ownerId || l.ownerId === q.ownerId))),
+    listings: (q: ListingQuery = {}) => ok(() => s.listings(undefined, q.query ?? '').filter((l) => (!q.kinds || q.kinds.includes(l.kind)) && (!q.ownerId || l.ownerId === q.ownerId) && (!q.country || !l.country || l.country === q.country))),
     listing: (id) => ok(() => s.listing(id)),
     hideListing: (id) => ok(() => s.hideListing(id)),
 
     favoriteIds: () => ok(() => s.favorites()),
     toggleFavorite: (ref) => ok(() => s.toggleFavorite(ref)),
-    favoriteListings: () => ok(() => s.favorites().filter((r) => r.startsWith('listing:')).map((r) => s.listing(r.slice(8))).filter((l): l is Listing => !!l && !l.hidden)),
+    favoriteListings: () => ok(() => s.favorites().filter(isListingRef).map((r) => s.listing(listingIdOf(r))).filter((l): l is Listing => !!l && !l.hidden)),
     notices: () => ok(() => s.notices()),
     markNoticesRead: () => ok(() => s.markNoticesRead()),
 
-    uploadImage: (file) => new Promise((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(String(r.result)); r.onerror = () => reject(new RepoError('unknown')); r.readAsDataURL(file) }),
+    uploadImage: (file) => new Promise((resolve, reject) => { try { validateImage(file) } catch (e) { reject(e); return } const r = new FileReader(); r.onload = () => resolve(String(r.result)); r.onerror = () => reject(new RepoError('unknown')); r.readAsDataURL(file) }),
 
-    adminReports: () => ok((): ReportRow[] => []),
-    adminResolveReport: () => ok(() => undefined),
-    adminHideListing: () => ok(() => undefined),
+    adminReports: () => ok((): ReportRow[] => s.adminReports()),
+    adminResolveReport: (id) => ok(() => s.adminResolveReport(id)),
+    adminHideListing: (id) => ok(() => s.adminSetHidden(id, true)),
+    adminListings: () => ok((): Listing[] => s.adminListings()),
+    adminSetHidden: (id, h) => ok(() => s.adminSetHidden(id, h)),
+    adminSetRole: (id, role) => ok(() => s.adminSetRole(id, role)),
+    adminSuspend: (id, until) => ok(() => s.adminSuspend(id, until)),
+    adminMembers: () => ok((): Member[] => s.adminMembers()),
   }
   return repo
 }

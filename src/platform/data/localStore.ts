@@ -39,7 +39,7 @@ export class LocalStore {
   signUp(input: { nickname: string; country: string; language: string }): Member {
     const nickname = input.nickname.trim()
     if (!nickname) throw new StoreError('empty')
-    const m: Member = { id: newId('m'), nickname, country: input.country, language: input.language, bio: '', seeker: null, business: null, createdAt: this.now(), lastSeen: this.now() }
+    const m: Member = { id: newId('m'), nickname, country: input.country, language: input.language, bio: '', seeker: null, business: null, role: 'user', createdAt: this.now(), lastSeen: this.now() }
     this.state.members.push(m); this.setCurrent(m.id); this.save(); return m
   }
   switchTo(id: string) { if (this.state.members.some((m) => m.id === id)) { this.setCurrent(id); this.save() } }
@@ -120,6 +120,7 @@ export class LocalStore {
     if (!t) throw new StoreError('not_found')
     if (!t.memberIds.includes(me.id)) throw new StoreError('not_member')
     if (!text.trim()) throw new StoreError('empty')
+    this.requireActive(me)
     if (t.kind !== 'group') {
       const other = t.memberIds.find((x) => x !== me.id)
       if (other && this.isBlockedEither(me.id, other)) throw new StoreError('blocked')
@@ -143,7 +144,7 @@ export class LocalStore {
 
   // ── 친구·차단·신고 ──
   requestFriend(otherId: string) {
-    const me = this.requireMe(); if (otherId === me.id) throw new StoreError('self')
+    const me = this.requireMe(); this.requireActive(me); if (otherId === me.id) throw new StoreError('self')
     if (this.isBlockedEither(me.id, otherId)) throw new StoreError('blocked')
     const ex = this.friendEdge(me.id, otherId)
     if (ex) { if (ex.status === 'pending' && ex.a === otherId) ex.status = 'accepted'; this.save(); return }
@@ -173,15 +174,34 @@ export class LocalStore {
   unblock(targetId: string) { const me = this.requireMe(); this.state.blocks = this.state.blocks.filter((b) => !(b.by === me.id && b.target === targetId)); this.save() }
   isBlockedEither(x: string | null, y: string | null) { return !!x && !!y && this.state.blocks.some((b) => (b.by === x && b.target === y) || (b.by === y && b.target === x)) }
   blockedByMe(): Member[] { const me = this.state.currentMemberId; return this.state.blocks.filter((b) => b.by === me).map((b) => this.member(b.target)).filter((m): m is Member => !!m) }
+  // ── 관리자(시험 모드에서도 같은 규칙: 권한이 없으면 forbidden) ──
+  private requireAdmin(): Member { const m = this.requireMe(); if (m.role !== 'admin') throw new StoreError('forbidden'); return m }
+  adminReports() { this.requireAdmin(); return this.state.reports.map((r) => ({ ...r, status: r.status ?? 'open' })).sort((a, b) => b.createdAt - a.createdAt) }
+  adminResolveReport(id: string) { this.requireAdmin(); const r = this.state.reports.find((x) => x.id === id); if (r) { r.status = 'resolved'; this.save() } }
+  adminListings(): Listing[] { this.requireAdmin(); return [...this.state.listings].sort((a, b) => b.createdAt - a.createdAt) }
+  adminSetHidden(id: string, hidden: boolean) { this.requireAdmin(); const l = this.listing(id); if (l) { l.hidden = hidden; this.save() } }
+  adminSetRole(id: string, role: 'user' | 'admin') {
+    const me = this.requireAdmin(); const m = this.member(id); if (!m) throw new StoreError('not_found')
+    if (m.id === me.id) throw new StoreError('self'); m.role = role; this.save()
+  }
+  adminSuspend(id: string, until: number | null) {
+    this.requireAdmin(); const m = this.member(id); if (!m) throw new StoreError('not_found')
+    if (m.role === 'admin') throw new StoreError('forbidden')
+    if (until !== null && until <= this.now()) throw new StoreError('empty')
+    m.suspendedUntil = until; this.save()
+  }
+  /** 정지 중이면 새 글·대화·친구 요청을 막는다(DB 정책과 같은 규칙). */
+  private requireActive(m: Member) { if (m.suspendedUntil && m.suspendedUntil > this.now()) throw new StoreError('suspended') }
+  adminMembers(): Member[] { this.requireAdmin(); return [...this.state.members].sort((a, b) => b.createdAt - a.createdAt) }
   report(targetKind: 'member' | 'message' | 'listing', targetId: string, reason: string) {
     const me = this.requireMe(); if (!reason.trim()) throw new StoreError('empty')
     this.state.reports.push({ id: newId('r'), reporterId: me.id, targetKind, targetId, reason: reason.trim(), createdAt: this.now() }); this.save()
   }
 
   // ── 등록(일자리·생활 공통) ──
-  createListing(input: { kind: ListingKind; title: string; desc: string; price: string; city: string; imageUrl?: string | null }): Listing {
-    const me = this.requireMe(); if (!input.title.trim()) throw new StoreError('empty')
-    const l: Listing = { id: newId('l'), kind: input.kind, ownerId: me.id, title: input.title.trim(), desc: input.desc.trim(), price: input.price.trim(), city: input.city.trim(), imageUrl: input.imageUrl ?? null, hidden: false, createdAt: this.now() }
+  createListing(input: { kind: ListingKind; title: string; desc: string; price: string; city: string; country?: string; attrs?: Record<string, unknown>; imageUrl?: string | null }): Listing {
+    const me = this.requireMe(); this.requireActive(me); if (!input.title.trim()) throw new StoreError('empty')
+    const l: Listing = { id: newId('l'), kind: input.kind, ownerId: me.id, title: input.title.trim(), desc: input.desc.trim(), price: input.price.trim(), city: input.city.trim(), country: input.country ?? '', attrs: input.attrs ?? {}, imageUrl: input.imageUrl ?? null, hidden: false, createdAt: this.now() }
     this.state.listings.push(l); this.save(); return l
   }
   listings(kind?: ListingKind, query = ''): Listing[] {
