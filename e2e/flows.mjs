@@ -63,6 +63,12 @@ try {
   // 잡히지 않은 약속 실패도 앱을 멈추지 않고 알림으로 보인다
   await C.evaluate(() => { void Promise.reject(new Error('시험용 실패')) })
   ok('잡히지 않은 실패는 알림으로', await seen(C, 'toast') && await C.getByTestId('tab-me').isVisible())
+  // 권한: 일반 회원은 관리자 화면 거절, 관리자 권한 회원은 등록물을 숨기고 되살릴 수 있다
+  await A.goto(base + '/admin'); ok('일반 회원은 관리자 화면 거절', await seen(A, 'admin-denied'))
+  await C.evaluate(() => { const st = JSON.parse(localStorage.getItem('gh_local_state_v1')); st.members.find((m) => m.nickname === 'Iso').role = 'admin'; localStorage.setItem('gh_local_state_v1', JSON.stringify(st)) })
+  await C.goto(base + '/admin'); ok('관리자 화면에 회원·등록물', await seen(C, 'admin-page') && (await C.getByTestId('admin-listings').locator('li').count()) >= 1)
+  await C.getByTestId('admin-toggle').first().click(); await C.waitForTimeout(300)
+  ok('관리자가 등록물을 숨김', (await C.getByTestId('admin-listings').locator('li').first().innerText()).includes('(') )
   ok('페이지 오류 없음', errors.length === 0); if (errors.length) console.log(errors)
 } finally { await browser.close(); srv.kill() }
 process.exit(results.every(Boolean) ? 0 : 1)

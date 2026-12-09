@@ -81,3 +81,19 @@ describe('등록·관심·검색', () => {
     expect(new LocalStore(st, now).me()?.nickname).toBe('Z')
   })
 })
+
+describe('관리자 권한', () => {
+  it('관리자가 아니면 모든 관리 기능이 forbidden', () => {
+    expect(() => s.adminListings()).toThrow(/forbidden/); expect(() => s.adminMembers()).toThrow(/forbidden/)
+    expect(() => s.adminSetHidden('x', true)).toThrow(/forbidden/); expect(() => s.adminReports()).toThrow(/forbidden/)
+  })
+  it('관리자는 남의 글을 숨기고 되살리며 신고를 처리한다', () => {
+    const l = s.createListing({ kind: 'job', title: 'T', desc: '', price: '', city: '' })
+    s.report('listing', l.id, '스팸')
+    as(b); (s.me() as { role: string }).role = 'admin'
+    expect(s.adminMembers()).toHaveLength(2)
+    s.adminSetHidden(l.id, true); expect(s.adminListings()[0].hidden).toBe(true)
+    const r = s.adminReports()[0]; expect(r.status).toBe('open'); s.adminResolveReport(r.id); expect(s.adminReports()[0].status).toBe('resolved')
+    s.adminSetHidden(l.id, false); expect(s.adminListings()[0].hidden).toBe(false)
+  })
+})

@@ -13,7 +13,7 @@ const t = (v: unknown) => (v ? Date.parse(String(v)) : 0)
 const ONLINE_MS = 2 * 60 * 1000
 
 function toMember(r: Row): Member {
-  return { id: r.id, nickname: r.nickname, country: r.country, language: r.language, bio: r.bio ?? '', seeker: r.seeker ?? null, business: r.business ?? null, createdAt: t(r.created_at), lastSeen: t(r.last_seen) }
+  return { id: r.id, nickname: r.nickname, country: r.country, language: r.language, bio: r.bio ?? '', seeker: r.seeker ?? null, business: r.business ?? null, role: r.role === 'admin' ? 'admin' : 'user', createdAt: t(r.created_at), lastSeen: t(r.last_seen) }
 }
 const toChar = (r: Row): Character => ({ memberId: r.member_id, name: r.name, age: r.age, gender: r.gender, city: r.city ?? '', updatedAt: t(r.updated_at) })
 const toListing = (r: Row): Listing => ({ id: r.id, kind: r.kind, ownerId: r.owner_id, title: r.title, desc: r.description ?? '', price: r.price ?? '', city: r.city ?? '', country: r.country ?? '', attrs: r.attrs ?? {}, imageUrl: r.image_url ?? null, hidden: !!r.hidden, createdAt: t(r.created_at) })
@@ -95,7 +95,6 @@ export function createSupabaseRepo(url: string, anonKey: string): Repo {
       const me = await uid(); await mutate(() => sb.from('profiles').update(patch).eq('id', me))
     },
     async heartbeat() { const id = (await sb.auth.getSession()).data.session?.user.id; if (id && trackedId !== id) { untrack?.(); trackedId = id; untrack = rt.track('app', id) } if (id) await sb.from('profiles').update({ last_seen: new Date().toISOString() }).eq('id', id) },
-    async isAdmin() { const me = await repo.me(); if (!me) return false; const r = await sb.from('profiles').select('role').eq('id', me.id).maybeSingle(); return r.data?.role === 'admin' },
 
     async myCharacter() { const r = await sb.from('characters').select('*').eq('member_id', await uid()).maybeSingle(); fail(r.error); return r.data ? toChar(r.data) : null },
     async saveCharacter(c) { await mutate(async () => sb.from('characters').upsert({ member_id: await uid(), name: c.name.trim(), age: c.age, gender: c.gender, city: c.city.trim(), updated_at: new Date().toISOString() })) },

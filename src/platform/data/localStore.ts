@@ -39,7 +39,7 @@ export class LocalStore {
   signUp(input: { nickname: string; country: string; language: string }): Member {
     const nickname = input.nickname.trim()
     if (!nickname) throw new StoreError('empty')
-    const m: Member = { id: newId('m'), nickname, country: input.country, language: input.language, bio: '', seeker: null, business: null, createdAt: this.now(), lastSeen: this.now() }
+    const m: Member = { id: newId('m'), nickname, country: input.country, language: input.language, bio: '', seeker: null, business: null, role: 'user', createdAt: this.now(), lastSeen: this.now() }
     this.state.members.push(m); this.setCurrent(m.id); this.save(); return m
   }
   switchTo(id: string) { if (this.state.members.some((m) => m.id === id)) { this.setCurrent(id); this.save() } }
@@ -173,6 +173,13 @@ export class LocalStore {
   unblock(targetId: string) { const me = this.requireMe(); this.state.blocks = this.state.blocks.filter((b) => !(b.by === me.id && b.target === targetId)); this.save() }
   isBlockedEither(x: string | null, y: string | null) { return !!x && !!y && this.state.blocks.some((b) => (b.by === x && b.target === y) || (b.by === y && b.target === x)) }
   blockedByMe(): Member[] { const me = this.state.currentMemberId; return this.state.blocks.filter((b) => b.by === me).map((b) => this.member(b.target)).filter((m): m is Member => !!m) }
+  // ── 관리자(시험 모드에서도 같은 규칙: 권한이 없으면 forbidden) ──
+  private requireAdmin(): Member { const m = this.requireMe(); if (m.role !== 'admin') throw new StoreError('forbidden'); return m }
+  adminReports() { this.requireAdmin(); return this.state.reports.map((r) => ({ ...r, status: r.status ?? 'open' })).sort((a, b) => b.createdAt - a.createdAt) }
+  adminResolveReport(id: string) { this.requireAdmin(); const r = this.state.reports.find((x) => x.id === id); if (r) { r.status = 'resolved'; this.save() } }
+  adminListings(): Listing[] { this.requireAdmin(); return [...this.state.listings].sort((a, b) => b.createdAt - a.createdAt) }
+  adminSetHidden(id: string, hidden: boolean) { this.requireAdmin(); const l = this.listing(id); if (l) { l.hidden = hidden; this.save() } }
+  adminMembers(): Member[] { this.requireAdmin(); return [...this.state.members].sort((a, b) => b.createdAt - a.createdAt) }
   report(targetKind: 'member' | 'message' | 'listing', targetId: string, reason: string) {
     const me = this.requireMe(); if (!reason.trim()) throw new StoreError('empty')
     this.state.reports.push({ id: newId('r'), reporterId: me.id, targetKind, targetId, reason: reason.trim(), createdAt: this.now() }); this.save()

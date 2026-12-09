@@ -58,3 +58,13 @@ export const postEntriesOf = (blocks: BlockDef[]) => blocks.flatMap((b) => (b.po
 
 export function useListingPath() { const blocks = useBlocks(); return useCallback((l: Pick<Listing, 'id' | 'kind'>) => listingPathIn(blocks, l), [blocks]) }
 export function useKindDef() { const blocks = useBlocks(); return useCallback((kind: string) => kindDef(blocks, kind), [blocks]) }
+
+/** 통합 검색: 서비스마다 따로 묻고, 실패하거나 오래 걸리는 서비스는 빼고(failed에 담아) 나머지 결과를 돌려준다. */
+export async function searchAll(blocks: BlockDef[], repo: Repo, q: string, timeoutMs = 8000) {
+  const timeout = <T,>(p: Promise<T>) => new Promise<T>((res, rej) => { const id = setTimeout(() => rej(new Error('timeout')), timeoutMs); p.then((v) => { clearTimeout(id); res(v) }, (e) => { clearTimeout(id); rej(e) }) })
+  const targets = blocks.filter((b) => b.search)
+  const parts = await Promise.allSettled(targets.map(async (b) => ({ block: b, hits: await timeout(Promise.resolve().then(() => b.search!(repo, q))) })))
+  const sections: { block: BlockDef; hits: SearchHit[] }[] = []; const failed: string[] = []
+  parts.forEach((x, i) => { if (x.status === 'rejected') failed.push(targets[i].id); else if (x.value.hits.length) sections.push(x.value) })
+  return { sections, failed }
+}

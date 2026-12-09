@@ -4,13 +4,13 @@ import { useI18n } from '../i18n'
 
 /** 관리자(공통): 신고 목록·처리·글 숨기기. 권한은 DB(role='admin')가 정한다. */
 export default function AdminPage() {
-  const { t } = useI18n(); const repo = useRepo(); const { me } = useSession()
+  const { t } = useI18n(); const repo = useRepo(); const { me, isAdmin, ready } = useSession()
   const [tick, setTick] = useState(0); const refresh = () => setTick((n) => n + 1)
-  const admin = useAsync((r) => r.isAdmin(), [me?.id]); const reports = useAsync(async (r) => ((await r.isAdmin()) ? r.adminReports() : []), [me?.id, tick])
-  const members = useAsync(async (r) => ((await r.isAdmin()) ? r.adminMembers() : []), [me?.id])
-  const listings = useAsync(async (r) => ((await r.isAdmin()) ? r.adminListings() : []), [me?.id, tick])
-  if (admin.loading) return <p className="muted">{t('common.loading')}</p>
-  if (!admin.data) return <p className="muted" data-testid="admin-denied">{t('err.forbidden')}</p>
+  const reports = useAsync(async (r) => (isAdmin ? r.adminReports() : []), [me?.id, isAdmin, tick])
+  const members = useAsync(async (r) => (isAdmin ? r.adminMembers() : []), [me?.id, isAdmin])
+  const listings = useAsync(async (r) => (isAdmin ? r.adminListings() : []), [me?.id, isAdmin, tick])
+  if (!ready) return <p className="muted">{t('common.loading')}</p>
+  if (!isAdmin) return <p className="muted" data-testid="admin-denied">{t('err.forbidden')}</p>
   return (
     <section data-testid="admin-page">
       <h2>{t('admin.title')} · {t('admin.reports')}</h2>

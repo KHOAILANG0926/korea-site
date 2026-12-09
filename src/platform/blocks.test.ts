@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { BLOCKS } from '../app/registry'
-import { kindDef, listingPathIn, picksOf, shortcutsOf, postEntriesOf, type BlockDef } from './blocks'
+import { searchAll, kindDef, listingPathIn, picksOf, shortcutsOf, postEntriesOf, type BlockDef } from './blocks'
 import { LANGS, translate } from './i18n'
 import { listingService } from './listings/service'
 
@@ -42,5 +42,15 @@ describe('블록 계약', () => {
     const hits = await b.search!({ listings: async (q: unknown) => { calls.push(q); return [{ id: 'a', title: 'T', city: 'C' }] } } as never, 'q')
     expect(calls).toEqual([{ kinds: ['market', 'swap'], query: 'q' }]); expect(hits[0].to).toBe('/market/a')
     expect(listingPathIn([b], { id: 'a', kind: 'swap' })).toBe('/market/a')
+  })
+  it('통합 검색: 실패·지연 서비스는 빼고 나머지 결과를 준다', async () => {
+    const mkb = (id: string, search: BlockDef['search']): BlockDef => ({ id, path: id, labelKey: 'nav.home', icon: 'x', routes: [], search })
+    const ok = mkb('a', async () => [{ id: '1', title: 't', to: '/a/1' }])
+    const empty = mkb('e', async () => [])
+    const bad = mkb('b', async () => { throw new Error('x') })
+    const slow = mkb('s', () => new Promise(() => undefined))
+    const none = mkb('n', undefined)
+    const r = await searchAll([ok, empty, bad, slow, none], {} as never, 'q', 20)
+    expect(r.sections.map((x) => x.block.id)).toEqual(['a']); expect(r.failed.sort()).toEqual(['b', 's'])
   })
 })

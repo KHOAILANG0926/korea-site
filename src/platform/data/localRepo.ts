@@ -26,7 +26,6 @@ export function createLocalRepo(storage: StorageLike, session: StorageLike | nul
     member: (id) => ok(() => s.member(id)),
     updateProfile: (p) => ok(() => s.updateProfile(p)),
     heartbeat: () => ok(() => s.heartbeat()),
-    isAdmin: () => ok(() => false),
 
     myCharacter: () => ok(() => { const m = s.me(); return m ? s.characterOf(m.id) : null }),
     saveCharacter: (c) => ok(() => void s.saveCharacter(c)),
@@ -75,12 +74,12 @@ export function createLocalRepo(storage: StorageLike, session: StorageLike | nul
 
     uploadImage: (file) => new Promise((resolve, reject) => { try { validateImage(file) } catch (e) { reject(e); return } const r = new FileReader(); r.onload = () => resolve(String(r.result)); r.onerror = () => reject(new RepoError('unknown')); r.readAsDataURL(file) }),
 
-    adminReports: () => ok((): ReportRow[] => []),
-    adminResolveReport: () => ok(() => undefined),
-    adminHideListing: () => ok(() => undefined),
-    adminListings: () => ok((): Listing[] => []),
-    adminSetHidden: () => ok(() => undefined),
-    adminMembers: () => ok((): Member[] => []),
+    adminReports: () => ok((): ReportRow[] => s.adminReports()),
+    adminResolveReport: (id) => ok(() => s.adminResolveReport(id)),
+    adminHideListing: (id) => ok(() => s.adminSetHidden(id, true)),
+    adminListings: () => ok((): Listing[] => s.adminListings()),
+    adminSetHidden: (id, h) => ok(() => s.adminSetHidden(id, h)),
+    adminMembers: () => ok((): Member[] => s.adminMembers()),
   }
   return repo
 }

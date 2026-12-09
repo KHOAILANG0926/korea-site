@@ -36,7 +36,6 @@ export interface AccountRepo {
   member(id: string): Promise<Member | null>
   updateProfile(patch: ProfilePatch): Promise<void>
   heartbeat(): Promise<void>
-  isAdmin(): Promise<boolean>
 }
 /** 광장(캐릭터·사람 찾기·대화방 목록) */
 export interface PlazaRepo {

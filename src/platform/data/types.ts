@@ -12,6 +12,8 @@ export interface Member {
   bio: string
   seeker: { headline: string; visa: string } | null
   business: { name: string } | null
+  /** 권한(관리자는 DB의 profiles.role로만 정해진다) */
+  role: 'user' | 'admin'
   createdAt: number
   lastSeen: number
 }
@@ -20,7 +22,7 @@ export interface Thread { id: string; kind: ThreadKind; title: string; memberIds
 export interface Message { id: string; threadId: string; senderId: string; text: string; lang: string; createdAt: number }
 export interface Friend { a: string; b: string; status: 'pending' | 'accepted' } // a가 요청한 쪽
 export interface Block { by: string; target: string }
-export interface Report { id: string; reporterId: string; targetKind: 'member' | 'message' | 'listing'; targetId: string; reason: string; createdAt: number }
+export interface Report { id: string; reporterId: string; targetKind: 'member' | 'message' | 'listing'; targetId: string; reason: string; status?: 'open' | 'resolved'; createdAt: number }
 export interface Listing { id: string; kind: ListingKind; ownerId: string; title: string; desc: string; price: string; city: string; /** 등록물이 속한 나라(빈 값 = 미지정) */ country: string; /** 서비스별 추가 칸(BlockKind.fields) */ attrs: Record<string, unknown>; imageUrl?: string | null; hidden: boolean; createdAt: number }
 export interface Favorite { memberId: string; ref: string } // ref = "kind:id" (예 listing:abc)
 export interface Notice { id: string; memberId: string; text: string; link: string | null; read: boolean; createdAt: number }

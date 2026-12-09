@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { picksOf, popularOf, postEntriesOf, shortcutsOf, useBlocks, useListingPath, type PickDef, type SearchHit } from '../../platform/blocks'
+import { picksOf, popularOf, postEntriesOf, shortcutsOf, searchAll, useBlocks, useListingPath, type PickDef } from '../../platform/blocks'
 import ErrorBoundary from '../../platform/ui/ErrorBoundary'
 import { useFavorites } from '../../platform/listings/useFavorites'
 import type { Listing } from '../../platform/data/types'
@@ -111,14 +111,15 @@ export function Home() {
 export function Search() {
   const { t } = useI18n(); const [p] = useSearchParams(); const q = p.get('q') ?? ''; const blocks = useBlocks()
   const res = useAsync(async (repo) => {
-    const parts = await Promise.allSettled(blocks.filter((b) => b.search).map(async (b) => ({ block: b, hits: await b.search!(repo, q) })))
-    return parts.flatMap((x) => (x.status === 'fulfilled' && x.value.hits.length ? [x.value] : [])) as { block: (typeof blocks)[number]; hits: SearchHit[] }[]
+    return searchAll(blocks, repo, q)
   }, [q, blocks.length])
+  const sections = res.data?.sections ?? []
   return (
     <section>
       <h2>“{q}”</h2>
-      {!res.loading && (res.data ?? []).length === 0 && <p className="muted" data-testid="search-empty">{t('search.empty')}</p>}
-      {(res.data ?? []).map(({ block, hits }) => <div key={block.id}><h3>{block.icon} {t(block.labelKey)}</h3><ul className="list">{hits.map((h) => <li key={block.id + h.id}><Link to={h.to} data-testid="search-hit">{h.title}</Link><small>{h.subtitle}</small></li>)}</ul></div>)}
+      {!res.loading && sections.length === 0 && <p className="muted" data-testid="search-empty">{t('search.empty')}</p>}
+      {(res.data?.failed.length ?? 0) > 0 && <p className="muted" data-testid="search-partial">{t('search.partial')}</p>}
+      {sections.map(({ block, hits }) => <div key={block.id}><h3>{block.icon} {t(block.labelKey)}</h3><ul className="list">{hits.map((h) => <li key={block.id + h.id}><Link to={h.to} data-testid="search-hit">{h.title}</Link><small>{h.subtitle}</small></li>)}</ul></div>)}
     </section>
   )
 }
