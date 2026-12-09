@@ -73,3 +73,15 @@ jobs:
           dc=$(curl -sS -o /dev/null -w '%{http_code}' "$URL/chat/x"); echo "하위 경로 새로고침 HTTP $dc"
           [ "$jc" = "200" ] && [ "$dc" = "200" ] || { echo "::error::스크립트 $jc / 하위경로 $dc"; exit 1; }
           echo "### 접속 확인: 메인·스크립트·하위 경로 모두 200 ($URL)" >> "$GITHUB_STEP_SUMMARY"
+      - name: 운영 연결 확인(Supabase 주소가 배포 화면에 들어갔는지 + Google 로그인 연결)
+        if: ${{ github.ref_name == 'master' }}
+        run: |
+          URL=$(tail -1 url.txt); REF=wuorkrreiryqrfhajgwz
+          JS=$(grep -o '/assets/index-[^"]*\.js' index.html | head -1)
+          curl -sS "$URL$JS" -o app.js
+          if grep -q "$REF.supabase.co" app.js; then echo "화면 파일에 전용 Supabase 주소 포함"; S1=ok; else S1="없음(Vercel 환경변수 VITE_SUPABASE_URL 확인 — 시험 모드로 동작 중)"; fi
+          code=$(curl -sS -o /dev/null -D h.txt -w '%{http_code}' "https://$REF.supabase.co/auth/v1/authorize?provider=google&redirect_to=$URL")
+          loc=$(grep -i '^location:' h.txt | sed -E 's/\?.*//' | tr -d '\r')
+          echo "Google 로그인 시작 HTTP $code $loc"
+          { echo "### 운영 연결 확인"; echo "- 화면 파일의 Supabase 주소: $S1"; echo "- Google 로그인 시작: HTTP $code $loc"; } >> "$GITHUB_STEP_SUMMARY"
+          [ "$S1" = ok ] && [ "$code" = "302" ] && echo "$loc" | grep -q "accounts.google.com" || { echo "::error::운영 연결 확인 실패"; exit 1; }
