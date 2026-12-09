@@ -42,7 +42,7 @@ describe('통화 세션 장애 내성', () => {
   })
   it('받지 않으면 제한 시간 뒤 끝나고 상대에게 끊김을 알린다', async () => {
     vi.useFakeTimers(); const b = bus(); const { c, states } = mk(b.sig); await c.start('voice')
-    vi.advanceTimersByTime(RING_TIMEOUT_MS + 1); expect(states.at(-1)).toBe('ended'); expect(b.sent.at(-1)?.type).toBe('hangup'); expect(stopped).toBe(1)
+    vi.advanceTimersByTime(RING_TIMEOUT_MS + 1); expect(states[states.length - 1]).toBe('ended'); expect(b.sent[b.sent.length - 1]?.type).toBe('hangup'); expect(stopped).toBe(1)
   })
   it('끊기를 두 번 눌러도 한 번만 처리하고, 끊긴 뒤 늦은 신호는 무시', async () => {
     const b = bus(); const { c, states } = mk(b.sig); await c.start('voice')
