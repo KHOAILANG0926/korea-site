@@ -1,6 +1,6 @@
 // 실제 Supabase 서버 점검(두 회원·제3자): 등록 공유, 1:1 대화방 생성·메시지, 실시간 수신, 비참여자 차단, 통화 신호 채널 접근.
 // 필요한 값: SUPABASE_URL, SUPABASE_ANON_KEY(공개 키)뿐. service 키는 쓰지 않는다 — 시험 회원은 일반 가입(signUp)으로 만든다.
-// 이메일 확인이 꺼져 있어야 즉시 로그인된다(워크플로가 점검하는 동안만 임시로 켬).
+// 대시보드에서 Confirm email이 꺼져 있어야 가입 직후 로그인된다.
 import { createClient } from '@supabase/supabase-js'
 import assert from 'node:assert/strict'
 
