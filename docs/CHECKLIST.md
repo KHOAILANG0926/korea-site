@@ -47,7 +47,7 @@
 2. (Google 로그인용) Google Cloud 콘솔 https://console.cloud.google.com/apis/credentials → OAuth 클라이언트 ID(웹) 생성. "승인된 리디렉션 URI"에 `https://<프로젝트ref>.supabase.co/auth/v1/callback`(supabase-bootstrap 실행 요약에 정확한 주소가 출력됨)을 넣고, 클라이언트 ID·비밀번호를 GitHub Secret `GOOGLE_CLIENT_ID`·`GOOGLE_CLIENT_SECRET`에 넣는다. (먼저 1번만 하고 bootstrap을 돌려 콜백 주소를 확인한 뒤 2번을 해도 됨. 그 경우 bootstrap을 한 번 더 실행)
 3. GitHub Secrets 등록 화면: https://github.com/KHOAILANG0926/korea-site/settings/secrets/actions
 4. Actions 탭에서 `supabase-bootstrap`을 Run workflow: https://github.com/KHOAILANG0926/korea-site/actions/workflows/supabase-bootstrap.yml
-자동으로 처리되는 것(위 워크플로): 새 조직·프로젝트 생성(서울), 마이그레이션 적용, Vercel 환경변수 설정, 로그인 주소·Google 설정, 재배포, 실제 서버 점검(회원 간 등록 공유·실시간 대화·통화 신호 접근 제한). 비밀번호·service 키는 저장하거나 출력하지 않는다.
+자동으로 처리되는 것(위 워크플로): 대표가 만든 조직 korea-site-bootstrap 안에 프로젝트 생성(서울, 다른 조직은 조회·접근하지 않음), 마이그레이션 적용, Vercel 환경변수 설정, 로그인 주소·Google 설정, 재배포, 실제 서버 점검(회원 간 등록 공유·실시간 대화·통화 신호 접근 제한). 비밀번호·service 키는 저장하거나 출력하지 않는다.
 
 ## 승인 링크
 - PR #1(광장 독립·0002 사업 방향 변경 안건·기준 문서·이 구현): https://github.com/KHOAILANG0926/korea-site/pull/1

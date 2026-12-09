@@ -6,7 +6,8 @@ import { randomBytes } from 'node:crypto'
 
 const SB = 'https://api.supabase.com'
 const VC = 'https://api.vercel.com'
-export const NAMES = { org: 'korea-global-hub', project: 'korea-global-hub', region: 'ap-northeast-2' }
+// 대표가 만든 전용 조직만 대상으로 한다. 다른 조직(JOBI 등)의 프로젝트는 목록에서도 걸러 접근하지 않는다.
+export const NAMES = { org: 'korea-site-bootstrap', project: 'korea-global-hub', region: 'ap-northeast-2' }
 
 export async function run({ mode = 'bootstrap', env, fetch: f = fetch, migrationsDir = 'supabase/migrations', log = console.log }) {
   const need = (k) => { if (!env[k]) throw new Error(`필요한 값이 없음: ${k}`); return env[k] }
@@ -24,19 +25,20 @@ export async function run({ mode = 'bootstrap', env, fetch: f = fetch, migration
   }
 
   // 1) 조직·프로젝트(JOBI와 분리된 새 조직)
+  const orgs = (await sb('GET', '/v1/organizations')) ?? []
+  const org = orgs.find((o) => o.name === NAMES.org || o.slug === NAMES.org)
+  if (!org) throw new Error(`조직 ${NAMES.org}을(를) 찾지 못함(토큰이 그 조직 소유자 계정의 것인지 확인)`)
+  const mine = (p) => [org.id, org.slug].filter(Boolean).some((x) => x === p.organization_id || x === p.organization_slug)
   let ref
-  const projects = (await sb('GET', '/v1/projects')) ?? []
-  const found = projects.find((p) => p.name === NAMES.project)
+  const found = ((await sb('GET', '/v1/projects')) ?? []).filter(mine).find((p) => p.name === NAMES.project)
   if (found) ref = found.id ?? found.ref
-  else if (mode === 'migrate') throw new Error('전용 프로젝트가 아직 없음(bootstrap 먼저)')
+  else if (mode !== 'bootstrap') throw new Error('전용 프로젝트가 아직 없음(bootstrap 먼저)')
   else {
-    const orgs = (await sb('GET', '/v1/organizations')) ?? []
-    let org = orgs.find((o) => o.name === NAMES.org)
-    if (!org) org = await sb('POST', '/v1/organizations', { name: NAMES.org })
     const created = await sb('POST', '/v1/projects', { name: NAMES.project, organization_slug: org.slug ?? org.id, db_pass: randomBytes(24).toString('base64url'), region_selection: { type: 'specific', code: NAMES.region } })
     ref = created.id ?? created.ref
     log(`프로젝트 생성 요청 완료(ref ${ref}).`)
   }
+  if (mode === 'ref') return { ref, url: `https://${ref}.supabase.co` }
   for (let i = 0; i < 60; i++) { // 최대 약 10분
     const p = await sb('GET', `/v1/projects/${ref}`)
     if (p?.status === 'ACTIVE_HEALTHY') break
@@ -84,5 +86,6 @@ export async function run({ mode = 'bootstrap', env, fetch: f = fetch, migration
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  run({ mode: process.argv[2] ?? 'bootstrap', env: process.env }).catch((e) => { console.error('::error::' + e.message); process.exit(1) })
+  const mode = process.argv[2] ?? 'bootstrap'
+  run({ mode, env: process.env }).then((r) => { if (mode === 'ref') console.log(r.ref) }).catch((e) => { console.error('::error::' + e.message); process.exit(1) })
 }

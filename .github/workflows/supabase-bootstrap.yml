@@ -1,4 +1,4 @@
-# 한 번 실행: 전용 Supabase 조직·프로젝트 생성 → 마이그레이션 → Vercel 환경변수 → 로그인 설정 → 재배포 → 실제 서버 점검.
+# 한 번 실행: 전용 Supabase 조직(korea-site-bootstrap, 대표가 만든 것 재사용)에 프로젝트 생성 → 마이그레이션 → Vercel 환경변수 → 로그인 설정 → 재배포 → 실제 서버 점검.
 # 필요한 Secret: SUPABASE_ACCESS_TOKEN(필수), GOOGLE_CLIENT_ID·GOOGLE_CLIENT_SECRET(Google 로그인용, 없으면 그 부분만 건너뜀). 값은 로그에 출력하지 않는다.
 name: supabase-bootstrap
 on: workflow_dispatch
@@ -39,7 +39,7 @@ jobs:
         run: gh workflow run vercel-deploy.yml --ref master
       - name: 실제 서버 점검(회원·등록 공유·실시간 대화·통화 신호 접근)
         run: |
-          ref=$(curl -fsS -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" https://api.supabase.com/v1/projects | jq -r '.[]|select(.name=="korea-global-hub")|.id')
+          ref=$(node scripts/ops/supabase-bootstrap.mjs ref)
           keys=$(curl -fsS -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" "https://api.supabase.com/v1/projects/$ref/api-keys")
           export SUPABASE_URL="https://$ref.supabase.co" SUPABASE_ANON_KEY=$(echo "$keys" | jq -r '.[]|select(.name=="anon")|.api_key') SUPABASE_SERVICE_KEY=$(echo "$keys" | jq -r '.[]|select(.name=="service_role")|.api_key')
           echo "::add-mask::$SUPABASE_SERVICE_KEY"
