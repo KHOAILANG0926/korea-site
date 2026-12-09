@@ -4,10 +4,12 @@ import { createClient } from '@supabase/supabase-js'
 const url = `https://${process.env.SUPABASE_PROJECT_REF}.supabase.co`
 const key = process.env.SUPABASE_ANON_KEY
 if (!key) { console.log('SUPABASE_ANON_KEY 없음 — 건너뜀'); process.exit(0) }
+console.log('키 형식: ' + (key.startsWith('sb_publishable_') ? 'publishable' : key.startsWith('eyJ') ? 'jwt(anon)' : '기타'))
 const sb = createClient(url, key, { auth: { persistSession: false } })
+for (const path of ['/realtime/v1/api/ping', '/rest/v1/']) { try { const r = await fetch(url + path, { headers: { apikey: key } }); console.log(`${path} → HTTP ${r.status} ${(await r.text()).slice(0, 150)}`) } catch (e) { console.log(`${path} 실패 ${e.message}`) } }
 const status = await new Promise((resolve) => {
   const t = setTimeout(() => resolve('TIMEOUT'), 20000)
-  sb.channel('realtime-init').subscribe((s) => { if (['SUBSCRIBED', 'CHANNEL_ERROR', 'TIMED_OUT', 'CLOSED'].includes(s)) { clearTimeout(t); resolve(s) } })
+  sb.channel('realtime-init').subscribe((s, err) => { if (err) console.log('오류 상세: ' + String(err?.message ?? err).slice(0, 300)); if (['SUBSCRIBED', 'CHANNEL_ERROR', 'TIMED_OUT', 'CLOSED'].includes(s)) { clearTimeout(t); resolve(s) } })
 })
 console.log(`realtime 접속 결과: ${status}`)
 await sb.removeAllChannels()
