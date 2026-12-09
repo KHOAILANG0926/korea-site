@@ -69,6 +69,11 @@ try {
   await C.goto(base + '/admin'); ok('관리자 화면에 회원·등록물', await seen(C, 'admin-page') && (await C.getByTestId('admin-listings').locator('li').count()) >= 1)
   await C.getByTestId('admin-toggle').first().click(); await C.waitForTimeout(300)
   ok('관리자가 등록물을 숨김', (await C.getByTestId('admin-listings').locator('li').first().innerText()).includes('(') )
+  // 정지: 관리자가 회원을 정지하면 그 회원은 글을 올릴 수 없고 안내 배너가 보인다
+  await C.getByTestId('admin-member').filter({ hasText: 'Owner' }).getByTestId('admin-suspend').click(); await C.waitForTimeout(300)
+  await A.goto(base + '/jobs/new'); ok('정지 회원에게 안내 배너', await seen(A, 'suspended-banner'))
+  await A.getByTestId('post-title').fill('정지 중 등록'); await A.getByTestId('post-submit').click()
+  ok('정지 회원의 등록은 거절 안내', await seen(A, 'toast') || (await A.locator('p.muted').allInnerTexts()).some((x) => x.includes('정지')))
   ok('페이지 오류 없음', errors.length === 0); if (errors.length) console.log(errors)
 } finally { await browser.close(); srv.kill() }
 process.exit(results.every(Boolean) ? 0 : 1)

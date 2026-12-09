@@ -23,7 +23,7 @@ const toNotice = (r: Row): Notice => ({ id: r.id, memberId: r.member_id, text: r
 function fail(error: { message: string; code?: string } | null): void {
   if (!error) return
   const m = error.message ?? ''
-  const known: RepoErrorCode[] = ['not_signed_in', 'blocked', 'self', 'not_found', 'empty']
+  const known: RepoErrorCode[] = ['not_signed_in', 'blocked', 'self', 'not_found', 'empty', 'forbidden']
   const hit = known.find((k) => m.includes(k))
   if (hit) throw new RepoError(hit)
   if (error.code === '42501' || /row-level security|permission denied/i.test(m)) throw new RepoError('forbidden', m)
@@ -58,6 +58,17 @@ export function createSupabaseRepo(url: string, anonKey: string): Repo {
     const { data, error } = await sb.from('profiles').select('*').in('id', [...new Set(ids)]); fail(error)
     for (const r of data ?? []) map.set(r.id, toMember(r)); return map
   }
+  // 정지 정보: member_suspensions는 본인·관리자만 읽는다. 표가 아직 없거나 권한이 없으면 정지 없음으로 본다.
+  const withSuspensions = async (list: Member[]): Promise<Member[]> => {
+    const r = await sb.from('member_suspensions').select('member_id, until').in('member_id', list.map((x) => x.id))
+    const m = new Map<string, number>(); for (const x of r.error ? [] : (r.data ?? [])) m.set(x.member_id, t(x.until))
+    return list.map((x) => ({ ...x, suspendedUntil: m.get(x.id) ?? null }))
+  }
+  const rpc = async (fn: string, args: Record<string, unknown>) => {
+    const { error } = await sb.rpc(fn, args)
+    if (error?.code === 'PGRST202') throw new RepoError('unsupported', fn) // 서버에 아직 적용되지 않은 기능
+    fail(error); bump()
+  }
   const mutate = async <T>(fn: () => PromiseLike<{ data?: T; error: any }>): Promise<T | undefined> => { const { data, error } = await fn(); fail(error); bump(); return data }
 
   const peopleQuery = async (online: boolean, q: { name?: string; gender?: string; city?: string } = {}): Promise<PersonHit[]> => {
@@ -88,7 +99,7 @@ export function createSupabaseRepo(url: string, anonKey: string): Repo {
       return data.session ? 'signed-in' : 'confirm-email'
     },
     async signOut() { await sb.auth.signOut(); bump() },
-    async me() { const { data } = await sb.auth.getSession(); const id = data.session?.user.id; if (!id) return null; const r = await sb.from('profiles').select('*').eq('id', id).maybeSingle(); fail(r.error); return r.data ? toMember(r.data) : null },
+    async me() { const { data } = await sb.auth.getSession(); const id = data.session?.user.id; if (!id) return null; const r = await sb.from('profiles').select('*').eq('id', id).maybeSingle(); fail(r.error); return r.data ? (await withSuspensions([toMember(r.data)]))[0] : null },
     async member(id) { return (await members([id])).get(id) ?? null },
     async updateProfile(p) {
       const patch: Row = {}; for (const [k, v] of Object.entries(p)) if (v !== undefined) patch[k] = v
@@ -199,7 +210,12 @@ export function createSupabaseRepo(url: string, anonKey: string): Repo {
     },
     async adminResolveReport(id) { await mutate(() => sb.from('reports').update({ status: 'resolved' }).eq('id', id)) },
     async adminListings() { const { data, error } = await sb.from('listings').select('*').order('created_at', { ascending: false }).limit(200); fail(error); return (data ?? []).map(toListing) },
-    async adminMembers() { const { data, error } = await sb.from('profiles').select('*').order('created_at', { ascending: false }).limit(200); fail(error); return (data ?? []).map(toMember) },
+    async adminMembers() {
+      const { data, error } = await sb.from('profiles').select('*').order('created_at', { ascending: false }).limit(200); fail(error)
+      return withSuspensions((data ?? []).map(toMember))
+    },
+    async adminSetRole(id, role) { await rpc('admin_set_role', { target: id, new_role: role }) },
+    async adminSuspend(id, until, reason = '') { await rpc('admin_suspend', { target: id, p_until: until === null ? null : new Date(until).toISOString(), p_reason: reason }) },
     async adminSetHidden(id, hidden) { await mutate(() => sb.from('listings').update({ hidden }).eq('id', id)) },
     async adminHideListing(id) { await mutate(() => sb.from('listings').update({ hidden: true }).eq('id', id)) },
   }

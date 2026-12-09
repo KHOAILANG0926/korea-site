@@ -14,6 +14,8 @@ export interface Member {
   business: { name: string } | null
   /** 권한(관리자는 DB의 profiles.role로만 정해진다) */
   role: 'user' | 'admin'
+  /** 정지 해제 시각(없으면 정지 아님). 본인과 관리자에게만 채워진다. */
+  suspendedUntil?: number | null
   createdAt: number
   lastSeen: number
 }

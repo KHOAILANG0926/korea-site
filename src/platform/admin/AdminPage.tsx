@@ -7,7 +7,7 @@ export default function AdminPage() {
   const { t } = useI18n(); const repo = useRepo(); const { me, isAdmin, ready } = useSession()
   const [tick, setTick] = useState(0); const refresh = () => setTick((n) => n + 1)
   const reports = useAsync(async (r) => (isAdmin ? r.adminReports() : []), [me?.id, isAdmin, tick])
-  const members = useAsync(async (r) => (isAdmin ? r.adminMembers() : []), [me?.id, isAdmin])
+  const members = useAsync(async (r) => (isAdmin ? r.adminMembers() : []), [me?.id, isAdmin, tick])
   const listings = useAsync(async (r) => (isAdmin ? r.adminListings() : []), [me?.id, isAdmin, tick])
   if (!ready) return <p className="muted">{t('common.loading')}</p>
   if (!isAdmin) return <p className="muted" data-testid="admin-denied">{t('err.forbidden')}</p>
@@ -20,7 +20,13 @@ export default function AdminPage() {
           <span>{r.targetKind === 'listing' && <button onClick={() => void repo.adminHideListing(r.targetId).then(refresh)}>{t('admin.hide')}</button>}{r.status === 'open' && <button onClick={() => void repo.adminResolveReport(r.id)}>{t('admin.resolve')}</button>}</span></li>
       ))}</ul>
       <h2>{t('admin.members')} ({(members.data ?? []).length})</h2>
-      <ul className="list" data-testid="admin-members">{(members.data ?? []).map((m) => <li key={m.id}><span>{m.nickname} <small>{m.country} · {m.language}</small></span></li>)}</ul>
+      <ul className="list" data-testid="admin-members">{(members.data ?? []).map((m) => {
+        const off = !!m.suspendedUntil && m.suspendedUntil > Date.now()
+        return <li key={m.id} data-testid="admin-member"><span>{m.nickname} <small>{m.role === 'admin' ? '★ ' : ''}{m.country} · {m.language}{off ? ` · ${t('admin.suspended')}` : ''}</small></span>
+          {m.id !== me?.id && <span>
+            <button data-testid="admin-role" onClick={() => void repo.adminSetRole(m.id, m.role === 'admin' ? 'user' : 'admin').then(refresh)}>{m.role === 'admin' ? t('admin.makeUser') : t('admin.makeAdmin')}</button>
+            {m.role !== 'admin' && <button data-testid="admin-suspend" onClick={() => void repo.adminSuspend(m.id, off ? null : Date.now() + 86_400_000).then(refresh)}>{off ? t('admin.unsuspend') : t('admin.suspend')}</button>}
+          </span>}</li> })}</ul>
       <h2>{t('admin.listings')}</h2>
       {(listings.data ?? []).length === 0 && <p className="muted">{t('common.none')}</p>}
       <ul className="list" data-testid="admin-listings">{(listings.data ?? []).map((l) => (

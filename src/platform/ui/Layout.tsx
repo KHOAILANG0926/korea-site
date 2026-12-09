@@ -30,6 +30,7 @@ export default function Layout() {
           </div>
         </header>
       )}
+      {me?.suspendedUntil && me.suspendedUntil > Date.now() && <div className="banner" role="alert" data-testid="suspended-banner">{t('me.suspended')}</div>}
       {repo.mode === 'local' && <div className="banner" data-testid="local-banner">{t('app.localMode')}</div>}
       <main className={home ? 'main main--home' : 'main'}>
         <ErrorBoundary resetKey={useLocation().pathname}><Suspense fallback={<p className="muted">{t('common.loading')}</p>}><Outlet /></Suspense></ErrorBoundary>

@@ -79,6 +79,8 @@ export function createLocalRepo(storage: StorageLike, session: StorageLike | nul
     adminHideListing: (id) => ok(() => s.adminSetHidden(id, true)),
     adminListings: () => ok((): Listing[] => s.adminListings()),
     adminSetHidden: (id, h) => ok(() => s.adminSetHidden(id, h)),
+    adminSetRole: (id, role) => ok(() => s.adminSetRole(id, role)),
+    adminSuspend: (id, until) => ok(() => s.adminSuspend(id, until)),
     adminMembers: () => ok((): Member[] => s.adminMembers()),
   }
   return repo

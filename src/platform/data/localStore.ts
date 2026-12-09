@@ -120,6 +120,7 @@ export class LocalStore {
     if (!t) throw new StoreError('not_found')
     if (!t.memberIds.includes(me.id)) throw new StoreError('not_member')
     if (!text.trim()) throw new StoreError('empty')
+    this.requireActive(me)
     if (t.kind !== 'group') {
       const other = t.memberIds.find((x) => x !== me.id)
       if (other && this.isBlockedEither(me.id, other)) throw new StoreError('blocked')
@@ -143,7 +144,7 @@ export class LocalStore {
 
   // ── 친구·차단·신고 ──
   requestFriend(otherId: string) {
-    const me = this.requireMe(); if (otherId === me.id) throw new StoreError('self')
+    const me = this.requireMe(); this.requireActive(me); if (otherId === me.id) throw new StoreError('self')
     if (this.isBlockedEither(me.id, otherId)) throw new StoreError('blocked')
     const ex = this.friendEdge(me.id, otherId)
     if (ex) { if (ex.status === 'pending' && ex.a === otherId) ex.status = 'accepted'; this.save(); return }
@@ -179,6 +180,18 @@ export class LocalStore {
   adminResolveReport(id: string) { this.requireAdmin(); const r = this.state.reports.find((x) => x.id === id); if (r) { r.status = 'resolved'; this.save() } }
   adminListings(): Listing[] { this.requireAdmin(); return [...this.state.listings].sort((a, b) => b.createdAt - a.createdAt) }
   adminSetHidden(id: string, hidden: boolean) { this.requireAdmin(); const l = this.listing(id); if (l) { l.hidden = hidden; this.save() } }
+  adminSetRole(id: string, role: 'user' | 'admin') {
+    const me = this.requireAdmin(); const m = this.member(id); if (!m) throw new StoreError('not_found')
+    if (m.id === me.id) throw new StoreError('self'); m.role = role; this.save()
+  }
+  adminSuspend(id: string, until: number | null) {
+    this.requireAdmin(); const m = this.member(id); if (!m) throw new StoreError('not_found')
+    if (m.role === 'admin') throw new StoreError('forbidden')
+    if (until !== null && until <= this.now()) throw new StoreError('empty')
+    m.suspendedUntil = until; this.save()
+  }
+  /** 정지 중이면 새 글·대화·친구 요청을 막는다(DB 정책과 같은 규칙). */
+  private requireActive(m: Member) { if (m.suspendedUntil && m.suspendedUntil > this.now()) throw new StoreError('suspended') }
   adminMembers(): Member[] { this.requireAdmin(); return [...this.state.members].sort((a, b) => b.createdAt - a.createdAt) }
   report(targetKind: 'member' | 'message' | 'listing', targetId: string, reason: string) {
     const me = this.requireMe(); if (!reason.trim()) throw new StoreError('empty')
@@ -187,7 +200,7 @@ export class LocalStore {
 
   // ── 등록(일자리·생활 공통) ──
   createListing(input: { kind: ListingKind; title: string; desc: string; price: string; city: string; country?: string; attrs?: Record<string, unknown>; imageUrl?: string | null }): Listing {
-    const me = this.requireMe(); if (!input.title.trim()) throw new StoreError('empty')
+    const me = this.requireMe(); this.requireActive(me); if (!input.title.trim()) throw new StoreError('empty')
     const l: Listing = { id: newId('l'), kind: input.kind, ownerId: me.id, title: input.title.trim(), desc: input.desc.trim(), price: input.price.trim(), city: input.city.trim(), country: input.country ?? '', attrs: input.attrs ?? {}, imageUrl: input.imageUrl ?? null, hidden: false, createdAt: this.now() }
     this.state.listings.push(l); this.save(); return l
   }

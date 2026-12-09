@@ -95,5 +95,8 @@ export interface AdminRepo {
   adminSetHidden(id: string, hidden: boolean): Promise<void>
   /** 가입 회원 목록(관리자만, 읽기 전용) */
   adminMembers(): Promise<Member[]>
+  adminSetRole(id: string, role: 'user' | 'admin'): Promise<void>
+  /** until=null이면 정지 해제 */
+  adminSuspend(id: string, until: number | null, reason?: string): Promise<void>
 }
 export type Repo = CoreRepo & AccountRepo & PlazaRepo & ChatRepo & SocialRepo & ListingRepo & InboxRepo & FileRepo & AdminRepo
