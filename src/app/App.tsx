@@ -1,12 +1,12 @@
-import { lazy } from 'react'
+import { lazyRetry } from '../platform/ui/lazyRetry'
 import { Route, Routes, useLocation } from 'react-router-dom'
 import { BlocksProvider } from '../platform/blocks'
 import Layout from '../platform/ui/Layout'
 import ErrorBoundary from '../platform/ui/ErrorBoundary'
 import { BLOCKS } from './registry'
 
-const AuthPage = lazy(() => import('../platform/auth/AuthPage'))
-const AdminPage = lazy(() => import('../platform/admin/AdminPage'))
+const AuthPage = lazyRetry(() => import('../platform/auth/AuthPage'))
+const AdminPage = lazyRetry(() => import('../platform/admin/AdminPage'))
 
 export default function App() {
   const { pathname } = useLocation()

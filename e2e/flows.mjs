@@ -58,7 +58,9 @@ try {
   await C.route('**/assets/*.js', (r) => r.abort())
   await C.getByTestId('menu-jobs').click()
   ok('서비스 오류는 그 영역에만 표시', await seen(C, 'service-error') && await C.getByTestId('tab-me').isVisible())
-  await C.unroute('**/assets/*.js'); await C.getByTestId('tab-home').click()
+  await C.unroute('**/assets/*.js'); await C.getByRole('button', { name: /다시 시도|Retry/ }).click()
+  ok('오류 화면의 다시 시도로 서비스가 복구됨', await seen(C, 'listing-new', 8000))
+  await C.getByTestId('tab-home').click()
   ok('다른 서비스로 이동하면 오류가 풀림', await seen(C, 'home-search') && (await C.getByTestId('service-error').count()) === 0)
   // 잡히지 않은 약속 실패도 앱을 멈추지 않고 알림으로 보인다
   await C.evaluate(() => { void Promise.reject(new Error('시험용 실패')) })

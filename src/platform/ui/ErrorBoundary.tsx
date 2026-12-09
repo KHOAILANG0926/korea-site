@@ -1,5 +1,6 @@
 import { Component, type ReactNode } from 'react'
 import { useI18n } from '../i18n'
+import { retryFailedLoads } from './lazyRetry'
 
 function Fallback({ onRetry }: { onRetry: () => void }) {
   const { t } = useI18n()
@@ -10,6 +11,6 @@ function Fallback({ onRetry }: { onRetry: () => void }) {
 export default class ErrorBoundary extends Component<{ children: ReactNode; resetKey?: string }, { failed: boolean }> {
   state = { failed: false }
   static getDerivedStateFromError() { return { failed: true } }
-  componentDidUpdate(prev: { resetKey?: string }) { if (this.state.failed && prev.resetKey !== this.props.resetKey) this.setState({ failed: false }) }
-  render() { return this.state.failed ? <Fallback onRetry={() => this.setState({ failed: false })} /> : this.props.children }
+  componentDidUpdate(prev: { resetKey?: string }) { if (this.state.failed && prev.resetKey !== this.props.resetKey) { retryFailedLoads(); this.setState({ failed: false }) } }
+  render() { return this.state.failed ? <Fallback onRetry={() => { retryFailedLoads(); this.setState({ failed: false }) }} /> : this.props.children }
 }

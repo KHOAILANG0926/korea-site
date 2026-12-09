@@ -1,12 +1,12 @@
 // 등록물 서비스(일자리·생활·장터 등) 블록을 선언만으로 만든다: 종류·글자·바로가기만 적으면
 // 목록·등록·상세 화면, 통합 검색, 통합 등록 입구가 자동으로 붙는다(서비스마다 같은 코드를 다시 쓰지 않는다).
-import { lazy } from 'react'
+import { lazyRetry } from '../ui/lazyRetry'
 import type { BlockDef, BlockKind } from '../blocks'
 import type { TextKey } from '../i18n'
 
-const Board = lazy(() => import('./ListingBoard'))
-const Form = lazy(() => import('./ListingForm'))
-const Detail = lazy(() => import('./ListingDetail'))
+const Board = lazyRetry(() => import('./ListingBoard'))
+const Form = lazyRetry(() => import('./ListingForm'))
+const Detail = lazyRetry(() => import('./ListingDetail'))
 
 export interface ListingServiceDef extends Omit<BlockDef, 'routes' | 'search' | 'kinds' | 'labelKey'> {
   labelKey: BlockDef['labelKey']
