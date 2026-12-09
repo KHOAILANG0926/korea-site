@@ -2,6 +2,7 @@ import { NavLink, Outlet, Link, useLocation } from 'react-router-dom'
 import { Suspense } from 'react'
 import { useI18n, type MsgKey } from '../i18n'
 import { useAsync, useRepo, useSession } from '../data/provider'
+import Toasts from './Toasts'
 import ErrorBoundary from './ErrorBoundary'
 import LangCountry from './LangCountry'
 import { Icon } from './icons'
@@ -33,6 +34,7 @@ export default function Layout() {
       <main className={home ? 'main main--home' : 'main'}>
         <ErrorBoundary resetKey={useLocation().pathname}><Suspense fallback={<p className="muted">{t('common.loading')}</p>}><Outlet /></Suspense></ErrorBoundary>
       </main>
+      <Toasts />
       <nav className="tabs" aria-label="menu">
         {NAV.map((n) => <NavLink key={n.id} to={n.to} end={n.end} className={({ isActive }) => (isActive ? 'on' : '')} data-testid={`tab-${n.id}`}>{n.icon()}<span>{t(n.key)}</span></NavLink>)}
       </nav>

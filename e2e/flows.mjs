@@ -60,6 +60,9 @@ try {
   ok('서비스 오류는 그 영역에만 표시', await seen(C, 'service-error') && await C.getByTestId('tab-me').isVisible())
   await C.unroute('**/assets/*.js'); await C.getByTestId('tab-home').click()
   ok('다른 서비스로 이동하면 오류가 풀림', await seen(C, 'home-search') && (await C.getByTestId('service-error').count()) === 0)
+  // 잡히지 않은 약속 실패도 앱을 멈추지 않고 알림으로 보인다
+  await C.evaluate(() => { void Promise.reject(new Error('시험용 실패')) })
+  ok('잡히지 않은 실패는 알림으로', await seen(C, 'toast') && await C.getByTestId('tab-me').isVisible())
   ok('페이지 오류 없음', errors.length === 0); if (errors.length) console.log(errors)
 } finally { await browser.close(); srv.kill() }
 process.exit(results.every(Boolean) ? 0 : 1)
