@@ -2,14 +2,15 @@
 do $$
 declare missing text[] := '{}';
 begin
-  if to_regclass('public.member_suspensions') is null then missing := missing || '표 없음: member_suspensions'; end if;
-  if to_regclass('public.admin_actions') is null then missing := missing || '표 없음: admin_actions'; end if;
-  if to_regprocedure('public.admin_set_role(uuid,text)') is null then missing := missing || '함수 없음: admin_set_role'; end if;
-  if to_regprocedure('public.admin_suspend(uuid,timestamptz,text)') is null then missing := missing || '함수 없음: admin_suspend'; end if;
-  if to_regprocedure('public.is_suspended()') is null then missing := missing || '함수 없음: is_suspended'; end if;
-  if exists (select 1 from pg_class where oid in (to_regclass('public.member_suspensions'), to_regclass('public.admin_actions')) and not relrowsecurity) then missing := missing || 'RLS 꺼짐'; end if;
-  if has_function_privilege('anon', 'public.admin_set_role(uuid,text)', 'execute') then missing := missing || '익명이 admin_set_role 실행 가능'; end if;
-  if has_function_privilege('anon', 'public.admin_suspend(uuid,timestamptz,text)', 'execute') then missing := missing || '익명이 admin_suspend 실행 가능'; end if;
-  if has_table_privilege('authenticated', 'public.admin_actions', 'insert') then missing := missing || '회원이 관리 기록을 직접 쓸 수 있음'; end if;
+  if to_regclass('public.member_suspensions') is null then missing := missing || '표 없음: member_suspensions'::text; end if;
+  if to_regclass('public.admin_actions') is null then missing := missing || '표 없음: admin_actions'::text; end if;
+  if to_regprocedure('public.admin_set_role(uuid,text)') is null then missing := missing || '함수 없음: admin_set_role'::text; end if;
+  if to_regprocedure('public.admin_suspend(uuid,timestamptz,text)') is null then missing := missing || '함수 없음: admin_suspend'::text; end if;
+  if to_regprocedure('public.is_suspended()') is null then missing := missing || '함수 없음: is_suspended'::text; end if;
+  if exists (select 1 from pg_class where oid in (to_regclass('public.member_suspensions'), to_regclass('public.admin_actions')) and not relrowsecurity) then missing := missing || 'RLS 꺼짐'::text; end if;
+  if has_function_privilege('anon', 'public.admin_set_role(uuid,text)', 'execute') then missing := missing || '익명이 admin_set_role 실행 가능'::text; end if;
+  if has_function_privilege('anon', 'public.admin_suspend(uuid,timestamptz,text)', 'execute') then missing := missing || '익명이 admin_suspend 실행 가능'::text; end if;
+  if has_table_privilege('authenticated', 'public.admin_actions', 'insert') or has_table_privilege('anon', 'public.admin_actions', 'insert') then missing := missing || '회원·익명이 관리 기록을 직접 쓸 수 있음'::text; end if;
+  if has_table_privilege('authenticated', 'public.member_suspensions', 'insert') or has_table_privilege('authenticated', 'public.member_suspensions', 'update') or has_table_privilege('authenticated', 'public.member_suspensions', 'delete') or has_table_privilege('anon', 'public.member_suspensions', 'select') then missing := missing || '정지 기록 권한 과다'::text; end if;
   if array_length(missing, 1) > 0 then raise exception '운영 확인 실패: %', array_to_string(missing, ' / '); end if;
 end $$;

@@ -13,7 +13,10 @@ create function auth.uid() returns uuid language sql stable as $$ select nullif(
 create table auth.users (id uuid primary key, email text, raw_user_meta_data jsonb default '{}'::jsonb);
 grant usage on schema public to anon, authenticated;`)
 await db.exec(sql('../migrations/20261207000000_platform_core.sql')); await db.exec(sql('../migrations/20261209000000_listings_extension.sql'))
+// 실제 Supabase처럼 새 표에 로그인·익명 역할의 모든 권한이 기본으로 붙는 상황을 재현
+await db.exec('alter default privileges in schema public grant all on tables to anon, authenticated')
 await db.exec(sql('../migrations/20261210000000_member_admin.sql'))
+await db.exec(sql('../migrations/20261211000000_member_admin_grants.sql'))
 await db.exec(`insert into auth.users(id,email) values ('${A}','a@x.com'),('${B}','b@x.com'),('${ADM}','adm@x.com'),('${ADM2}','adm2@x.com'); update public.profiles set role='admin' where id in ('${ADM}','${ADM2}');`)
 await db.exec(sql('./member_admin_production_check.sql'))
 
