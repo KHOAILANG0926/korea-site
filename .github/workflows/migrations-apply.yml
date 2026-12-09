@@ -19,6 +19,7 @@ jobs:
       - name: 적용
         run: |
           if [ -z "$SUPABASE_ACCESS_TOKEN" ]; then echo "### 건너뜀: SUPABASE_ACCESS_TOKEN Secret이 아직 없음" >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
+          set -o pipefail
           if node scripts/ops/supabase-bootstrap.mjs migrate 2>err.txt | tee out.txt; then :; else
             if grep -q "bootstrap 먼저" err.txt; then echo "### 건너뜀: 전용 프로젝트가 아직 없음(supabase-bootstrap 먼저 실행)" >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
             cat err.txt; exit 1

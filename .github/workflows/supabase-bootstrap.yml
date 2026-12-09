@@ -31,10 +31,13 @@ jobs:
           curl -fsS -H "Authorization: Bearer $VERCEL_TOKEN" "https://api.vercel.com/v9/projects/$PROJECT_NAME?teamId=$VERCEL_ORG_ID" -o p.json
           echo "VERCEL_PROJECT_ID=$(jq -r .id p.json)" >> "$GITHUB_ENV"
       - name: 프로젝트 준비·마이그레이션·설정
-        run: node scripts/ops/supabase-bootstrap.mjs bootstrap | tee out.txt
+        run: |
+          set -o pipefail
+          node scripts/ops/supabase-bootstrap.mjs bootstrap | tee out.txt
       - name: 요약
         run: sed 's/^/- /' out.txt >> "$GITHUB_STEP_SUMMARY"
       - name: 재배포(새 환경변수 반영)
+        if: success()
         env: { GH_TOKEN: '${{ github.token }}' }
         run: gh workflow run vercel-deploy.yml --ref master
       - name: 실제 서버 점검(회원·등록 공유·실시간 대화·통화 신호 접근)
