@@ -75,10 +75,9 @@ label { display:block; margin:8px 0; font-size:14px } label input,label select {
 
 .jslot { text-decoration:none; background:#fff; border:1.5px dashed #dcd2bd; box-shadow:none; gap:4px } .jslot .jphoto { background:#f3efe4; color:#a89f86 } .jslot small { min-height:32px; padding:2px 5px; color:#7a7566; font-size:12px; line-height:1.3; white-space:normal } .jslot-cta { color:var(--primary); font-weight:800; font-size:clamp(12px,calc(var(--u)*.034),15px); padding:0 5px 6px }
 
-/* 광장 말풍선(예시 문구, '예시' 표시 포함). 사람 근처에 차례로 떴다 사라진다. 눌리지 않고 아래 광장 입구가 받는다. */
+/* 광장 말풍선(예시 문구). 사람 근처에 차례로 떴다 사라진다. 눌리지 않고 아래 광장 입구가 받는다. */
 .bubbles { position:absolute; inset:0; z-index:1; pointer-events:none }
 .bubble { position:absolute; max-width:46%; background:rgba(255,255,255,.96); color:#222; font-weight:700; font-size:clamp(12px,calc(var(--u)*.034),15px); line-height:1.3; padding:7px 11px; border-radius:16px 16px 16px 4px; box-shadow:0 2px 8px rgba(0,0,0,.22); opacity:0; transform:translateY(6px) scale(.96); animation:bub 9s infinite }
-.bubble i { font-style:normal; font-size:.78em; font-weight:800; color:#fff; background:#e0793a; border-radius:8px; padding:1px 6px; margin-right:6px; vertical-align:1px }
 .bubble-1 { left:14%; top:62%; animation-delay:0s } .bubble-2 { right:5%; top:56%; border-radius:16px 16px 4px 16px; animation-delay:3s } .bubble-3 { left:30%; top:72%; animation-delay:6s }
 @keyframes bub { 0%,4% { opacity:0; transform:translateY(6px) scale(.96) } 10%,30% { opacity:1; transform:none } 36%,100% { opacity:0; transform:translateY(-4px) scale(.98) } }
 @media (prefers-reduced-motion:reduce) { .bubble { animation:none; opacity:0 } .bubble-1 { opacity:1 } }

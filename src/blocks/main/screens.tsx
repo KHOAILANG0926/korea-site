@@ -55,7 +55,7 @@ export function Home() {
     <div className="home">
       <section className="hero" style={ASSET ? { backgroundImage: `url(${ASSET})` } : undefined}>
         <Link to="/plaza" className="plaza-hit" aria-label={t('nav.plaza')} data-testid="svc-plaza" />
-        <div className="bubbles" aria-hidden="true">{(['b1', 'b2', 'b3'] as const).map((k, i) => <span key={k} className={`bubble bubble-${i + 1}`} data-testid="plaza-bubble"><i>{t('home.bEx')}</i>{t(`home.${k}`)}</span>)}</div>
+        <div className="bubbles" aria-hidden="true">{(['b1', 'b2', 'b3'] as const).map((k, i) => <span key={k} className={`bubble bubble-${i + 1}`} data-testid="plaza-bubble">{t(`home.${k}`)}</span>)}</div>
         <div className="hero-top">
           <div className="hero-bar">
             <LangCountry className="pills" />
