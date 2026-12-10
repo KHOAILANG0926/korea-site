@@ -17,7 +17,7 @@ async function sql(query) {
   const r = await fetch(`https://api.supabase.com/v1/projects/${ref}/database/query`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ query }) })
   const j = await r.json().catch(() => null); if (!r.ok) throw new Error(`SQL 실패(${r.status}): ${JSON.stringify(j)?.slice(0, 200)}`); return j
 }
-const emails = []
+const emails = []; const threadIds = []
 async function member(tag) {
   const email = `live-${tag}-${stamp}@mailinator.com`; emails.push(email)
   const rows = await sql(`with u as (
@@ -30,6 +30,17 @@ async function member(tag) {
   if (error) throw new Error(`로그인 실패(${error.status ?? '?'} ${error.code ?? ''}): ${error.message}`)
   return { id: data.user.id, c, created: rows?.[0]?.user_id }
 }
+// 정리: 이 실행이 만든 시험 회원(이메일 기록)과 시험 대화방(id 기록)만 지운다. 정상 종료·오류·시간 초과 모두 같은 함수를 지난다.
+async function cleanup() {
+  if (cleaned) return; cleaned = true
+  try {
+    if (threadIds.length) await sql(`delete from threads where id in (${threadIds.map((i) => `'${i}'`).join(',')})`)
+    if (emails.length) { const del = await sql(`delete from auth.users where email in (${emails.map((e) => `'${e}'`).join(',')}) returning id`); console.log(`시험 회원 정리: ${del?.length ?? 0}/${emails.length}명 삭제`) }
+  } catch (e) { console.error('시험 회원 정리 실패:', e.message) }
+}
+let cleaned = false
+// 실시간 구독 대기가 끝나지 않으면 Node가 finally 없이 코드 13으로 끝나 정리가 빠졌다(2026-12-10 원인 확인) — 제한 시간을 둬 반드시 정리하고 끝낸다.
+const watchdog = setTimeout(async () => { console.error('시간 초과(5분) — 정리 후 종료'); await cleanup(); process.exit(1) }, 5 * 60 * 1000)
 try {
   const A = await member('a'), B = await member('b'), C = await member('c')
   ok('실서버 로그인(3명)', A.id && B.id && C.id)
@@ -82,7 +93,7 @@ try {
   await A.c.storage.from('media').remove([path])
 
   // 1:1 대화 + 실시간
-  const th = await A.c.rpc('open_direct', { other: B.id }); ok('1:1 대화방 생성(open_direct)', !th.error && th.data)
+  const th = await A.c.rpc('open_direct', { other: B.id }); if (th.data) threadIds.push(th.data); ok('1:1 대화방 생성(open_direct)', !th.error && th.data)
     const got = new Promise((res) => setTimeout(() => res(null), 15000))
   let subReady; const subscribed = new Promise((r) => (subReady = r)); let resolveMsg; const msgSeen = new Promise((r) => (resolveMsg = r))
   const ch = B.c.channel('live-msgs').on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, (p) => resolveMsg(p.new)).on('system', {}, (p) => { if (p?.extension === 'postgres_changes' && p?.status === 'ok') subReady() }).subscribe((st, err) => console.log(`  (변경 알림 구독 상태: ${st}${err ? ' — ' + err.message : ''})`))
@@ -109,10 +120,6 @@ try {
   const csub = await new Promise((r) => cch.subscribe((s) => { if (['SUBSCRIBED', 'CHANNEL_ERROR', 'TIMED_OUT', 'CLOSED'].includes(s)) r(s) })); ok('제3자는 신호 채널 구독 거절', csub !== 'SUBSCRIBED')
   for (const c of [bch, ach, cch]) await c.unsubscribe()
 } catch (e) { console.error('오류:', e.message); results.push(false) }
-finally {
-  if (emails.length) {
-    try { const del = await sql(`delete from auth.users where email in (${emails.map((e) => `'${e}'`).join(',')}) returning id`); console.log(`시험 회원 정리: ${del?.length ?? 0}/${emails.length}명 삭제`) }
-    catch (e) { console.error('시험 회원 정리 실패:', e.message) }
-  }
-}
+finally { await cleanup() }
+clearTimeout(watchdog)
 process.exit(results.length && results.every(Boolean) ? 0 : 1)
