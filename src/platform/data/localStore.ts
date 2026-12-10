@@ -44,7 +44,7 @@ export class LocalStore {
   }
   switchTo(id: string) { if (this.state.members.some((m) => m.id === id)) { this.setCurrent(id); this.save() } }
   signOut() { this.setCurrent(null); this.save() }
-  updateProfile(patch: Partial<Pick<Member, 'nickname' | 'country' | 'language' | 'bio' | 'seeker' | 'business'>>) {
+  updateProfile(patch: Partial<Pick<Member, 'nickname' | 'country' | 'language' | 'nationality' | 'phone' | 'avatarUrl' | 'bio' | 'seeker' | 'business'>>) {
     const m = this.requireMe(); Object.assign(m, patch); this.save()
   }
   heartbeat() { const m = this.me(); if (m) { m.lastSeen = this.now(); this.save() } }

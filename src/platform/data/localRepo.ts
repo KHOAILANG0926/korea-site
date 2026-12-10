@@ -3,7 +3,7 @@ import { LocalStore, type StorageLike } from './localStore'
 import { RepoError } from './errors'
 import { createLocalRealtime } from './realtime'
 import type { ConversationData, FriendEntry, FriendStatus, ListingQuery, PersonHit, Repo, ReportRow, ThreadSummary } from './repo'
-import { validateImage } from './files'
+import { blobToDataUrl, resizeAvatar, validateImage } from './files'
 import { isListingRef, listingIdOf } from '../listings/ref'
 import type { Listing, Member } from './types'
 
@@ -18,7 +18,10 @@ export function createLocalRepo(storage: StorageLike, session: StorageLike | nul
     session: () => ok(() => { const m = s.me(); return m ? { id: m.id, email: null } : null }),
     signInGoogle: () => Promise.reject(new RepoError('unsupported', 'google')),
     signInEmail: () => Promise.reject(new RepoError('unsupported', 'email')),
-    signUpEmail: (_e, _p, nickname) => ok(() => { s.signUp({ nickname, country: 'KR', language: 'ko' }); return 'signed-in' as const }),
+    signUpEmail: (_e, _p, nickname, x) => ok(() => { s.signUp({ nickname, country: x?.country ?? 'KR', language: x?.language ?? 'ko' }); return 'signed-in' as const }),
+    requestPasswordReset: () => Promise.reject(new RepoError('unsupported', 'reset')),
+    updatePassword: () => Promise.reject(new RepoError('unsupported', 'password')),
+    setAvatar: async (f) => { s.updateProfile({ avatarUrl: f ? await blobToDataUrl(await resizeAvatar(f)) : null }) },
     signOut: () => ok(() => s.signOut()),
     localMembers: () => ok(() => s.snapshot().members),
     localSwitch: (id) => ok(() => s.switchTo(id)),

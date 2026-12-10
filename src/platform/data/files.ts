@@ -14,3 +14,13 @@ export function imagePath(memberId: string, name: string, now = Date.now(), rand
   const ext = (name.split('.').pop() ?? 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 5) || 'jpg'
   return `${memberId}/${now}-${rand.toString(36).slice(2, 8)}.${ext}`
 }
+
+/** 프로필 사진: 정사각형으로 잘라 256px로 줄인다(용량·개인정보 위험 감소). 브라우저에서만 호출. */
+export async function resizeAvatar(file: File, size = 256): Promise<Blob> {
+  validateImage(file)
+  const bmp = await createImageBitmap(file); const side = Math.min(bmp.width, bmp.height)
+  const c = document.createElement('canvas'); c.width = c.height = size
+  c.getContext('2d')!.drawImage(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side, 0, 0, size, size)
+  return new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new RepoError('invalid_file'))), 'image/jpeg', 0.85))
+}
+export const blobToDataUrl = (b: Blob): Promise<string> => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = () => rej(new RepoError('invalid_file')); r.readAsDataURL(b) })

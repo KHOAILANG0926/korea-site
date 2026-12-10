@@ -7,10 +7,12 @@ export interface AuthUser { id: string; email: string | null }
 export interface ThreadSummary { thread: Thread; title: string; otherId: string | null; last: Message | null; unread: number; memberCount: number }
 export interface FriendEntry { member: Member; status: 'pending-in' | 'pending-out' | 'accepted' }
 export type FriendStatus = 'none' | FriendEntry['status']
+/** 가입 때 함께 받는 공통 회원 정보(필수: 사는 나라·사용 언어. 나머지는 선택). */
+export interface SignUpExtra { country: string; language: string; nationality?: string; phone?: string; avatar?: File | null }
 export interface PersonHit { character: Character; online: boolean }
 export interface ConversationData { thread: Thread; members: Member[]; messages: Message[] }
 export interface ReportRow { id: string; reporterId: string; targetKind: string; targetId: string; reason: string; status: string; createdAt: number }
-export interface ProfilePatch { nickname?: string; country?: string; language?: string; bio?: string; seeker?: Member['seeker']; business?: Member['business'] }
+export interface ProfilePatch { nickname?: string; country?: string; language?: string; nationality?: string; phone?: string; avatarUrl?: string | null; /** true면 지금 약관에 동의한 것으로 기록 */ acceptTerms?: boolean; bio?: string; seeker?: Member['seeker']; business?: Member['business'] }
 export interface ListingQuery { kinds?: ListingKind[]; query?: string; ownerId?: string; /** 지정하면 그 나라 등록물과 나라 미지정 등록물만 */ country?: string }
 export interface NewListing { kind: ListingKind; title: string; desc: string; price: string; city: string; country?: string; attrs?: Record<string, unknown>; imageUrl?: string | null }
 export interface PeopleQuery { name?: string; gender?: Gender | ''; city?: string }
@@ -28,7 +30,12 @@ export interface AccountRepo {
   session(): Promise<AuthUser | null>
   signInGoogle(): Promise<void>
   signInEmail(email: string, password: string): Promise<void>
-  signUpEmail(email: string, password: string, nickname: string): Promise<'signed-in' | 'confirm-email'>
+  signUpEmail(email: string, password: string, nickname: string, extra?: SignUpExtra): Promise<'signed-in' | 'confirm-email'>
+  /** 비밀번호 재설정 메일 보내기 / 메일 링크로 들어온 뒤 새 비밀번호 저장 */
+  requestPasswordReset(email: string): Promise<void>
+  updatePassword(password: string): Promise<void>
+  /** 프로필 사진 바꾸기(null이면 기본 아바타로). 올리기 전에 작게 줄인다. */
+  setAvatar(file: File | null): Promise<void>
   signOut(): Promise<void>
   localMembers?(): Promise<Member[]>
   localSwitch?(id: string): Promise<void>

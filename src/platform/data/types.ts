@@ -10,6 +10,14 @@ export interface Member {
   country: string // 사는 나라 (표시 언어와 별개)
   language: string // 표시 언어
   bio: string
+  /** 국적(선택, 사는 나라와 별개) */
+  nationality?: string
+  /** 프로필 사진 주소(없으면 기본 아바타) */
+  avatarUrl?: string | null
+  /** 휴대전화(선택, 인증 전 저장만) */
+  phone?: string
+  /** 약관 동의 시각. 서버 모드에서 비어 있으면 첫 로그인 때 받는다. */
+  termsAcceptedAt?: number | null
   seeker: { headline: string; visa: string } | null
   business: { name: string } | null
   /** 권한(관리자는 DB의 profiles.role로만 정해진다) */

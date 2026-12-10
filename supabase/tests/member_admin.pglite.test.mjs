@@ -17,6 +17,7 @@ await db.exec(sql('../migrations/20261207000000_platform_core.sql')); await db.e
 await db.exec('alter default privileges in schema public grant all on tables to anon, authenticated')
 await db.exec(sql('../migrations/20261210000000_member_admin.sql'))
 await db.exec(sql('../migrations/20261211000000_member_admin_grants.sql'))
+await db.exec(sql('../migrations/20261212000000_member_signup.sql'))
 await db.exec(`insert into auth.users(id,email) values ('${A}','a@x.com'),('${B}','b@x.com'),('${ADM}','adm@x.com'),('${ADM2}','adm2@x.com'); update public.profiles set role='admin' where id in ('${ADM}','${ADM2}');`)
 await db.exec(sql('./member_admin_production_check.sql'))
 
@@ -59,4 +60,19 @@ const log = await run(ADM, `select action from public.admin_actions order by cre
 assert.ok(log.rows.length === 4 && log.rows.some((r) => r.action === 'suspend') && log.rows.some((r) => r.action === 'unsuspend'), '관리 기록')
 assert.equal((await run(A, `select * from public.admin_actions`)).rows.length, 0, '일반 회원은 관리 기록을 못 봄')
 no(await run(ADM, `insert into public.admin_actions(action) values ('set_role')`), '관리자도 기록을 직접 쓰지 못함(함수로만)')
+// 회원가입 정보(20261212): 가입 메타데이터가 프로필에 들어가고, 형식이 틀리면 기본값, 본인만 고치되 권한(role)은 못 바꾼다
+const [S1, S2, S3] = [U(6), U(7), U(8)]
+await db.exec(`insert into auth.users(id,email,raw_user_meta_data) values
+ ('${S1}','s1@x.com','{"nickname":"하나","country":"vn","language":"vi","nationality":"kr","phone":"+82 10 1234 5678","terms":"true"}'),
+ ('${S2}','s2@x.com','{"full_name":"Google User","picture":"https://x.test/p.png","country":"ZZZZ","language":"xx"}'),
+ ('${S3}','s3@x.com','{}')`)
+const prof = async (id) => (await db.query(`select * from public.profiles where id=$1`, [id])).rows[0]
+let p1 = await prof(S1); assert.deepEqual([p1.nickname, p1.country, p1.language, p1.nationality, p1.phone], ['하나', 'VN', 'vi', 'KR', '+82 10 1234 5678']); assert.ok(p1.terms_accepted_at, '약관 동의 시각')
+let p2 = await prof(S2); assert.deepEqual([p2.nickname, p2.country, p2.language, p2.avatar_url, p2.terms_accepted_at], ['Google User', 'KR', 'ko', 'https://x.test/p.png', null]) // Google: 약관은 첫 로그인 때
+assert.equal((await prof(S3)).nickname, 's3')
+ok(await run(S2, `update public.profiles set terms_accepted_at=now(), phone='010', nationality='VN', avatar_url='https://x.test/a.png' where id=$1`, [S2]), '본인 가입 정보 수정')
+assert.ok((await prof(S2)).terms_accepted_at)
+no(await run(S2, `update public.profiles set role='admin' where id=$1`, [S2]), '권한은 못 바꿈')
+no(await run(S2, `update public.profiles set phone='x' where id=$1`, [S1]).then((r) => (r.ok && r.n === 0 ? { ok: false, msg: 'blocked' } : r)), '남의 정보 수정 불가')
+no(await run(S2, `update public.profiles set nationality='K' where id=$1`, [S2]), '국적 형식 검사')
 console.log('member_admin pglite test passed')

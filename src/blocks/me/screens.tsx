@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { useAsync, useRepo, useSession } from '../../platform/data/provider'
 import { COUNTRIES, LANGS, languageName, regionName, useI18n } from '../../platform/i18n'
 import Gate from '../../platform/ui/Gate'
+import Avatar from '../../platform/ui/Avatar'
 import { useListingPath } from '../../platform/blocks'
 import { listingRef } from '../../platform/listings/ref'
 
@@ -16,9 +17,14 @@ export function Me() {
       {me && <section>
         <h2>{t('me.title')}</h2>
         <div className="card"><h3>{t('me.account')}</h3>
+          <div className="pf-photo"><Avatar member={me} size={64} /><div><span className="muted">{t('me.photo')}</span><div className="row">
+            <label className="btn btn--ghost pf-file">{t('auth.photoPick')}<input data-testid="me-avatar" type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void repo.setAvatar(f).catch(() => alert(t('auth.photoBad'))) }} /></label>
+            {me.avatarUrl && <button type="button" className="btn btn--ghost" onClick={() => void repo.setAvatar(null)}>{t('auth.photoRemove')}</button>}</div></div></div>
           <label>{t('auth.nickname')}<input data-testid="me-nick" defaultValue={me.nickname} onBlur={(e) => { if (e.target.value.trim() && e.target.value !== me.nickname) void repo.updateProfile({ nickname: e.target.value.trim() }) }} /></label>
           <label>{t('settings.country')}<select value={me.country} onChange={(e) => void repo.updateProfile({ country: e.target.value })}>{COUNTRIES.map((c) => <option key={c} value={c}>{regionName(language, c)}</option>)}</select></label>
           <label>{t('settings.language')}<select value={me.language} onChange={(e) => void repo.updateProfile({ language: e.target.value })}>{LANGS.map((l) => <option key={l} value={l}>{languageName(language, l)}</option>)}</select></label>
+          <label>{t('me.nationality')}<select value={me.nationality ?? ''} onChange={(e) => void repo.updateProfile({ nationality: e.target.value })}><option value="">{t('auth.nationalityNone')}</option>{COUNTRIES.map((c) => <option key={c} value={c}>{regionName(language, c)}</option>)}</select></label>
+          <label>{t('me.phone')}<input data-testid="me-phone" type="tel" maxLength={30} defaultValue={me.phone ?? ''} onBlur={(e) => { if (e.target.value.trim() !== (me.phone ?? '')) void repo.updateProfile({ phone: e.target.value.trim() }) }} /></label>
           <label>{t('me.bio')}<textarea value={v.bio} onChange={(e) => setP({ ...v, bio: e.target.value })} /></label>
         </div>
         <div className="card"><h3>{t('me.seeker')}</h3>

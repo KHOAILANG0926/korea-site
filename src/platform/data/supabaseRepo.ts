@@ -3,7 +3,8 @@ import { createSupabaseRealtime } from './realtime'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { RepoError, type RepoErrorCode } from './errors'
 import type { ConversationData, FriendEntry, FriendStatus, ListingQuery, PersonHit, Repo, ReportRow, ThreadSummary } from './repo'
-import { imagePath, validateImage } from './files'
+import { blobToDataUrl, imagePath, resizeAvatar, validateImage } from './files'
+import { reportError } from './errorBus'
 import { isListingRef, listingIdOf } from '../listings/ref'
 import type { Character, Listing, Member, Message, Notice, Thread } from './types'
 
@@ -13,7 +14,7 @@ const t = (v: unknown) => (v ? Date.parse(String(v)) : 0)
 const ONLINE_MS = 2 * 60 * 1000
 
 function toMember(r: Row): Member {
-  return { id: r.id, nickname: r.nickname, country: r.country, language: r.language, bio: r.bio ?? '', seeker: r.seeker ?? null, business: r.business ?? null, role: r.role === 'admin' ? 'admin' : 'user', createdAt: t(r.created_at), lastSeen: t(r.last_seen) }
+  return { id: r.id, nickname: r.nickname, country: r.country, language: r.language, bio: r.bio ?? '', nationality: r.nationality ?? undefined, avatarUrl: r.avatar_url ?? null, phone: r.phone ?? undefined, termsAcceptedAt: r.terms_accepted_at ? t(r.terms_accepted_at) : null, seeker: r.seeker ?? null, business: r.business ?? null, role: r.role === 'admin' ? 'admin' : 'user', createdAt: t(r.created_at), lastSeen: t(r.last_seen) }
 }
 const toChar = (r: Row): Character => ({ memberId: r.member_id, name: r.name, age: r.age, gender: r.gender, city: r.city ?? '', updatedAt: t(r.updated_at) })
 const toListing = (r: Row): Listing => ({ id: r.id, kind: r.kind, ownerId: r.owner_id, title: r.title, desc: r.description ?? '', price: r.price ?? '', city: r.city ?? '', country: r.country ?? '', attrs: r.attrs ?? {}, imageUrl: r.image_url ?? null, hidden: !!r.hidden, createdAt: t(r.created_at) })
@@ -48,6 +49,17 @@ export function createSupabaseRepo(url: string, anonKey: string): Repo {
   }
   sb.auth.onAuthStateChange(() => bump())
 
+  const PENDING_AVATAR = 'gh_pending_avatar'
+  const uploadAvatarBlob = async (b: Blob): Promise<void> => {
+    const me = await uid(); const path = `${me}/avatar-${Date.now()}.jpg`
+    const up = await sb.storage.from('media').upload(path, b, { contentType: 'image/jpeg' }); fail(up.error as any)
+    await mutate(() => sb.from('profiles').update({ avatar_url: sb.storage.from('media').getPublicUrl(path).data.publicUrl }).eq('id', me))
+  }
+  const flushPendingAvatar = async () => {
+    const d = localStorage.getItem(PENDING_AVATAR); if (!d) return
+    localStorage.removeItem(PENDING_AVATAR)
+    try { await uploadAvatarBlob(await (await fetch(d)).blob()) } catch (e) { reportError(e) }
+  }
   const uid = async (): Promise<string> => {
     const { data } = await sb.auth.getSession(); const id = data.session?.user.id
     if (!id) throw new RepoError('not_signed_in'); return id
@@ -97,15 +109,27 @@ export function createSupabaseRepo(url: string, anonKey: string): Repo {
     async session() { const { data } = await sb.auth.getSession(); const u = data.session?.user; return u ? { id: u.id, email: u.email ?? null } : null },
     async signInGoogle() { const { error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: window.location.origin } }); fail(error) },
     async signInEmail(email, password) { const { error } = await sb.auth.signInWithPassword({ email, password }); fail(error); bump() },
-    async signUpEmail(email, password, nickname) {
-      const { data, error } = await sb.auth.signUp({ email, password, options: { data: { nickname } } }); fail(error); bump()
+    async signUpEmail(email, password, nickname, extra) {
+      const data0: Row = { nickname, terms: 'true', ...(extra ? { country: extra.country, language: extra.language, nationality: extra.nationality || undefined, phone: extra.phone || undefined } : {}) }
+      const { data, error } = await sb.auth.signUp({ email, password, options: { data: data0, emailRedirectTo: window.location.origin } }); fail(error); bump()
+      if (extra?.avatar) {
+        // 메일 확인 전에는 로그인 상태가 아니라 올릴 수 없다 → 줄인 사진을 이 기기에 잠시 두었다가 첫 로그인 때 올린다.
+        try { const b = await resizeAvatar(extra.avatar); if (data.session) await uploadAvatarBlob(b); else localStorage.setItem(PENDING_AVATAR, await blobToDataUrl(b)) } catch (e) { reportError(e) }
+      }
       return data.session ? 'signed-in' : 'confirm-email'
     },
+    async requestPasswordReset(email) { const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: `${window.location.origin}/auth/reset` }); fail(error) },
+    async updatePassword(password) { const { error } = await sb.auth.updateUser({ password }); fail(error); bump() },
+    async setAvatar(file) {
+      if (!file) { await mutate(async () => sb.from('profiles').update({ avatar_url: null }).eq('id', await uid())); return }
+      await uploadAvatarBlob(await resizeAvatar(file)); bump()
+    },
     async signOut() { await sb.auth.signOut(); bump() },
-    async me() { const { data } = await sb.auth.getSession(); const id = data.session?.user.id; if (!id) return null; const r = await sb.from('profiles').select('*').eq('id', id).maybeSingle(); fail(r.error); return r.data ? (await withSuspensions([toMember(r.data)]))[0] : null },
+    async me() { const { data } = await sb.auth.getSession(); const id = data.session?.user.id; if (!id) return null; await flushPendingAvatar(); const r = await sb.from('profiles').select('*').eq('id', id).maybeSingle(); fail(r.error); return r.data ? (await withSuspensions([toMember(r.data)]))[0] : null },
     async member(id) { return (await members([id])).get(id) ?? null },
     async updateProfile(p) {
-      const patch: Row = {}; for (const [k, v] of Object.entries(p)) if (v !== undefined) patch[k] = v
+      const patch: Row = {}; const col: Record<string, string> = { avatarUrl: 'avatar_url', acceptTerms: 'terms_accepted_at' }
+      for (const [k, v] of Object.entries(p)) if (v !== undefined) patch[col[k] ?? k] = k === 'acceptTerms' ? (v ? new Date().toISOString() : null) : v
       const me = await uid(); await mutate(() => sb.from('profiles').update(patch).eq('id', me))
     },
     async heartbeat() { const id = (await sb.auth.getSession()).data.session?.user.id; if (id && trackedId !== id) { untrack?.(); trackedId = id; untrack = rt.track('app', id) } if (id) await sb.from('profiles').update({ last_seen: new Date().toISOString() }).eq('id', id) },
