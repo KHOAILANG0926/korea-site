@@ -84,10 +84,10 @@ export default function AuthPage() {
   const resend = () => void run(async () => { await repo.resendConfirmation(email); setCool(60); setOk(t('auth.resendDone')) })
   const go = (x: Tab) => { setTab(x); setMsg(''); setOk(''); setNeedConfirm(false) }
   const socials = [
-    repo.zalo && <button key="z" className="btn btn--zalo btn--wide" data-testid="zalo-login" disabled={busy} onClick={() => void run(() => repo.zalo!.start(back))}>{t('auth.zalo')}</button>,
     <button key="g" className="btn btn--google btn--wide" data-testid="google-login" disabled={busy} onClick={() => void run(() => repo.signInGoogle())}><span className="g-mark" aria-hidden>G</span>{t('auth.google')}</button>,
+    repo.zalo && <button key="z" className="btn btn--zalo btn--wide" data-testid="zalo-login" disabled={busy} onClick={() => void run(() => repo.zalo!.start(back))}>{t('auth.zalo')}</button>,
   ].filter(Boolean)
-  if (language === 'vi') socials.reverse() // 베트남어: Zalo가 앞
+  if (language === 'vi') socials.reverse() // 기본은 Google이 앞, 베트남어만 Zalo가 앞(확정 설계)
 
   return (
     <AuthShell title={t('auth.welcome')} sub={t('auth.welcomeSub')}>
