@@ -1,4 +1,5 @@
 // 실제 Supabase 서버 점검(두 회원·제3자): 등록 공유, 1:1 대화방 생성·메시지, 실시간 수신, 비참여자 차단, 통화 신호 채널 접근.
+// 시험 회원 주소는 서버가 받아 주는 실제 도메인이어야 한다(example.com은 가입 단계에서 "invalid"로 거절됨 — 2026-12-10 운영 점검 로그). 이메일 확인이 꺼져 있어 메일은 발송되지 않는다.
 // 필요한 값: SUPABASE_URL, SUPABASE_ANON_KEY(공개 키)뿐. service 키는 쓰지 않는다 — 시험 회원은 일반 가입(signUp)으로 만든다.
 // 대시보드에서 Confirm email이 꺼져 있어야 가입 직후 로그인된다.
 import { createClient } from '@supabase/supabase-js'
@@ -10,7 +11,7 @@ const stamp = Date.now(); const pw = 'Pw-' + stamp + '-x!'
 const results = []; const ok = (n, c) => { results.push(!!c); console.log((c ? 'PASS ' : 'FAIL ') + n) }
 
 async function member(tag) {
-  const email = `live-${tag}-${stamp}@example.com`
+  const email = `live-${tag}-${stamp}@mailinator.com`
   const c = createClient(url, anon, { auth: { persistSession: false } })
   const { data, error } = await c.auth.signUp({ email, password: pw, options: { data: { nickname: `L${tag}` } } })
   if (error) throw error
@@ -53,5 +54,5 @@ try {
   const csub = await new Promise((r) => cch.subscribe((s) => { if (['SUBSCRIBED', 'CHANNEL_ERROR', 'TIMED_OUT', 'CLOSED'].includes(s)) r(s) })); ok('제3자는 신호 채널 구독 거절', csub !== 'SUBSCRIBED')
   for (const c of [bch, ach, cch]) await c.unsubscribe()
 } catch (e) { console.error('오류:', e.message); results.push(false) }
-finally { /* 시험 회원(live-*@example.com)은 시험 프로젝트에 남는다 */ }
+finally { /* 시험 회원(live-*@mailinator.com)은 시험 프로젝트에 남는다 */ }
 process.exit(results.length && results.every(Boolean) ? 0 : 1)
