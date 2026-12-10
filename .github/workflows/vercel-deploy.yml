@@ -16,7 +16,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-      SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+      SUPABASE_PROJECT_REF: wuorkrreiryqrfhajgwz
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
