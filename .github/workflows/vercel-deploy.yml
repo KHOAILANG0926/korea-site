@@ -50,6 +50,20 @@ jobs:
           if [ "${GITHUB_REF_NAME}" = "master" ]; then echo "env=production" >> "$GITHUB_OUTPUT"; echo "prod=--prod" >> "$GITHUB_OUTPUT";
           else echo "env=preview" >> "$GITHUB_OUTPUT"; echo "prod=" >> "$GITHUB_OUTPUT"; fi
       - run: npx --yes vercel@latest pull --yes --environment=${{ steps.kind.outputs.env }} --token "$VERCEL_TOKEN"
+      - name: 서버 연결 값 확인(이름·길이만 출력, 값은 출력하지 않음 — 없으면 시험 모드로 빌드되므로 운영은 여기서 중단)
+        run: |
+          f=.vercel/.env.${{ steps.kind.outputs.env }}.local; miss=""
+          echo "### 서버 연결 값(${{ steps.kind.outputs.env }})" >> "$GITHUB_STEP_SUMMARY"
+          for k in VITE_SUPABASE_URL VITE_SUPABASE_ANON_KEY; do
+            v=$(grep -E "^$k=" "$f" 2>/dev/null | head -1 | cut -d= -f2- | tr -d '"')
+            if [ -z "$v" ]; then miss="$miss $k"; echo "- $k: 없음 또는 비어 있음" >> "$GITHUB_STEP_SUMMARY"; else echo "- $k: 있음(${#v}자)" >> "$GITHUB_STEP_SUMMARY"; fi
+          done
+          echo "pull로 받은 변수 이름: $(cut -d= -f1 "$f" | grep -v '^#' | grep -v '^$' | tr '\n' ' ')"
+          npx --yes vercel@latest env ls --token "$VERCEL_TOKEN" 2>&1 | grep -E "VITE_|name|Production|Preview" | sed 's/^/vercel env: /' || true
+          if [ -n "$miss" ]; then
+            echo "::warning::서버 연결 값이 없습니다:$miss — 이 빌드는 시험 모드입니다"
+            if [ "${{ steps.kind.outputs.env }}" = "production" ]; then echo "::error::운영 빌드에 서버 연결 값이 없어 중단합니다:$miss"; exit 1; fi
+          fi
       - name: 빌드 (Supabase 공개 주소·공개 키는 Vercel 프로젝트 환경변수에서 vercel pull로 들어옴, 없으면 시험 모드)
         run: npx --yes vercel@latest build ${{ steps.kind.outputs.prod }} --token "$VERCEL_TOKEN"
       - name: 배포
