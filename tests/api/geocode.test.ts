@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import handler from './geocode.js'
+import handler from '../../api/geocode.js'
 
 const res = () => { const r: any = { code: 0, body: null }; r.status = (c: number) => { r.code = c; return r }; r.json = (b: unknown) => { r.body = b; return r }; return r }
 const req = (o: Record<string, unknown> = {}) => ({ method: 'POST', headers: { authorization: 'Bearer t' }, body: { address: '12 Nguyen Hue, Ho Chi Minh' }, ...o })
