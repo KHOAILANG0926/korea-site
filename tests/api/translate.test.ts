@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import handler from './translate.js'
+import handler from '../../api/translate.js'
 
 const res = () => { const r: any = { code: 0, body: null }; r.status = (c: number) => { r.code = c; return r }; r.json = (b: unknown) => { r.body = b; return r }; return r }
 const req = (o: Record<string, unknown> = {}) => ({ method: 'POST', headers: { authorization: 'Bearer tok' }, body: { text: '안녕', to: 'vi' }, ...o })
