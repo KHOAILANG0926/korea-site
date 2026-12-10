@@ -1,0 +1,13 @@
+name: tmp-audit
+on:
+  push:
+    branches: [tmp/test-data-audit]
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      REF: wuorkrreiryqrfhajgwz
+    steps:
+      - uses: actions/checkout@v4
+      - run: node scripts/tmp-audit.mjs
