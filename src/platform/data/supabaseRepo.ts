@@ -5,6 +5,7 @@ import { RepoError, type RepoErrorCode } from './errors'
 import type { ConversationData, FriendEntry, FriendStatus, ListingQuery, PersonHit, Repo, ReportRow, ThreadSummary } from './repo'
 import { blobToDataUrl, imagePath, resizeAvatar, validateImage } from './files'
 import { reportError } from './errorBus'
+import { sanitizeInternalRedirect } from '../auth/redirect'
 import { isListingRef, listingIdOf } from '../listings/ref'
 import type { Character, Listing, Member, Message, Notice, Thread } from './types'
 
@@ -49,6 +50,7 @@ export function createSupabaseRepo(url: string, anonKey: string): Repo {
   }
   sb.auth.onAuthStateChange(() => bump())
 
+  const zaloAppId = (import.meta.env as Record<string, string | undefined>).VITE_ZALO_APP_ID
   const PENDING_AVATAR = 'gh_pending_avatar'
   const uploadAvatarBlob = async (b: Blob): Promise<void> => {
     const me = await uid(); const path = `${me}/avatar-${Date.now()}.jpg`
@@ -125,6 +127,28 @@ export function createSupabaseRepo(url: string, anonKey: string): Repo {
       await uploadAvatarBlob(await resizeAvatar(file)); bump()
     },
     async signOut() { await sb.auth.signOut(); bump() },
+    // Zalo 로그인(JOBI 구현 재사용: PKCE + state, 서버 /api/zalo-token이 코드를 교환하고 1회용 토큰을 준다). 설정이 없으면 이 기능은 없다.
+    zalo: zaloAppId ? {
+      async start(redirectTo) {
+        const rnd = (n: number) => crypto.getRandomValues(new Uint8Array(n))
+        const b64 = (u: Uint8Array) => btoa(String.fromCharCode(...u)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '')
+        const verifier = b64(rnd(32)); const state = Array.from(rnd(16), (b) => b.toString(16).padStart(2, '0')).join('')
+        sessionStorage.setItem('zalo_cv', verifier); sessionStorage.setItem('zalo_state', state)
+        const safe = sanitizeInternalRedirect(redirectTo); if (safe) sessionStorage.setItem('zalo_redirect', safe); else sessionStorage.removeItem('zalo_redirect')
+        const challenge = b64(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))))
+        window.location.href = `https://oauth.zaloapp.com/v4/permission?app_id=${zaloAppId}&redirect_uri=${encodeURIComponent(`${window.location.origin}/zalo-callback`)}&code_challenge=${challenge}&code_challenge_method=S256&state=${state}`
+      },
+      async finish(code, returned) {
+        const verifier = sessionStorage.getItem('zalo_cv'); const saved = sessionStorage.getItem('zalo_state'); const back = sanitizeInternalRedirect(sessionStorage.getItem('zalo_redirect'))
+        for (const k of ['zalo_cv', 'zalo_state', 'zalo_redirect']) sessionStorage.removeItem(k) // 1회용 값은 읽는 즉시 지운다
+        if (!returned || !saved || returned !== saved || !code || !verifier) throw new RepoError('forbidden', 'zalo state')
+        const r = await fetch('/api/zalo-token', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code, code_verifier: verifier, app_id: zaloAppId }) })
+        const d = (await r.json()) as { hashed_token?: string; error?: string }
+        if (!d.hashed_token) throw new RepoError('unknown', d.error ?? 'zalo token')
+        const { error } = await sb.auth.verifyOtp({ token_hash: d.hashed_token, type: 'magiclink' }); fail(error); bump()
+        return back
+      },
+    } : undefined,
     async me() { const { data } = await sb.auth.getSession(); const id = data.session?.user.id; if (!id) return null; await flushPendingAvatar(); const r = await sb.from('profiles').select('*').eq('id', id).maybeSingle(); fail(r.error); return r.data ? (await withSuspensions([toMember(r.data)]))[0] : null },
     async member(id) { return (await members([id])).get(id) ?? null },
     async updateProfile(p) {

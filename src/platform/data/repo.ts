@@ -37,6 +37,8 @@ export interface AccountRepo {
   /** 프로필 사진 바꾸기(null이면 기본 아바타로). 올리기 전에 작게 줄인다. */
   setAvatar(file: File | null): Promise<void>
   signOut(): Promise<void>
+  /** Zalo 로그인(Zalo 앱 설정 VITE_ZALO_APP_ID가 있는 서버 모드에서만 존재). 시작은 Zalo 화면으로 이동, finish는 돌아온 code로 세션을 열고 돌아갈 경로를 돌려준다. */
+  zalo?: { start(redirectTo?: string): Promise<void>; finish(code: string | null, state: string | null): Promise<string | undefined> }
   localMembers?(): Promise<Member[]>
   localSwitch?(id: string): Promise<void>
   me(): Promise<Member | null>

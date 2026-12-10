@@ -111,3 +111,5 @@ label { display:block; margin:8px 0; font-size:14px } label input,label select {
 @media (max-width:420px) { .pf-two { grid-template-columns:1fr } }
 .auth-form label.pf-file, .pf-photo label.pf-file { display:inline-block; flex-direction:row; color:var(--ink); font-size:14px } .pf-file input { display:none }
 .pf-terms input { width:auto !important; flex:none; padding:0 } .pf-terms span { flex:1; font-size:14px }
+.pw-wrap { position:relative; display:block } .pw-wrap input { padding-right:44px !important } .pw-toggle { position:absolute; right:4px; top:50%; transform:translateY(-50%); background:transparent !important; color:var(--muted) !important; padding:8px !important; border:0 !important; display:grid; place-items:center }
+.btn--zalo { background:#0068ff; color:#fff; display:flex; align-items:center; justify-content:center; gap:10px; padding:13px 14px; border-radius:12px; font-weight:600; margin-top:10px }
