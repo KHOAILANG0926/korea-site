@@ -96,3 +96,15 @@ jobs:
           zc=$(curl -sS -o z.json -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{}' "$URL/api/zalo-token"); zt=$(head -c 1 z.json)
           echo "Zalo 서버 함수 HTTP $zc"; [ "$zt" = "{" ] || { echo "::error::/api/zalo-token 이 함수로 배포되지 않았습니다(HTML 응답)"; exit 1; }
           echo "- Zalo 서버 함수 배포 확인: HTTP $zc $(jq -r '.error' z.json)" >> "$GITHUB_STEP_SUMMARY"
+      - name: 운영 연결 확인(화면 파일의 Supabase 주소·Google 로그인 시작·서버 함수 배포) — 운영 배포에서만
+        if: ${{ github.ref_name == 'master' }}
+        run: |
+          URL=$(tail -1 url.txt)
+          JS=$(grep -o '/assets/index-[^"]*\.js' index.html | head -1); curl -sS "$URL$JS" -o app.js
+          if grep -q "$SUPABASE_PROJECT_REF.supabase.co" app.js; then S1=ok; else S1="없음(시험 모드로 동작 중)"; fi
+          code=$(curl -sS -o /dev/null -D h.txt -w '%{http_code}' "https://$SUPABASE_PROJECT_REF.supabase.co/auth/v1/authorize?provider=google&redirect_to=$URL")
+          loc=$(grep -i '^location:' h.txt | sed -E 's/\?.*//' | tr -d '\r')
+          fn=""; for f in translate geocode; do c=$(curl -sS -o f.json -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{}' "$URL/api/$f"); [ "$(head -c 1 f.json)" = "{" ] && fn="$fn $f=$c" || fn="$fn $f=HTML"; done
+          { echo "### 운영 연결 확인"; echo "- 화면 파일의 Supabase 주소: $S1"; echo "- Google 로그인 시작: HTTP $code $loc"; echo "- 서버 함수 응답:$fn"; } >> "$GITHUB_STEP_SUMMARY"
+          echo "$fn" | grep -q HTML && { echo "::error::서버 함수가 배포되지 않았습니다:$fn"; exit 1; }
+          [ "$S1" = ok ] && [ "$code" = "302" ] && echo "$loc" | grep -q "accounts.google.com" || { echo "::error::운영 연결 확인 실패(Supabase 주소 $S1, Google HTTP $code $loc)"; exit 1; }
