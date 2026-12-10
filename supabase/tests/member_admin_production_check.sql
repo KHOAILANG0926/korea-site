@@ -14,3 +14,15 @@ begin
   if has_table_privilege('authenticated', 'public.member_suspensions', 'insert') or has_table_privilege('authenticated', 'public.member_suspensions', 'update') or has_table_privilege('authenticated', 'public.member_suspensions', 'delete') or has_table_privilege('anon', 'public.member_suspensions', 'select') then missing := missing || '정지 기록 권한 과다'::text; end if;
   if array_length(missing, 1) > 0 then raise exception '운영 확인 실패: %', array_to_string(missing, ' / '); end if;
 end $$;
+
+-- 회원가입 확장(20261212) 확인
+do $$
+declare missing text[] := '{}'; c text;
+begin
+  foreach c in array array['nationality','avatar_url','phone','terms_accepted_at'] loop
+    if not exists (select 1 from information_schema.columns where table_schema='public' and table_name='profiles' and column_name=c) then missing := missing || ('열 없음: profiles.' || c); end if;
+    if not has_column_privilege('authenticated', 'public.profiles', c, 'update') then missing := missing || ('회원이 고칠 수 없음: ' || c); end if;
+  end loop;
+  if has_column_privilege('authenticated', 'public.profiles', 'role', 'update') then missing := missing || 'role을 회원이 고칠 수 있음'; end if;
+  if array_length(missing, 1) > 0 then raise exception '운영 확인 실패(회원가입): %', array_to_string(missing, ' / '); end if;
+end $$;

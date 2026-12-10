@@ -6,6 +6,8 @@ import ErrorBoundary from '../platform/ui/ErrorBoundary'
 import { BLOCKS } from './registry'
 
 const AuthPage = lazyRetry(() => import('../platform/auth/AuthPage'))
+const ResetPage = lazyRetry(() => import('../platform/auth/ResetPage'))
+const WelcomePage = lazyRetry(() => import('../platform/auth/WelcomePage'))
 const AdminPage = lazyRetry(() => import('../platform/admin/AdminPage'))
 
 export default function App() {
@@ -20,6 +22,8 @@ export default function App() {
             return <Route key={`${b.id}/${r.path}`} index={path === ''} path={path === '' ? undefined : path} element={<ErrorBoundary resetKey={pathname}>{r.element}</ErrorBoundary>} />
           }))}
           <Route path="auth" element={<ErrorBoundary resetKey={pathname}><AuthPage /></ErrorBoundary>} />
+          <Route path="auth/reset" element={<ErrorBoundary resetKey={pathname}><ResetPage /></ErrorBoundary>} />
+          <Route path="welcome" element={<ErrorBoundary resetKey={pathname}><WelcomePage /></ErrorBoundary>} />
           <Route path="admin" element={<ErrorBoundary resetKey={pathname}><AdminPage /></ErrorBoundary>} />
         </Route>
       </Routes>
