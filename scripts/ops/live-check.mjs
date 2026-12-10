@@ -55,7 +55,7 @@ try {
   const th = await A.c.rpc('open_direct', { other: B.id }); ok('1:1 대화방 생성(open_direct)', !th.error && th.data)
     const got = new Promise((res) => setTimeout(() => res(null), 15000))
   let resolveMsg; const msgSeen = new Promise((r) => (resolveMsg = r))
-  const ch = B.c.channel('live-msgs').on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, (p) => resolveMsg(p.new)).subscribe((st, err) => console.log(`  (변경 알림 구독 상태: ${st}${err ? ' — ' + err.message + ' ' + JSON.stringify({ t: err.cause?.type, m: err.cause?.message, c: err.cause?.code, e: String(err.cause?.error?.message ?? ''), ctor: err.cause?.constructor?.name }) : ''})`))
+  const ch = B.c.channel('live-msgs').on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, (p) => resolveMsg(p.new)).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notices' }, (p) => console.log('  (알림 표 변경 수신)')).on('system', {}, (p) => console.log('  (실시간 시스템 메시지: ' + JSON.stringify(p).slice(0, 300) + ')')).subscribe((st, err) => console.log(`  (변경 알림 구독 상태: ${st}${err ? ' — ' + err.message + ' ' + JSON.stringify({ t: err.cause?.type, m: err.cause?.message, c: err.cause?.code, e: String(err.cause?.error?.message ?? ''), ctor: err.cause?.constructor?.name }) : ''})`))
   await new Promise((r) => setTimeout(r, 2500))
   const send = await A.c.from('messages').insert({ thread_id: th.data, body: 'hello-live' }); ok('A 메시지 전송', !send.error)
   const rt = await Promise.race([msgSeen, got]); ok('B가 실시간으로 수신(다른 연결)', rt?.body === 'hello-live')
