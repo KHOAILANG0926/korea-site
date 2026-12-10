@@ -5,6 +5,7 @@ import { useAsync, useRepo, useSession } from '../data/provider'
 import { useKindDef } from '../blocks'
 import { useFavorites } from './useFavorites'
 import { listingRef } from './ref'
+import { directionsUrl, mapEmbedUrl, validCoord } from '../geo/geo'
 import { useI18n } from '../i18n'
 import { errorKey } from '../ui/errorText'
 
@@ -24,6 +25,11 @@ export default function ListingDetail({ basePath }: { basePath: string }) {
       <h2>{x.title}</h2>
       <p className="muted">{t(kind?.labelKey ?? x.kind)} · {x.city} · {x.price}</p>
       {kind?.fields?.map((f) => (x.attrs[f.key] ?? '') !== '' && <p key={f.key} data-testid="detail-attr"><b>{t(f.labelKey)}</b> {String(x.attrs[f.key])}</p>)}
+      {x.address && <p data-testid="detail-address">📍 {x.address}</p>}
+      {validCoord(x.lat, x.lng) && <>
+        <iframe data-testid="detail-map" title={x.address || x.title} src={mapEmbedUrl({ lat: x.lat as number, lng: x.lng as number })} loading="lazy" referrerPolicy="no-referrer" style={{ width: '100%', height: 200, border: 0, borderRadius: 8 }} />
+        <p><a data-testid="detail-directions" href={directionsUrl({ lat: x.lat as number, lng: x.lng as number })} target="_blank" rel="noopener noreferrer">🧭 {t('geo.directions')}</a></p>
+      </>}
       <p style={{ whiteSpace: 'pre-wrap' }}>{x.desc}</p>
       <p className="muted">{owner.data?.nickname}</p>
       <div className="row">

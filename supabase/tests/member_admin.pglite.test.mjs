@@ -20,6 +20,7 @@ await db.exec(sql('../migrations/20261211000000_member_admin_grants.sql'))
 await db.exec(sql('../migrations/20261212000000_member_signup.sql'))
 await db.exec(sql('../migrations/20261213000000_member_account.sql'))
 await db.exec(sql('../migrations/20261214000000_listing_search.sql'))
+await db.exec(sql('../migrations/20261215000000_listing_location.sql'))
 await db.exec(`insert into auth.users(id,email) values ('${A}','a@x.com'),('${B}','b@x.com'),('${ADM}','adm@x.com'),('${ADM2}','adm2@x.com'); update public.profiles set role='admin' where id in ('${ADM}','${ADM2}');`)
 await db.exec(sql('./member_admin_production_check.sql'))
 
@@ -100,4 +101,11 @@ console.log('member_admin pglite test passed')
     assert.equal(await hit('ha noi'), 1, '성조 없이 검색'); assert.equal(await hit('BAN HANG'), 1); assert.equal(await hit('seoul'), 0)
     await db.query(`update public.listings set city='Seoul' where id=$1`, [sid]); assert.equal(await hit('seoul'), 1, '수정 뒤 갱신')
   }
+}
+
+// 등록물 위치: 좌표는 짝·범위를 지켜야 한다
+{
+  const ins = (lat, lng) => db.query(`insert into public.listings(owner_id, kind, title, lat, lng) values ($1,'job','loc',$2,$3)`, [A, lat, lng]).then(() => true, () => false)
+  assert.equal(await ins(37.5, 127), true, '좌표 둘 다 있으면 저장'); assert.equal(await ins(null, null), true, '좌표 없이도 저장')
+  assert.equal(await ins(37.5, null), false, '위도만 있으면 거절'); assert.equal(await ins(91, 127), false, '범위 밖 위도 거절'); assert.equal(await ins(10, 181), false, '범위 밖 경도 거절')
 }

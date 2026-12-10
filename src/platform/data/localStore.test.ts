@@ -120,3 +120,13 @@ describe('권한 변경·정지', () => {
   })
   it('과거 시각으로는 정지할 수 없다', () => { makeAdmin(); expect(() => s.adminSuspend(a, clock - 1)).toThrow() })
 })
+
+describe('여러 탭이 같은 저장분을 쓸 때', () => {
+  it('낡은 탭이 저장해도 다른 탭의 변경이 사라지지 않는다(sync 뒤 저장)', () => {
+    const mem = new Map<string, string>(); const st = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v), removeItem: (k: string) => void mem.delete(k) }
+    const a = new LocalStore(st as never, () => 1); const b = new LocalStore(st as never, () => 1)
+    a.signUp({ nickname: 'A', country: 'KR', language: 'ko' }); a.saveCharacter({ name: '오너', age: 30, gender: 'male', city: '서울' })
+    b.sync(); b.signUp({ nickname: 'B', country: 'KR', language: 'ko' }); b.heartbeat() // 낡은 상태였다면 A의 캐릭터를 지웠을 저장
+    a.sync(); expect(a.findPeople({ name: '오너' }).length).toBe(1)
+  })
+})

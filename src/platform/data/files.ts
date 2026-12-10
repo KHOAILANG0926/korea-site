@@ -24,3 +24,20 @@ export async function resizeAvatar(file: File, size = 256): Promise<Blob> {
   return new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new RepoError('invalid_file'))), 'image/jpeg', 0.85))
 }
 export const blobToDataUrl = (b: Blob): Promise<string> => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = () => rej(new RepoError('invalid_file')); r.readAsDataURL(b) })
+
+export const IMAGE_MAX_SIDE = 1600
+/** 긴 쪽이 max를 넘으면 비율을 지켜 줄인 크기, 아니면 그대로(JOBI imageResize 규칙 재사용). */
+export function fitSize(w: number, h: number, max = IMAGE_MAX_SIDE): { w: number; h: number } {
+  const long = Math.max(w, h); if (!(long > max)) return { w, h }
+  const r = max / long; return { w: Math.round(w * r), h: Math.round(h * r) }
+}
+/** 등록 사진: 긴 쪽 1600px 초과일 때만 JPG로 줄인다(움직이는 gif·작은 사진은 그대로). 브라우저에서만 호출. */
+export async function shrinkImage(file: File): Promise<File> {
+  validateImage(file)
+  if (file.type === 'image/gif') return file
+  const bmp = await createImageBitmap(file); const { w, h } = fitSize(bmp.width, bmp.height)
+  if (w === bmp.width && h === bmp.height) { bmp.close?.(); return file }
+  const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d')!.drawImage(bmp, 0, 0, w, h); bmp.close?.()
+  const blob: Blob | null = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.82))
+  return blob ? new File([blob], file.name.replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg' }) : file
+}

@@ -43,3 +43,9 @@ do $$ begin
   if not exists (select 1 from information_schema.columns where table_schema='public' and table_name='listings' and column_name='search_text') then raise exception 'listings.search_text missing'; end if;
   if public.fold_text('Hà Nội Đường') <> 'ha noi duong' then raise exception 'fold_text wrong'; end if;
 end $$;
+
+-- 등록물 위치 칸
+do $$ begin
+  if (select count(*) from information_schema.columns where table_schema='public' and table_name='listings' and column_name in ('address','lat','lng')) <> 3 then raise exception 'listings location columns missing'; end if;
+  if not exists (select 1 from pg_constraint where conname='listings_latlng_pair') then raise exception 'listings_latlng_pair missing'; end if;
+end $$;
