@@ -6,8 +6,8 @@ jobs:
   audit:
     runs-on: ubuntu-latest
     env:
-      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
       REF: wuorkrreiryqrfhajgwz
     steps:
       - uses: actions/checkout@v4
-      - run: npm ci --silent && npm i --no-save --silent playwright && npx playwright install chromium >/dev/null && node scripts/tmp-audit.mjs
+      - run: node scripts/tmp-audit.mjs
