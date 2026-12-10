@@ -17,6 +17,15 @@ async function sql(query) {
   const r = await fetch(`https://api.supabase.com/v1/projects/${ref}/database/query`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ query }) })
   const j = await r.json().catch(() => null); if (!r.ok) throw new Error(`SQL 실패(${r.status}): ${JSON.stringify(j)?.slice(0, 200)}`); return j
 }
+import https from 'node:https'
+// 실시간 접속 진단: 웹소켓 핸드셰이크 응답 코드·본문을 그대로 보여 준다(접속 실패 원인 구분용).
+const probeWs = (vsn) => new Promise((resolve) => {
+  const u = new URL(`${url}/realtime/v1/websocket?apikey=${anon}&vsn=${vsn}`)
+  const q = https.request({ host: u.host, path: u.pathname + u.search, headers: { Connection: 'Upgrade', Upgrade: 'websocket', 'Sec-WebSocket-Version': '13', 'Sec-WebSocket-Key': 'x3JJHMbDL1EzLkh9GBhXDw==' } })
+  q.on('upgrade', (res) => { console.log(`  (웹소켓 vsn=${vsn}: ${res.statusCode} 접속 가능)`); resolve() })
+  q.on('response', (res) => { let b = ''; res.on('data', (d) => (b += d)); res.on('end', () => { console.log(`  (웹소켓 vsn=${vsn}: HTTP ${res.statusCode} ${b.slice(0, 200)})`); resolve() }) })
+  q.on('error', (e) => { console.log(`  (웹소켓 vsn=${vsn}: ${e.message})`); resolve() }); q.end()
+})
 const emails = []
 async function member(tag) {
   const email = `live-${tag}-${stamp}@mailinator.com`; emails.push(email)
@@ -53,6 +62,7 @@ try {
 
   // 1:1 대화 + 실시간
   const th = await A.c.rpc('open_direct', { other: B.id }); ok('1:1 대화방 생성(open_direct)', !th.error && th.data)
+  await probeWs('1.0.0'); await probeWs('2.0.0')
   const got = new Promise((res) => setTimeout(() => res(null), 15000))
   let resolveMsg; const msgSeen = new Promise((r) => (resolveMsg = r))
   const ch = B.c.channel('live-msgs').on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, (p) => resolveMsg(p.new)).subscribe((st, err) => console.log(`  (변경 알림 구독 상태: ${st}${err ? ' — ' + err.message + ' ' + JSON.stringify({ t: err.cause?.type, m: err.cause?.message, c: err.cause?.code, e: String(err.cause?.error?.message ?? ''), ctor: err.cause?.constructor?.name }) : ''})`))
