@@ -11,7 +11,7 @@ import { listingRef } from '../../platform/listings/ref'
 
 export function Me() {
   const { t, language } = useI18n(); const repo = useRepo(); const { me, isAdmin } = useSession(); const pathOf = useListingPath()
-  const friends = useAsync((r) => r.friends(), []); const blocked = useAsync((r) => r.blocked(), []); const mine = useAsync(async (r) => (me ? r.listings({ ownerId: me.id }) : []), [me?.id])
+  const friends = useAsync((r) => r.friends(), [], { needsLogin: true }); const blocked = useAsync((r) => r.blocked(), [], { needsLogin: true }); const mine = useAsync(async (r) => (me ? r.listings({ ownerId: me.id }) : []), [me?.id])
   const [p, setP] = useState<{ bio: string; headline: string; visa: string; biz: string } | null>(null); const [saved, setSaved] = useState(false)
   const v = p ?? { bio: me?.bio ?? '', headline: me?.seeker?.headline ?? '', visa: me?.seeker?.visa ?? '', biz: me?.business?.name ?? '' }
   return (
@@ -58,13 +58,13 @@ function MePhone({ stored, country }: { stored?: string; country: string }) {
 }
 
 export function Favorites() {
-  const { t } = useI18n(); const repo = useRepo(); const pathOf = useListingPath(); const items = useAsync((r) => r.favoriteListings(), [])
+  const { t } = useI18n(); const repo = useRepo(); const pathOf = useListingPath(); const items = useAsync((r) => r.favoriteListings(), [], { needsLogin: true })
   return <Gate><section><h2>{t('favorites.title')}</h2>{(items.data ?? []).length === 0 && !items.loading && <p className="muted">{t('common.none')}</p>}
     <ul className="list">{(items.data ?? []).map((l) => <li key={l.id} data-testid="favorite"><Link to={pathOf(l)}>{l.title}</Link><button onClick={() => void repo.toggleFavorite(listingRef(l.id))}>♥</button></li>)}</ul></section></Gate>
 }
 
 export function Notices() {
-  const { t } = useI18n(); const repo = useRepo(); const nav = useNavigate(); const list = useAsync((r) => r.notices(), [])
+  const { t } = useI18n(); const repo = useRepo(); const nav = useNavigate(); const list = useAsync((r) => r.notices(), [], { needsLogin: true })
   return <Gate><section><h2>{t('notices.title')}</h2><button onClick={() => void repo.markNoticesRead()}>{t('notices.markRead')}</button>
     {(list.data ?? []).length === 0 && !list.loading && <p className="muted">{t('common.none')}</p>}
     <ul className="list">{(list.data ?? []).map((n) => <li key={n.id} data-testid="notice" style={{ fontWeight: n.read ? 400 : 700 }}><a href={n.link ?? '#'} onClick={(e) => { e.preventDefault(); if (n.link) nav(n.link) }}>{n.text}</a></li>)}</ul></section></Gate>
