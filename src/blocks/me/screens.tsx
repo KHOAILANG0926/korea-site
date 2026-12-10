@@ -4,6 +4,8 @@ import { useAsync, useRepo, useSession } from '../../platform/data/provider'
 import { COUNTRIES, LANGS, languageName, regionName, useI18n } from '../../platform/i18n'
 import Gate from '../../platform/ui/Gate'
 import Avatar from '../../platform/ui/Avatar'
+import PhoneField from '../../platform/auth/PhoneField'
+import { dialFor, joinPhone, splitPhone } from '../../platform/auth/rules'
 import { useListingPath } from '../../platform/blocks'
 import { listingRef } from '../../platform/listings/ref'
 
@@ -24,7 +26,7 @@ export function Me() {
           <label>{t('settings.country')}<select value={me.country} onChange={(e) => void repo.updateProfile({ country: e.target.value })}>{COUNTRIES.map((c) => <option key={c} value={c}>{regionName(language, c)}</option>)}</select></label>
           <label>{t('settings.language')}<select value={me.language} onChange={(e) => void repo.updateProfile({ language: e.target.value })}>{LANGS.map((l) => <option key={l} value={l}>{languageName(language, l)}</option>)}</select></label>
           <label>{t('me.nationality')}<select value={me.nationality ?? ''} onChange={(e) => void repo.updateProfile({ nationality: e.target.value })}><option value="">{t('auth.nationalityNone')}</option>{COUNTRIES.map((c) => <option key={c} value={c}>{regionName(language, c)}</option>)}</select></label>
-          <label>{t('me.phone')}<input data-testid="me-phone" type="tel" maxLength={30} defaultValue={me.phone ?? ''} onBlur={(e) => { if (e.target.value.trim() !== (me.phone ?? '')) void repo.updateProfile({ phone: e.target.value.trim() }) }} /></label>
+          <MePhone key={me.phone ?? ''} stored={me.phone} country={me.country} />
           <label>{t('me.bio')}<textarea value={v.bio} onChange={(e) => setP({ ...v, bio: e.target.value })} /></label>
         </div>
         <div className="card"><h3>{t('me.seeker')}</h3>
@@ -42,10 +44,17 @@ export function Me() {
         <div className="card"><h3>{t('me.blocked')}</h3><ul className="list">{(blocked.data ?? []).map((m) => <li key={m.id}><span>{m.nickname}</span><button onClick={() => void repo.unblock(m.id)}>{t('common.unblock')}</button></li>)}</ul></div>
         <div className="card"><h3>{t('me.activity')} · {t('common.mine')}</h3>
           <ul className="list">{(mine.data ?? []).map((l) => <li key={l.id} data-testid="my-listing"><Link to={pathOf(l)}>{l.title}</Link><button onClick={() => void repo.hideListing(l.id)}>{t('common.hide')}</button></li>)}</ul></div>
-        <p><Link to="/favorites">♡ {t('nav.favorites')}</Link> · <Link to="/notices">🔔 {t('nav.notices')}</Link> · <Link to="/auth">{t('auth.title')}</Link>{isAdmin && <> · <Link to="/admin" data-testid="admin-link">{t('admin.title')}</Link></>}</p>
+        <p><Link to="/favorites">♡ {t('nav.favorites')}</Link> · <Link to="/notices">🔔 {t('nav.notices')}</Link> · <Link to="/account" data-testid="go-account">{t('acct.link')}</Link>{isAdmin && <> · <Link to="/admin" data-testid="admin-link">{t('admin.title')}</Link></>}</p>
       </section>}
     </Gate>
   )
+}
+
+/** 내 정보의 휴대전화: 국가번호+번호를 입력하고 저장 버튼으로 저장(형식이 틀리면 안내). */
+function MePhone({ stored, country }: { stored?: string; country: string }) {
+  const { t } = useI18n(); const repo = useRepo(); const init = splitPhone(stored, dialFor(country)); const [v, setV] = useState(init); const [bad, setBad] = useState(false)
+  return <div><PhoneField dial={v.dial} local={v.local} onChange={(x) => { setV(x); setBad(false) }} testId="me-phone" />{bad && <p className="auth-msg">{t('auth.phoneBad')}</p>}
+    <button type="button" className="btn btn--ghost" data-testid="me-phone-save" onClick={() => { const p = joinPhone(v.dial, v.local); if (p === null) setBad(true); else void repo.updateProfile({ phone: p }) }}>{t('common.save')}</button></div>
 }
 
 export function Favorites() {

@@ -26,3 +26,14 @@ begin
   if has_column_privilege('authenticated', 'public.profiles', 'role', 'update') then missing := missing || 'role을 회원이 고칠 수 있음'; end if;
   if array_length(missing, 1) > 0 then raise exception '운영 확인 실패(회원가입): %', array_to_string(missing, ' / '); end if;
 end $$;
+
+-- 계정 관리(20261213) 확인
+do $$
+declare missing text[] := '{}';
+begin
+  if not exists (select 1 from information_schema.columns where table_schema='public' and table_name='profiles' and column_name='marketing_opt_in') then missing := missing || '열 없음: profiles.marketing_opt_in'; end if;
+  if to_regprocedure('public.delete_my_account()') is null then missing := missing || '함수 없음: delete_my_account'; end if;
+  if has_function_privilege('anon', 'public.delete_my_account()', 'execute') then missing := missing || '익명이 계정 삭제 실행 가능'; end if;
+  if not has_function_privilege('authenticated', 'public.delete_my_account()', 'execute') then missing := missing || '회원이 계정 삭제 실행 불가'; end if;
+  if array_length(missing, 1) > 0 then raise exception '운영 확인 실패(계정 관리): %', array_to_string(missing, ' / '); end if;
+end $$;

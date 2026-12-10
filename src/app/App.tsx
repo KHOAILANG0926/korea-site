@@ -8,6 +8,8 @@ import { BLOCKS } from './registry'
 const AuthPage = lazyRetry(() => import('../platform/auth/AuthPage'))
 const ResetPage = lazyRetry(() => import('../platform/auth/ResetPage'))
 const ZaloCallback = lazyRetry(() => import('../platform/auth/ZaloCallback'))
+const AccountPage = lazyRetry(() => import('../platform/auth/AccountPage'))
+const LegalPage = lazyRetry(() => import('../platform/legal/LegalPage'))
 const WelcomePage = lazyRetry(() => import('../platform/auth/WelcomePage'))
 const AdminPage = lazyRetry(() => import('../platform/admin/AdminPage'))
 
@@ -25,6 +27,9 @@ export default function App() {
           <Route path="auth" element={<ErrorBoundary resetKey={pathname}><AuthPage /></ErrorBoundary>} />
           <Route path="auth/reset" element={<ErrorBoundary resetKey={pathname}><ResetPage /></ErrorBoundary>} />
           <Route path="zalo-callback" element={<ErrorBoundary resetKey={pathname}><ZaloCallback /></ErrorBoundary>} />
+          <Route path="account" element={<ErrorBoundary resetKey={pathname}><AccountPage /></ErrorBoundary>} />
+          <Route path="terms" element={<ErrorBoundary resetKey={pathname}><LegalPage kind="terms" /></ErrorBoundary>} />
+          <Route path="privacy" element={<ErrorBoundary resetKey={pathname}><LegalPage kind="privacy" /></ErrorBoundary>} />
           <Route path="welcome" element={<ErrorBoundary resetKey={pathname}><WelcomePage /></ErrorBoundary>} />
           <Route path="admin" element={<ErrorBoundary resetKey={pathname}><AdminPage /></ErrorBoundary>} />
         </Route>

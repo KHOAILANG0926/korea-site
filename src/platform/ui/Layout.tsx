@@ -20,7 +20,7 @@ export default function Layout() {
   const { t } = useI18n(); const repo = useRepo(); const { me } = useSession(); const home = useLocation().pathname === '/'
   // 서버 모드: 약관 동의 전(Google 첫 로그인·기존 회원)이면 프로필 완성 화면으로 한 번 보낸다.
   const nav = useNavigate(); const path = useLocation().pathname
-  useEffect(() => { if (repo.mode === 'supabase' && me && !me.termsAcceptedAt && path !== '/welcome' && path !== '/auth/reset') nav('/welcome', { replace: true }) }, [repo.mode, me, path, nav])
+  useEffect(() => { if (repo.mode === 'supabase' && me && !me.termsAcceptedAt && !['/welcome', '/auth/reset', '/terms', '/privacy'].includes(path)) nav('/welcome', { replace: true }) }, [repo.mode, me, path, nav])
   const unread = useAsync(async (r) => (me ? (await r.notices()).filter((n) => !n.read).length : 0), [me?.id]).data ?? 0
   return (
     <div className="shell">
