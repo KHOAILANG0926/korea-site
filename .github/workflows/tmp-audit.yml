@@ -10,4 +10,4 @@ jobs:
       REF: wuorkrreiryqrfhajgwz
     steps:
       - uses: actions/checkout@v4
-      - run: node scripts/tmp-audit.mjs
+      - run: npm ci --silent && node scripts/tmp-audit.mjs
