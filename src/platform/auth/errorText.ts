@@ -10,6 +10,7 @@ export function authErrorKey(e: unknown, fallback: MsgKey = 'auth.error'): MsgKe
     case 'rate_limited': return 'auth.err.rate'
     case 'weak_password': return 'auth.err.weak'
     case 'same_password': return 'auth.err.same'
+    case 'unsupported': return 'auth.zaloNotReady'
     case 'last_admin': return 'acct.lastAdmin'
     case 'invalid_file': return 'auth.photoBad'
     default: return fallback

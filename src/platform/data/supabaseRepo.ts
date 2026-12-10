@@ -148,8 +148,9 @@ export function createSupabaseRepo(url: string, anonKey: string): Repo {
     },
     async signOut() { await sb.auth.signOut(); bump() },
     // Zalo 로그인(JOBI 구현 재사용: PKCE + state, 서버 /api/zalo-token이 코드를 교환하고 1회용 토큰을 준다). 설정이 없으면 이 기능은 없다.
-    zalo: zaloAppId ? {
+    zalo: {
       async start(redirectTo) {
+        if (!zaloAppId) throw new RepoError('unsupported', 'zalo not configured') // 설정 전: 버튼은 보이되 안내만 한다
         const rnd = (n: number) => crypto.getRandomValues(new Uint8Array(n))
         const b64 = (u: Uint8Array) => btoa(String.fromCharCode(...u)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '')
         const verifier = b64(rnd(32)); const state = Array.from(rnd(16), (b) => b.toString(16).padStart(2, '0')).join('')
@@ -161,6 +162,7 @@ export function createSupabaseRepo(url: string, anonKey: string): Repo {
       async finish(code, returned) {
         const verifier = sessionStorage.getItem('zalo_cv'); const saved = sessionStorage.getItem('zalo_state'); const back = sanitizeInternalRedirect(sessionStorage.getItem('zalo_redirect'))
         for (const k of ['zalo_cv', 'zalo_state', 'zalo_redirect']) sessionStorage.removeItem(k) // 1회용 값은 읽는 즉시 지운다
+        if (!zaloAppId) throw new RepoError('unsupported', 'zalo not configured')
         if (!returned || !saved || returned !== saved || !code || !verifier) throw new RepoError('forbidden', 'zalo state')
         const r = await fetch('/api/zalo-token', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code, code_verifier: verifier, app_id: zaloAppId }) })
         const d = (await r.json()) as { hashed_token?: string; error?: string }
@@ -168,7 +170,7 @@ export function createSupabaseRepo(url: string, anonKey: string): Repo {
         const { error } = await sb.auth.verifyOtp({ token_hash: d.hashed_token, type: 'magiclink' }); fail(error); bump()
         return back
       },
-    } : undefined,
+    },
     async me() { const { data } = await sb.auth.getSession(); const id = data.session?.user.id; if (!id) return null; await flushPendingAvatar(); const r = await sb.from('profiles').select('*').eq('id', id).maybeSingle(); fail(r.error); return r.data ? (await withSuspensions([toMember(r.data)]))[0] : null },
     async member(id) { return (await members([id])).get(id) ?? null },
     async updateProfile(p) {
