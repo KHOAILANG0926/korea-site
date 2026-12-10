@@ -10,7 +10,7 @@ import { useListingPath } from '../../platform/blocks'
 import { listingRef } from '../../platform/listings/ref'
 
 export function Me() {
-  const { t, language } = useI18n(); const repo = useRepo(); const { me, isAdmin } = useSession(); const pathOf = useListingPath()
+  const { t, language } = useI18n(); const repo = useRepo(); const { me, isAdmin } = useSession(); const pathOf = useListingPath(); const nav = useNavigate()
   const friends = useAsync((r) => r.friends(), [], { needsLogin: true }); const blocked = useAsync((r) => r.blocked(), [], { needsLogin: true }); const mine = useAsync(async (r) => (me ? r.listings({ ownerId: me.id }) : []), [me?.id])
   const [p, setP] = useState<{ bio: string; headline: string; visa: string; biz: string } | null>(null); const [saved, setSaved] = useState(false)
   const v = p ?? { bio: me?.bio ?? '', headline: me?.seeker?.headline ?? '', visa: me?.seeker?.visa ?? '', biz: me?.business?.name ?? '' }
@@ -44,6 +44,7 @@ export function Me() {
         <div className="card"><h3>{t('me.blocked')}</h3><ul className="list">{(blocked.data ?? []).map((m) => <li key={m.id}><span>{m.nickname}</span><button onClick={() => void repo.unblock(m.id)}>{t('common.unblock')}</button></li>)}</ul></div>
         <div className="card"><h3>{t('me.activity')} · {t('common.mine')}</h3>
           <ul className="list">{(mine.data ?? []).map((l) => <li key={l.id} data-testid="my-listing"><Link to={pathOf(l)}>{l.title}</Link><button onClick={() => void repo.hideListing(l.id)}>{t('common.hide')}</button></li>)}</ul></div>
+        <button type="button" className="btn btn--ghost" data-testid="me-signout" onClick={() => void repo.signOut().then(() => nav('/', { replace: true }))}>{t('auth.signout')}</button>
         <p><Link to="/favorites">♡ {t('nav.favorites')}</Link> · <Link to="/notices">🔔 {t('nav.notices')}</Link> · <Link to="/account" data-testid="go-account">{t('acct.link')}</Link>{isAdmin && <> · <Link to="/admin" data-testid="admin-link">{t('admin.title')}</Link></>}</p>
       </section>}
     </Gate>
