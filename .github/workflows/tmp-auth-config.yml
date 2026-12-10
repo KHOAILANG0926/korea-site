@@ -1,0 +1,19 @@
+name: tmp-auth-config
+on:
+  push:
+    branches: ['tmp/auth-config']
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Vercel 운영 도메인 + Supabase 인증 설정
+        env:
+          VT: ${{ secrets.VERCEL_TOKEN }}
+          ST: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          REF: wuorkrreiryqrfhajgwz
+          PID: prj_dknSvxfFPs0q3ZvWseuM4fg5e1wG
+          TEAM: team_48tvt6TTdvSNgfLZLMM3bcRi
+        run: |
+          curl -sS "https://api.vercel.com/v9/projects/$PID/domains?teamId=$TEAM" -H "Authorization: Bearer $VT" | jq -r '.domains[]|[.name,.verified,(.gitBranch//"-")]|@tsv'
+          code=$(curl -sS -o cfg.json -w '%{http_code}' "https://api.supabase.com/v1/projects/$REF/config/auth" -H "Authorization: Bearer $ST"); echo "GET auth config HTTP $code"
+          jq '{site_url,uri_allow_list,external_google_enabled,external_email_enabled,mailer_autoconfirm,disable_signup}' cfg.json
