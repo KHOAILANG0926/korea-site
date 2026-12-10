@@ -51,6 +51,15 @@ try {
     const bad = await A.c.from('listings').insert({ kind: 'job', title: 'bad', lat: 10 }); ok('좌표가 한쪽만 있으면 DB가 거절', !!bad.error)
   } else console.log('SKIP 검색·위치 점검(마이그레이션 20261214·15 적용 전)')
 
+  // 접속자(presence): 앱과 같은 방식(비공개 'app' 채널, 키 등록·동기화)으로 A가 등록하면 B가 그 키를 본다
+  const seenKeys = new Set(); const pb = B.c.channel('app', { config: { private: true, presence: { key: `live-b-${stamp}` } } }).on('presence', { event: 'sync' }, () => { for (const ms of Object.values(pb.presenceState())) for (const m of ms) if (m.key) seenKeys.add(m.key) })
+  const pbSub = await new Promise((r) => pb.subscribe((st) => { if (['SUBSCRIBED', 'CHANNEL_ERROR', 'TIMED_OUT', 'CLOSED'].includes(st)) r(st) })); ok('접속자 채널 구독(로그인 회원)', pbSub === 'SUBSCRIBED')
+  const pa = A.c.channel('app', { config: { private: true, presence: { key: `live-a-${stamp}` } } }); await new Promise((r) => pa.subscribe((st) => { if (st === 'SUBSCRIBED') r() }))
+  await pa.track({ key: `live-a-${stamp}` }); for (let i = 0; i < 20 && !seenKeys.has(`live-a-${stamp}`); i++) await new Promise((r) => setTimeout(r, 500))
+  ok('B가 A의 접속 표시를 봄', seenKeys.has(`live-a-${stamp}`))
+  const pc = C.c.channel('app-other', { config: { private: true } }); const pcSub = await new Promise((r) => pc.subscribe((st) => { if (['SUBSCRIBED', 'CHANNEL_ERROR', 'TIMED_OUT', 'CLOSED'].includes(st)) r(st) })); ok('허용되지 않은 주제 구독 거절', pcSub !== 'SUBSCRIBED')
+  for (const c of [pa, pb, pc]) await c.unsubscribe()
+
   // 관리자: 시험 회원 D만 DB로 관리자 지정(운영 관리자 계정은 건드리지 않음) → 권한 변경·정지·해제가 실제 서버 규칙대로 동작
   const D = await member('d'); await sql(`update public.profiles set role = 'admin' where id = '${D.id}'`)
   const noRole = await C.c.rpc('admin_set_role', { target: B.id, new_role: 'admin' }); ok('일반 회원의 권한 변경 호출 거절', !!noRole.error)
