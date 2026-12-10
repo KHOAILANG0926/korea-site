@@ -19,6 +19,7 @@ await db.exec(sql('../migrations/20261210000000_member_admin.sql'))
 await db.exec(sql('../migrations/20261211000000_member_admin_grants.sql'))
 await db.exec(sql('../migrations/20261212000000_member_signup.sql'))
 await db.exec(sql('../migrations/20261213000000_member_account.sql'))
+await db.exec(sql('../migrations/20261214000000_listing_search.sql'))
 await db.exec(`insert into auth.users(id,email) values ('${A}','a@x.com'),('${B}','b@x.com'),('${ADM}','adm@x.com'),('${ADM2}','adm2@x.com'); update public.profiles set role='admin' where id in ('${ADM}','${ADM2}');`)
 await db.exec(sql('./member_admin_production_check.sql'))
 
@@ -90,3 +91,13 @@ assert.equal((await db.query(`select count(*)::int n from auth.users where id=$1
 await db.exec(`update public.profiles set role='user' where id in ('${ADM2}')`)
 no(await run(ADM, `select public.delete_my_account()`), '마지막 관리자는 삭제 불가', /last_admin/)
 console.log('member_admin pglite test passed')
+
+// 등록물 검색 칸: 성조·대소문자 무시, 수정하면 갱신
+{
+  const sid = (await db.query(`insert into public.listings(owner_id, kind, title, description, price, city) values ($1,'job','Nhân viên Bán Hàng','Làm ở cửa hàng','10tr','Hà Nội') returning id`, [A])).rows[0].id
+  {
+    const hit = async (w) => (await db.query(`select 1 from public.listings where id=$1 and search_text like '%'||public.fold_text($2)||'%'`, [sid, w])).rows.length
+    assert.equal(await hit('ha noi'), 1, '성조 없이 검색'); assert.equal(await hit('BAN HANG'), 1); assert.equal(await hit('seoul'), 0)
+    await db.query(`update public.listings set city='Seoul' where id=$1`, [sid]); assert.equal(await hit('seoul'), 1, '수정 뒤 갱신')
+  }
+}

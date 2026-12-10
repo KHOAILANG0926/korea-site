@@ -105,6 +105,8 @@ export interface InboxRepo {
 }
 /** 파일 */
 export interface FileRepo { uploadImage(file: File): Promise<string> }
+/** 글 번역(서버 연결 모드에서만 존재. 서버에 번역 키가 없으면 unsupported 오류) */
+export interface TranslateRepo { translate?(text: string, to: string): Promise<string> }
 /** 관리자 */
 export interface AdminRepo {
   adminReports(): Promise<ReportRow[]>
@@ -119,4 +121,4 @@ export interface AdminRepo {
   /** until=null이면 정지 해제 */
   adminSuspend(id: string, until: number | null, reason?: string): Promise<void>
 }
-export type Repo = CoreRepo & AccountRepo & PlazaRepo & ChatRepo & SocialRepo & ListingRepo & InboxRepo & FileRepo & AdminRepo
+export type Repo = CoreRepo & AccountRepo & PlazaRepo & ChatRepo & SocialRepo & ListingRepo & InboxRepo & FileRepo & TranslateRepo & AdminRepo

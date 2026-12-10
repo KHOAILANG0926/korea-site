@@ -37,3 +37,9 @@ begin
   if not has_function_privilege('authenticated', 'public.delete_my_account()', 'execute') then missing := missing || '회원이 계정 삭제 실행 불가'; end if;
   if array_length(missing, 1) > 0 then raise exception '운영 확인 실패(계정 관리): %', array_to_string(missing, ' / '); end if;
 end $$;
+
+-- 등록물 검색 칸·함수
+do $$ begin
+  if not exists (select 1 from information_schema.columns where table_schema='public' and table_name='listings' and column_name='search_text') then raise exception 'listings.search_text missing'; end if;
+  if public.fold_text('Hà Nội Đường') <> 'ha noi duong' then raise exception 'fold_text wrong'; end if;
+end $$;

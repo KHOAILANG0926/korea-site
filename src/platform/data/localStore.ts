@@ -9,6 +9,7 @@ const ONLINE_MS = 2 * 60 * 1000
 
 export { RepoError as StoreError } from './errors'
 import { RepoError as StoreError } from './errors'
+import { matchesQuery } from './searchText'
 
 let seq = 0
 const newId = (p: string) => `${p}${Date.now().toString(36)}${(seq++).toString(36)}${Math.random().toString(36).slice(2, 6)}`
@@ -205,8 +206,8 @@ export class LocalStore {
     this.state.listings.push(l); this.save(); return l
   }
   listings(kind?: ListingKind, query = ''): Listing[] {
-    const q = query.trim().toLowerCase(); const me = this.state.currentMemberId
-    return this.state.listings.filter((l) => !l.hidden && !this.isBlockedEither(me, l.ownerId) && (!kind || l.kind === kind) && (!q || `${l.title} ${l.desc} ${l.city}`.toLowerCase().includes(q))).sort((a, b) => b.createdAt - a.createdAt)
+    const me = this.state.currentMemberId
+    return this.state.listings.filter((l) => !l.hidden && !this.isBlockedEither(me, l.ownerId) && (!kind || l.kind === kind) && matchesQuery(`${l.title} ${l.desc} ${l.city}`, query)).sort((a, b) => b.createdAt - a.createdAt)
   }
   listing(id: string) { return this.state.listings.find((l) => l.id === id) ?? null }
   hideListing(id: string) { const me = this.requireMe(); const l = this.listing(id); if (l && l.ownerId === me.id) { l.hidden = true; this.save() } }

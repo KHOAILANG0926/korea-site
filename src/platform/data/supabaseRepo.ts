@@ -2,6 +2,7 @@
 import { createSupabaseRealtime } from './realtime'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { RepoError, type RepoErrorCode } from './errors'
+import { tokens } from './searchText'
 import type { ConversationData, FriendEntry, FriendStatus, ListingQuery, PersonHit, Repo, ReportRow, ThreadSummary } from './repo'
 import { blobToDataUrl, imagePath, resizeAvatar, validateImage } from './files'
 import { reportError } from './errorBus'
@@ -253,7 +254,7 @@ export function createSupabaseRepo(url: string, anonKey: string): Repo {
       if (q.kinds?.length) query = query.in('kind', q.kinds)
       if (q.ownerId) query = query.eq('owner_id', q.ownerId)
       if (q.country) query = query.or(`country.eq.${clean(q.country)},country.eq.`)
-      const text = clean(q.query ?? ''); if (text) query = query.or(`title.ilike.%${text}%,description.ilike.%${text}%,city.ilike.%${text}%`)
+      for (const w of tokens(q.query ?? '')) query = query.ilike('search_text', `%${w}%`) // 낱말마다 AND(성조 무시: DB search_text)
       const { data, error } = await query; fail(error); return (data ?? []).map(toListing)
     },
     async listing(id) { const { data, error } = await sb.from('listings').select('*').eq('id', id).maybeSingle(); fail(error); return data ? toListing(data) : null },
@@ -275,6 +276,13 @@ export function createSupabaseRepo(url: string, anonKey: string): Repo {
       validateImage(file); const me = await uid(); const path = imagePath(me, file.name)
       const up = await sb.storage.from('media').upload(path, file, { contentType: file.type || undefined }); fail(up.error as any)
       return sb.storage.from('media').getPublicUrl(path).data.publicUrl
+    },
+
+    async translate(text, to) {
+      const { data } = await sb.auth.getSession(); const token = data.session?.access_token; if (!token) throw new RepoError('not_signed_in')
+      const r = await fetch('/api/translate', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: JSON.stringify({ text, to }) }).catch(() => null)
+      if (r?.status === 503) throw new RepoError('unsupported'); if (r?.status === 401) throw new RepoError('not_signed_in')
+      const j = r?.ok ? await r.json().catch(() => null) : null; if (typeof j?.text !== 'string') throw new RepoError('unknown'); return j.text
     },
 
     async adminReports(): Promise<ReportRow[]> {
