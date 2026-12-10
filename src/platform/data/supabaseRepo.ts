@@ -2,8 +2,10 @@
 import { createSupabaseRealtime } from './realtime'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { RepoError, type RepoErrorCode } from './errors'
+import { tokens } from './searchText'
+import { validCoord } from '../geo/geo'
 import type { ConversationData, FriendEntry, FriendStatus, ListingQuery, PersonHit, Repo, ReportRow, ThreadSummary } from './repo'
-import { blobToDataUrl, imagePath, resizeAvatar, validateImage } from './files'
+import { blobToDataUrl, imagePath, resizeAvatar, shrinkImage } from './files'
 import { reportError } from './errorBus'
 import { sanitizeInternalRedirect } from '../auth/redirect'
 import { isListingRef, listingIdOf } from '../listings/ref'
@@ -18,7 +20,7 @@ function toMember(r: Row): Member {
   return { id: r.id, nickname: r.nickname, country: r.country, language: r.language, bio: r.bio ?? '', nationality: r.nationality ?? undefined, avatarUrl: r.avatar_url ?? null, phone: r.phone ?? undefined, termsAcceptedAt: r.terms_accepted_at ? t(r.terms_accepted_at) : null, marketingOptIn: !!r.marketing_opt_in, seeker: r.seeker ?? null, business: r.business ?? null, role: r.role === 'admin' ? 'admin' : 'user', createdAt: t(r.created_at), lastSeen: t(r.last_seen) }
 }
 const toChar = (r: Row): Character => ({ memberId: r.member_id, name: r.name, age: r.age, gender: r.gender, city: r.city ?? '', updatedAt: t(r.updated_at) })
-const toListing = (r: Row): Listing => ({ id: r.id, kind: r.kind, ownerId: r.owner_id, title: r.title, desc: r.description ?? '', price: r.price ?? '', city: r.city ?? '', country: r.country ?? '', attrs: r.attrs ?? {}, imageUrl: r.image_url ?? null, hidden: !!r.hidden, createdAt: t(r.created_at) })
+const toListing = (r: Row): Listing => ({ id: r.id, kind: r.kind, ownerId: r.owner_id, title: r.title, desc: r.description ?? '', price: r.price ?? '', city: r.city ?? '', country: r.country ?? '', attrs: r.attrs ?? {}, imageUrl: r.image_url ?? null, address: r.address ?? '', lat: r.lat ?? null, lng: r.lng ?? null, hidden: !!r.hidden, createdAt: t(r.created_at) })
 const toMessage = (r: Row): Message => ({ id: String(r.id), threadId: r.thread_id, senderId: r.sender_id, text: r.body, lang: r.lang, createdAt: t(r.created_at) })
 const toNotice = (r: Row): Notice => ({ id: r.id, memberId: r.member_id, text: r.text, link: r.link ?? null, read: !!r.read, createdAt: t(r.created_at) })
 
@@ -45,7 +47,9 @@ function fail(error: { message: string; code?: string } | null): void {
 }
 const clean = (q: string) => q.replace(/[,()%*\\]/g, ' ').trim()
 
-export function createSupabaseRepo(url: string, anonKey: string): Repo {
+export function createSupabaseRepo(rawUrl: string, rawKey: string): Repo {
+  // 환경변수에 줄바꿈·공백이 섞여 들어와도 연결되게 한다(키 끝 줄바꿈이 웹소켓 주소에 들어가면 실시간 접속이 401로 거절됨 — 2026-12-10 실서버 점검에서 확인).
+  const url = rawUrl.trim(); const anonKey = rawKey.trim()
   const sb: SupabaseClient = createClient(url, anonKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } })
   const listeners = new Set<() => void>()
   const bump = () => listeners.forEach((l) => l())
@@ -245,7 +249,7 @@ export function createSupabaseRepo(url: string, anonKey: string): Repo {
 
     async createListing(i) {
       if (!i.title.trim()) throw new RepoError('empty')
-      const { data, error } = await sb.from('listings').insert({ owner_id: await uid(), kind: i.kind, title: i.title.trim(), description: i.desc.trim(), price: i.price.trim(), city: i.city.trim(), country: i.country ?? '', attrs: i.attrs ?? {}, image_url: i.imageUrl ?? null }).select().single()
+      const { data, error } = await sb.from('listings').insert({ owner_id: await uid(), kind: i.kind, title: i.title.trim(), description: i.desc.trim(), price: i.price.trim(), city: i.city.trim(), country: i.country ?? '', attrs: i.attrs ?? {}, image_url: i.imageUrl ?? null, address: (i.address ?? '').trim(), lat: i.lat ?? null, lng: i.lng ?? null }).select().single()
       fail(error); bump(); return toListing(data!)
     },
     async listings(q: ListingQuery = {}) {
@@ -253,7 +257,7 @@ export function createSupabaseRepo(url: string, anonKey: string): Repo {
       if (q.kinds?.length) query = query.in('kind', q.kinds)
       if (q.ownerId) query = query.eq('owner_id', q.ownerId)
       if (q.country) query = query.or(`country.eq.${clean(q.country)},country.eq.`)
-      const text = clean(q.query ?? ''); if (text) query = query.or(`title.ilike.%${text}%,description.ilike.%${text}%,city.ilike.%${text}%`)
+      for (const w of tokens(q.query ?? '')) query = query.ilike('search_text', `%${w}%`) // 낱말마다 AND(성조 무시: DB search_text)
       const { data, error } = await query; fail(error); return (data ?? []).map(toListing)
     },
     async listing(id) { const { data, error } = await sb.from('listings').select('*').eq('id', id).maybeSingle(); fail(error); return data ? toListing(data) : null },
@@ -272,9 +276,22 @@ export function createSupabaseRepo(url: string, anonKey: string): Repo {
     async markNoticesRead() { await mutate(async () => sb.from('notices').update({ read: true }).eq('member_id', await uid()).eq('read', false)) },
 
     async uploadImage(file) {
-      validateImage(file); const me = await uid(); const path = imagePath(me, file.name)
+      file = await shrinkImage(file); const me = await uid(); const path = imagePath(me, file.name)
       const up = await sb.storage.from('media').upload(path, file, { contentType: file.type || undefined }); fail(up.error as any)
       return sb.storage.from('media').getPublicUrl(path).data.publicUrl
+    },
+
+    async geocode(address) {
+      const { data } = await sb.auth.getSession(); const token = data.session?.access_token; if (!token) throw new RepoError('not_signed_in')
+      const r = await fetch('/api/geocode', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: JSON.stringify({ address }) }).catch(() => null)
+      if (r?.status === 503) throw new RepoError('unsupported'); if (r?.status === 401) throw new RepoError('not_signed_in'); if (r?.status === 404) throw new RepoError('not_found')
+      const j = r?.ok ? await r.json().catch(() => null) : null; if (!validCoord(j?.lat, j?.lng)) throw new RepoError('unknown'); return { lat: j.lat, lng: j.lng }
+    },
+    async translate(text, to) {
+      const { data } = await sb.auth.getSession(); const token = data.session?.access_token; if (!token) throw new RepoError('not_signed_in')
+      const r = await fetch('/api/translate', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: JSON.stringify({ text, to }) }).catch(() => null)
+      if (r?.status === 503) throw new RepoError('unsupported'); if (r?.status === 401) throw new RepoError('not_signed_in')
+      const j = r?.ok ? await r.json().catch(() => null) : null; if (typeof j?.text !== 'string') throw new RepoError('unknown'); return j.text
     },
 
     async adminReports(): Promise<ReportRow[]> {

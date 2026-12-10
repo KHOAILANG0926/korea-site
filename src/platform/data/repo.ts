@@ -16,7 +16,7 @@ export interface ConversationData { thread: Thread; members: Member[]; messages:
 export interface ReportRow { id: string; reporterId: string; targetKind: string; targetId: string; reason: string; status: string; createdAt: number }
 export interface ProfilePatch { nickname?: string; country?: string; language?: string; nationality?: string; phone?: string; avatarUrl?: string | null; /** true면 지금 약관에 동의한 것으로 기록 */ acceptTerms?: boolean; marketingOptIn?: boolean; bio?: string; seeker?: Member['seeker']; business?: Member['business'] }
 export interface ListingQuery { kinds?: ListingKind[]; query?: string; ownerId?: string; /** 지정하면 그 나라 등록물과 나라 미지정 등록물만 */ country?: string }
-export interface NewListing { kind: ListingKind; title: string; desc: string; price: string; city: string; country?: string; attrs?: Record<string, unknown>; imageUrl?: string | null }
+export interface NewListing { kind: ListingKind; title: string; desc: string; price: string; city: string; country?: string; attrs?: Record<string, unknown>; imageUrl?: string | null; address?: string; lat?: number | null; lng?: number | null }
 export interface PeopleQuery { name?: string; gender?: Gender | ''; city?: string }
 
 /** 저장소는 영역별 인터페이스의 합이다. 서비스(블록)는 필요한 영역만 쓰고, 영역을 나눠 만들거나 시험용 가짜로 바꿀 수 있다. */
@@ -105,6 +105,10 @@ export interface InboxRepo {
 }
 /** 파일 */
 export interface FileRepo { uploadImage(file: File): Promise<string> }
+/** 글 번역(서버 연결 모드에서만 존재. 서버에 번역 키가 없으면 unsupported 오류) */
+export interface TranslateRepo { translate?(text: string, to: string): Promise<string> }
+/** 주소 → 좌표(서버 연결 모드에서만 존재. 서버에 지도 키가 없으면 unsupported, 못 찾으면 not_found) */
+export interface GeoRepo { geocode?(address: string): Promise<{ lat: number; lng: number }> }
 /** 관리자 */
 export interface AdminRepo {
   adminReports(): Promise<ReportRow[]>
@@ -119,4 +123,4 @@ export interface AdminRepo {
   /** until=null이면 정지 해제 */
   adminSuspend(id: string, until: number | null, reason?: string): Promise<void>
 }
-export type Repo = CoreRepo & AccountRepo & PlazaRepo & ChatRepo & SocialRepo & ListingRepo & InboxRepo & FileRepo & AdminRepo
+export type Repo = CoreRepo & AccountRepo & PlazaRepo & ChatRepo & SocialRepo & ListingRepo & InboxRepo & FileRepo & TranslateRepo & GeoRepo & AdminRepo

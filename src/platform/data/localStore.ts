@@ -9,6 +9,7 @@ const ONLINE_MS = 2 * 60 * 1000
 
 export { RepoError as StoreError } from './errors'
 import { RepoError as StoreError } from './errors'
+import { matchesQuery } from './searchText'
 
 let seq = 0
 const newId = (p: string) => `${p}${Date.now().toString(36)}${(seq++).toString(36)}${Math.random().toString(36).slice(2, 6)}`
@@ -22,13 +23,16 @@ export class LocalStore {
     if (session) { const id = session.getItem(SESSION_KEY); if (id) this.state.currentMemberId = id }
   }
   private setCurrent(id: string | null) { this.state.currentMemberId = id; this.session?.setItem(SESSION_KEY, id ?? '') }
+  private lastRaw: string | null = null
   private load(): State {
-    try { const raw = this.storage.getItem(KEY); if (raw) return { ...emptyState(), ...JSON.parse(raw) } } catch { /* 깨진 저장분은 무시 */ }
+    try { const raw = this.storage.getItem(KEY); this.lastRaw = raw; if (raw) return { ...emptyState(), ...JSON.parse(raw) } } catch { /* 깨진 저장분은 무시 */ }
     return emptyState()
   }
   /** 다른 탭에서 바뀐 내용을 다시 읽는다. */
   reload() { const cur = this.state.currentMemberId; this.state = this.load(); if (this.session) this.state.currentMemberId = cur; this.emit() }
-  private save() { this.storage.setItem(KEY, JSON.stringify(this.state)); this.emit() }
+  /** 다른 탭이 저장분을 바꿨으면 먼저 다시 읽는다(탭마다 낡은 상태로 통째로 덮어써 남의 변경이 사라지는 것을 막음). 모든 저장소 호출 앞에서 부른다. */
+  sync() { if (this.storage.getItem(KEY) !== this.lastRaw) this.reload() }
+  private save() { const raw = JSON.stringify(this.state); this.storage.setItem(KEY, raw); this.lastRaw = raw; this.emit() }
   private emit() { this.listeners.forEach((l) => l()) }
   subscribe = (fn: () => void) => { this.listeners.add(fn); return () => { this.listeners.delete(fn) } }
   snapshot = (): State => this.state
@@ -199,14 +203,14 @@ export class LocalStore {
   }
 
   // ── 등록(일자리·생활 공통) ──
-  createListing(input: { kind: ListingKind; title: string; desc: string; price: string; city: string; country?: string; attrs?: Record<string, unknown>; imageUrl?: string | null }): Listing {
+  createListing(input: { kind: ListingKind; title: string; desc: string; price: string; city: string; country?: string; attrs?: Record<string, unknown>; imageUrl?: string | null; address?: string; lat?: number | null; lng?: number | null }): Listing {
     const me = this.requireMe(); this.requireActive(me); if (!input.title.trim()) throw new StoreError('empty')
-    const l: Listing = { id: newId('l'), kind: input.kind, ownerId: me.id, title: input.title.trim(), desc: input.desc.trim(), price: input.price.trim(), city: input.city.trim(), country: input.country ?? '', attrs: input.attrs ?? {}, imageUrl: input.imageUrl ?? null, hidden: false, createdAt: this.now() }
+    const l: Listing = { id: newId('l'), kind: input.kind, ownerId: me.id, title: input.title.trim(), desc: input.desc.trim(), price: input.price.trim(), city: input.city.trim(), country: input.country ?? '', attrs: input.attrs ?? {}, imageUrl: input.imageUrl ?? null, address: (input.address ?? '').trim(), lat: input.lat ?? null, lng: input.lng ?? null, hidden: false, createdAt: this.now() }
     this.state.listings.push(l); this.save(); return l
   }
   listings(kind?: ListingKind, query = ''): Listing[] {
-    const q = query.trim().toLowerCase(); const me = this.state.currentMemberId
-    return this.state.listings.filter((l) => !l.hidden && !this.isBlockedEither(me, l.ownerId) && (!kind || l.kind === kind) && (!q || `${l.title} ${l.desc} ${l.city}`.toLowerCase().includes(q))).sort((a, b) => b.createdAt - a.createdAt)
+    const me = this.state.currentMemberId
+    return this.state.listings.filter((l) => !l.hidden && !this.isBlockedEither(me, l.ownerId) && (!kind || l.kind === kind) && matchesQuery(`${l.title} ${l.desc} ${l.city}`, query)).sort((a, b) => b.createdAt - a.createdAt)
   }
   listing(id: string) { return this.state.listings.find((l) => l.id === id) ?? null }
   hideListing(id: string) { const me = this.requireMe(); const l = this.listing(id); if (l && l.ownerId === me.id) { l.hidden = true; this.save() } }

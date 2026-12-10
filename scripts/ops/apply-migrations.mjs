@@ -48,6 +48,9 @@ export async function diagnoseOnly({ env, fetch: f = fetch, log = console.log })
     roles: "select string_agg(rolname, ',' order by rolname) as v from pg_roles where rolname in ('anon','authenticated','service_role','supabase_realtime_admin','supabase_admin')",
     applied: "select string_agg(version, ',' order by version) as v from supabase_migrations.schema_migrations",
     publications: "select string_agg(pubname, ',') as v from pg_publication",
+    publication_tables: "select string_agg(tablename, ',' order by tablename) as v from pg_publication_tables where pubname = 'supabase_realtime'",
+    realtime_policies: "select string_agg(policyname || ':' || cmd, ',' order by policyname) as v from pg_policies where schemaname = 'realtime' and tablename = 'messages'",
+    realtime_rls: "select relrowsecurity::text as v from pg_class where oid = 'realtime.messages'::regclass",
     server: 'select version() as v',
   }
   for (const [k, sql] of Object.entries(items)) { try { log(`${k}: ${(await q(sql))[0]?.v ?? 'null'}`) } catch (e) { log(`${k}: 조회 실패 ${e.message}`) } }

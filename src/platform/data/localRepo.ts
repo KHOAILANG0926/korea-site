@@ -3,14 +3,14 @@ import { LocalStore, type StorageLike } from './localStore'
 import { RepoError } from './errors'
 import { createLocalRealtime } from './realtime'
 import type { ConversationData, FriendEntry, FriendStatus, ListingQuery, PersonHit, Repo, ReportRow, ThreadSummary } from './repo'
-import { blobToDataUrl, resizeAvatar, validateImage } from './files'
+import { blobToDataUrl, resizeAvatar, shrinkImage } from './files'
 import { isListingRef, listingIdOf } from '../listings/ref'
 import type { Listing, Member } from './types'
 
 export function createLocalRepo(storage: StorageLike, session: StorageLike | null = null, now: () => number = Date.now): Repo & { store: LocalStore } {
   const s = new LocalStore(storage, now, session)
   const needMe = () => { const m = s.me(); if (!m) throw new RepoError('not_signed_in'); return m }
-  const ok = async <T>(fn: () => T): Promise<T> => fn()
+  const ok = async <T>(fn: () => T): Promise<T> => { s.sync(); return fn() }
   const hits = (cs: ReturnType<LocalStore['findPeople']>): PersonHit[] => cs.map((character) => ({ character, online: s.isOnline(character.memberId) }))
   const repo: Repo & { store: LocalStore } = {
     store: s, mode: 'local', realtime: createLocalRealtime(),
@@ -80,7 +80,7 @@ export function createLocalRepo(storage: StorageLike, session: StorageLike | nul
     notices: () => ok(() => s.notices()),
     markNoticesRead: () => ok(() => s.markNoticesRead()),
 
-    uploadImage: (file) => new Promise((resolve, reject) => { try { validateImage(file) } catch (e) { reject(e); return } const r = new FileReader(); r.onload = () => resolve(String(r.result)); r.onerror = () => reject(new RepoError('unknown')); r.readAsDataURL(file) }),
+    uploadImage: async (file) => blobToDataUrl(await shrinkImage(file)),
 
     adminReports: () => ok((): ReportRow[] => s.adminReports()),
     adminResolveReport: (id) => ok(() => s.adminResolveReport(id)),
