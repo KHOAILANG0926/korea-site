@@ -51,6 +51,27 @@ try {
     const bad = await A.c.from('listings').insert({ kind: 'job', title: 'bad', lat: 10 }); ok('좌표가 한쪽만 있으면 DB가 거절', !!bad.error)
   } else console.log('SKIP 검색·위치 점검(마이그레이션 20261214·15 적용 전)')
 
+  // 관리자: 시험 회원 D만 DB로 관리자 지정(운영 관리자 계정은 건드리지 않음) → 권한 변경·정지·해제가 실제 서버 규칙대로 동작
+  const D = await member('d'); await sql(`update public.profiles set role = 'admin' where id = '${D.id}'`)
+  const noRole = await C.c.rpc('admin_set_role', { target: B.id, new_role: 'admin' }); ok('일반 회원의 권한 변경 호출 거절', !!noRole.error)
+  const setRole = await D.c.rpc('admin_set_role', { target: B.id, new_role: 'admin' }); ok('관리자는 권한 부여 가능', !setRole.error)
+  await D.c.rpc('admin_set_role', { target: B.id, new_role: 'user' })
+  const susp = await D.c.rpc('admin_suspend', { target: B.id, p_until: new Date(Date.now() + 3600e3).toISOString(), p_reason: 'live-check' }); ok('관리자 정지 처리', !susp.error)
+  const blocked = await B.c.from('listings').insert({ kind: 'job', title: 'while suspended' }); ok('정지된 회원은 등록 불가', !!blocked.error)
+  await D.c.rpc('admin_suspend', { target: B.id, p_until: null, p_reason: '' })
+  const after = await B.c.from('listings').insert({ kind: 'job', title: `after ${stamp}` }); ok('정지 해제 뒤 등록 가능', !after.error)
+
+  // 이미지·파일(Storage): 본인 폴더 업로드 → 공개 주소로 실제 조회(내용 일치), 남의 폴더·허용 안 된 형식은 거절, 정리
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64'); const path = `${A.id}/live-${stamp}.png`
+  const up = await A.c.storage.from('media').upload(path, png, { contentType: 'image/png' }); ok('Storage 본인 폴더 업로드', !up.error)
+  const pub = A.c.storage.from('media').getPublicUrl(path).data.publicUrl; const dl = await fetch(pub).catch(() => null); const bytes = dl?.ok ? Buffer.from(await dl.arrayBuffer()) : null
+  ok('공개 주소로 조회(비로그인, 내용 일치)', !!bytes && bytes.equals(png) && dl.headers.get('content-type')?.startsWith('image/'))
+  const hijackUp = await B.c.storage.from('media').upload(`${A.id}/hijack-${stamp}.png`, png, { contentType: 'image/png' }); ok('남의 폴더 업로드 거절', !!hijackUp.error)
+  const badType = await A.c.storage.from('media').upload(`${A.id}/live-${stamp}.txt`, Buffer.from('x'), { contentType: 'text/plain' }); ok('허용 안 된 형식(txt) 거절', !!badType.error)
+  const bigUp = await A.c.storage.from('media').upload(`${A.id}/big-${stamp}.png`, Buffer.alloc(5 * 1024 * 1024 + 10), { contentType: 'image/png' }); ok('5MB 초과 거절', !!bigUp.error)
+  const rmOther = await B.c.storage.from('media').remove([path]); const still = await fetch(pub).catch(() => null); ok('남이 지울 수 없음(파일 유지)', !!still?.ok && !(rmOther.data?.length))
+  await A.c.storage.from('media').remove([path])
+
   // 1:1 대화 + 실시간
   const th = await A.c.rpc('open_direct', { other: B.id }); ok('1:1 대화방 생성(open_direct)', !th.error && th.data)
     const got = new Promise((res) => setTimeout(() => res(null), 15000))
