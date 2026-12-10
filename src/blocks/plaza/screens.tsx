@@ -10,7 +10,7 @@ import { errorKey } from '../../platform/ui/errorText'
 
 function CharacterForm() {
   const { t } = useI18n(); const repo = useRepo(); const { me } = useSession()
-  const mine = useAsync((r) => r.myCharacter(), []).data
+  const mine = useAsync((r) => r.myCharacter(), [], { needsLogin: true }).data
   const [f, setF] = useState<{ name: string; age: number; gender: Gender; city: string } | null>(null)
   const v = f ?? { name: mine?.name ?? '', age: mine?.age ?? 20, gender: (mine?.gender ?? 'other') as Gender, city: mine?.city ?? '' }
   return (
@@ -29,7 +29,7 @@ function CharacterForm() {
 
 export function PlazaHome() {
   const { t } = useI18n(); const repo = useRepo(); const nav = useNavigate()
-  const mine = useAsync((r) => r.myCharacter(), []); const online = useAsync((r) => r.onlinePeople(), []); const rooms = useAsync((r) => r.rooms(), [])
+  const mine = useAsync((r) => r.myCharacter(), [], { needsLogin: true }); const online = useAsync((r) => r.onlinePeople(), [], { needsLogin: true }); const rooms = useAsync((r) => r.rooms(), [], { needsLogin: true })
   const [roomName, setRoomName] = useState(''); const [err, setErr] = useState('')
   const go = (p: Promise<unknown>) => p.catch((e) => setErr(t(errorKey(e))))
   return (
@@ -65,7 +65,7 @@ export function People() {
   const { t } = useI18n(); const repo = useRepo(); const nav = useNavigate()
   const [sp] = useSearchParams()
   const [q, setQ] = useState({ name: sp.get('name') ?? '', gender: '' as Gender | '', city: '' }); const [err, setErr] = useState('')
-  const res = useAsync((r) => r.findPeople(q), [q.name, q.gender, q.city])
+  const res = useAsync((r) => r.findPeople(q), [q.name, q.gender, q.city], { needsLogin: true })
   const status = useAsync(async (r) => { const m: Record<string, string> = {}; for (const p of res.data ?? []) m[p.character.memberId] = await r.friendStatus(p.character.memberId); return m }, [res.data])
   const go = (p: Promise<unknown>) => p.catch((e) => setErr(t(errorKey(e))))
   return (

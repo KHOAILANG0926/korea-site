@@ -8,7 +8,7 @@ import MessageText from '../../platform/ui/MessageText'
 import { errorKey } from '../../platform/ui/errorText'
 
 export function Inbox() {
-  const { t } = useI18n(); const threads = useAsync((r) => r.threads(), [])
+  const { t } = useI18n(); const threads = useAsync((r) => r.threads(), [], { needsLogin: true })
   return (
     <Gate>
       <section>
@@ -24,7 +24,7 @@ export function Inbox() {
 
 export function Conversation() {
   const { id = '' } = useParams(); const { t } = useI18n(); const repo = useRepo(); const nav = useNavigate(); const { me } = useSession()
-  const conv = useAsync((r) => r.conversation(id), [id])
+  const conv = useAsync((r) => r.conversation(id), [id], { needsLogin: true })
   const [text, setText] = useState(''); const [note, setNote] = useState(''); const endRef = useRef<HTMLDivElement>(null)
   const count = conv.data?.messages.length ?? 0
   const otherId = conv.data && conv.data.thread.kind !== 'group' ? conv.data.thread.memberIds.find((x) => x !== me?.id) ?? '' : ''

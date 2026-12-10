@@ -35,15 +35,17 @@ export const useRepo = () => ctx().repo
 export const useSession = () => { const { user, me, ready } = ctx(); return { user, me, ready, isAdmin: me?.role === 'admin' } }
 
 /** 저장소에서 읽어 온 값. 데이터가 바뀌면(실시간 포함) 자동으로 다시 읽는다. */
-export function useAsync<T>(fn: (repo: Repo) => Promise<T>, deps: readonly unknown[] = []) {
-  const { repo, version } = ctx()
+/** needsLogin: 로그인 회원 전용 데이터 — 로그아웃 상태면 서버에 묻지 않는다(묻으면 401·권한 없음 안내가 방문자에게 뜸). */
+export function useAsync<T>(fn: (repo: Repo) => Promise<T>, deps: readonly unknown[] = [], opts: { needsLogin?: boolean } = {}) {
+  const { repo, version, me } = ctx(); const skip = !!opts.needsLogin && !me
   const [s, setS] = useState<{ data: T | undefined; loading: boolean; error: Error | null }>({ data: undefined, loading: true, error: null })
   const fnRef = useRef(fn); fnRef.current = fn
   const run = useCallback(() => {
     let alive = true
+    if (skip) { setS({ data: undefined, loading: false, error: null }); return () => { alive = false } }
     fnRef.current(repo).then((data) => { if (alive) setS({ data, loading: false, error: null }) }, (error: Error) => { reportError(error); if (alive) setS((p) => ({ data: p.data, loading: false, error })) })
     return () => { alive = false }
-  }, [repo]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [repo, skip]) // eslint-disable-line react-hooks/exhaustive-deps
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => run(), [run, version, ...deps])
   return s

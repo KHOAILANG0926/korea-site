@@ -109,5 +109,10 @@ try {
   const csub = await new Promise((r) => cch.subscribe((s) => { if (['SUBSCRIBED', 'CHANNEL_ERROR', 'TIMED_OUT', 'CLOSED'].includes(s)) r(s) })); ok('제3자는 신호 채널 구독 거절', csub !== 'SUBSCRIBED')
   for (const c of [bch, ach, cch]) await c.unsubscribe()
 } catch (e) { console.error('오류:', e.message); results.push(false) }
-finally { if (emails.length) await sql(`delete from auth.users where email in (${emails.map((e) => `'${e}'`).join(',')})`).catch((e) => console.error('시험 회원 정리 실패:', e.message)) }
+finally {
+  if (emails.length) {
+    try { const del = await sql(`delete from auth.users where email in (${emails.map((e) => `'${e}'`).join(',')}) returning id`); console.log(`시험 회원 정리: ${del?.length ?? 0}/${emails.length}명 삭제`) }
+    catch (e) { console.error('시험 회원 정리 실패:', e.message) }
+  }
+}
 process.exit(results.length && results.every(Boolean) ? 0 : 1)
