@@ -51,6 +51,16 @@ try {
     const bad = await A.c.from('listings').insert({ kind: 'job', title: 'bad', lat: 10 }); ok('좌표가 한쪽만 있으면 DB가 거절', !!bad.error)
   } else console.log('SKIP 검색·위치 점검(마이그레이션 20261214·15 적용 전)')
 
+  // 관리자: 시험 회원 D만 DB로 관리자 지정(운영 관리자 계정은 건드리지 않음) → 권한 변경·정지·해제가 실제 서버 규칙대로 동작
+  const D = await member('d'); await sql(`update public.profiles set role = 'admin' where id = '${D.id}'`)
+  const noRole = await C.c.rpc('admin_set_role', { target: B.id, new_role: 'admin' }); ok('일반 회원의 권한 변경 호출 거절', !!noRole.error)
+  const setRole = await D.c.rpc('admin_set_role', { target: B.id, new_role: 'admin' }); ok('관리자는 권한 부여 가능', !setRole.error)
+  await D.c.rpc('admin_set_role', { target: B.id, new_role: 'user' })
+  const susp = await D.c.rpc('admin_suspend', { target: B.id, p_until: new Date(Date.now() + 3600e3).toISOString(), p_reason: 'live-check' }); ok('관리자 정지 처리', !susp.error)
+  const blocked = await B.c.from('listings').insert({ kind: 'job', title: 'while suspended' }); ok('정지된 회원은 등록 불가', !!blocked.error)
+  await D.c.rpc('admin_suspend', { target: B.id, p_until: null, p_reason: '' })
+  const after = await B.c.from('listings').insert({ kind: 'job', title: `after ${stamp}` }); ok('정지 해제 뒤 등록 가능', !after.error)
+
   // 이미지·파일(Storage): 본인 폴더 업로드 → 공개 주소로 실제 조회(내용 일치), 남의 폴더·허용 안 된 형식은 거절, 정리
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64'); const path = `${A.id}/live-${stamp}.png`
   const up = await A.c.storage.from('media').upload(path, png, { contentType: 'image/png' }); ok('Storage 본인 폴더 업로드', !up.error)
