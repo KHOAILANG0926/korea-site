@@ -1,3 +1,12 @@
-const tok = process.env.VERCEL_TOKEN, team = 'team_48tvt6TTdvSNgfLZLMM3bcRi'
-const r = await fetch(`https://api.vercel.com/v9/projects/prj_dknSvxfFPs0q3ZvWseuM4fg5e1wG/env?teamId=${team}`, { headers: { Authorization: `Bearer ${tok}` } }); const j = await r.json()
-console.log('환경변수', j.envs.map((e) => `${e.key}[${e.target.join('/')},${e.type}]`).join(' '))
+import { createClient } from '@supabase/supabase-js'
+const { SUPABASE_ACCESS_TOKEN: token, SUPABASE_ANON_KEY: anon } = process.env; const ref = 'wuorkrreiryqrfhajgwz', url = `https://${ref}.supabase.co`, site = 'https://korea-site-psi.vercel.app'
+const sql = async (query) => { const r = await fetch(`https://api.supabase.com/v1/projects/${ref}/database/query`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ query }) }); const j = await r.json(); if (!r.ok) throw new Error(JSON.stringify(j).slice(0, 200)); return j }
+const stamp = Date.now(), email = `live-api-${stamp}@mailinator.com`, pw = `Pw-${stamp}-x!`; let uid
+try {
+  const rows = await sql(`with u as (insert into auth.users (instance_id,id,aud,role,email,encrypted_password,email_confirmed_at,raw_app_meta_data,raw_user_meta_data,created_at,updated_at,confirmation_token,recovery_token,email_change_token_new,email_change) values ('00000000-0000-0000-0000-000000000000',gen_random_uuid(),'authenticated','authenticated','${email}',extensions.crypt('${pw}',extensions.gen_salt('bf')),now(),'{"provider":"email","providers":["email"]}','{"nickname":"Lapi"}',now(),now(),'','','','') returning id,email) insert into auth.identities (id,user_id,provider_id,identity_data,provider,last_sign_in_at,created_at,updated_at) select gen_random_uuid(),id,id::text,jsonb_build_object('sub',id::text,'email',email,'email_verified',true),'email',now(),now(),now() from u returning user_id`); uid = rows[0].user_id
+  const c = createClient(url, anon.trim(), { auth: { persistSession: false } }); const { data, error } = await c.auth.signInWithPassword({ email, password: pw }); if (error) throw error
+  const h = { Authorization: `Bearer ${data.session.access_token}`, 'Content-Type': 'application/json' }
+  const tr = await fetch(`${site}/api/translate`, { method: 'POST', headers: h, body: JSON.stringify({ text: '안녕하세요, 일자리를 찾고 있습니다.', to: 'vi' }) }); console.log('번역', tr.status, (await tr.text()).slice(0, 160))
+  const ge = await fetch(`${site}/api/geocode`, { method: 'POST', headers: h, body: JSON.stringify({ address: 'Gyeongbokgung Palace, Seoul' }) }); console.log('위치', ge.status, (await ge.text()).slice(0, 200))
+  const za = await fetch(`${site}/api/zalo-token`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }); console.log('zalo함수', za.status, (await za.text()).slice(0, 120))
+} finally { if (uid) console.log('시험 회원 정리', (await sql(`delete from auth.users where id='${uid}' returning id`)).length) }

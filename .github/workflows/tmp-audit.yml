@@ -6,9 +6,9 @@ jobs:
   audit:
     runs-on: ubuntu-latest
     env:
-      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
       SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
       REF: wuorkrreiryqrfhajgwz
     steps:
       - uses: actions/checkout@v4
-      - run: node scripts/tmp-audit.mjs
+      - run: npm ci --silent && node scripts/tmp-audit.mjs
