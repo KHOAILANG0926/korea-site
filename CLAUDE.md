@@ -75,6 +75,11 @@
 ## 8. 작업 등급·완료 정의
 - **FAST/NORMAL**(일반 수정): 구현 → 검증 → PR → 검사 → 병합 → 운영 배포 → 운영 화면 확인까지 한 번에. 중간에 "배포해도 될까요?" 묻지 않는다.
 - **STRICT**(별도 승인): 운영 DB 구조 변경, 데이터 삭제·대량 수정, 인증·권한, 비밀값, 결제, 되돌리기 어려운 변경.
+- **승인 구분(Lee 판단 필요 여부, 경로로 판정 — 새 승인 시스템 없음, 기존 GitHub Approve·CODEOWNERS 그대로)**:
+  - **STRICT = Lee Approve 필요**: `supabase/migrations/**`(구조·RLS·권한·함수·정책)·`supabase/tests/*_production_check.sql` / `.github/workflows/**`(권한·트리거·배포·비밀값 사용) / `api/**`(서버 함수·비밀값) / `scripts/ops/**`(운영 DB·서버에 쓰는 도구) / 인증·권한 코드(`src/platform/auth/**`, 역할·정지 규칙) / `CLAUDE.md`·`AGENTS.md`·`CODEOWNERS`·`docs/decisions/**` / 확정 메인 디자인.
+  - **일반 = Approve 없이 필수 검사(ci·deploy) 통과 뒤 AI가 병합**: 위에 해당하지 않는 화면·기능·시험·문서·체크리스트 변경. 병합 뒤 운영 배포·운영 점검(live-check)까지 확인해 보고한다.
+  - 한 PR에 STRICT 파일이 하나라도 있으면 그 PR은 STRICT. 애매하면 STRICT로 본다. 일반 변경과 STRICT 변경은 가능하면 PR을 나눠 일반 쪽이 승인 대기에 막히지 않게 한다.
+  - PR 본문 「실제 병합 차단 사유」에 STRICT 해당 경로를 적는다(템플릿 한 줄).
 - 완료 = 코드 작성이 아니라 **운영 배포 + 실제 화면 검사 통과**. 상태를 구분해 보고: 구현 → 검증 → master 반영 → 운영 배포 → 운영 확인.
 - GitHub에 없는 변경은 완료가 아니다. 승인된 데모의 소스가 GitHub에 없으면 다음 작업을 시작하지 않는다.
 
