@@ -1,5 +1,7 @@
 name: tmp-prod-screens
-on: workflow_dispatch
+on:
+  push:
+    branches: [tmp/prod-screens]
 jobs:
   shots:
     runs-on: ubuntu-latest
@@ -8,7 +10,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
+      - run: npm i --no-save playwright && npx playwright install --with-deps chromium
       - name: 운영 화면 캡처(읽기 전용)
         run: |
           cat > shots.mjs <<'JS'
