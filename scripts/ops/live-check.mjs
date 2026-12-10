@@ -63,7 +63,7 @@ try {
   // 1:1 대화 + 실시간
   const th = await A.c.rpc('open_direct', { other: B.id }); ok('1:1 대화방 생성(open_direct)', !th.error && th.data)
   await probeWs('1.0.0'); await probeWs('2.0.0')
-  const cu = B.c.realtime.endPointURL().replace(anon, '<anon>'); console.log(`  (클라이언트 접속 주소: ${cu})`); await probeWs('client', B.c.realtime.endPointURL().replace(/^wss:/, 'https:'))
+  const cu = B.c.realtime.endpointURL().replace(anon, '<anon>'); console.log(`  (클라이언트 접속 주소: ${cu})`); await probeWs('client', B.c.realtime.endpointURL().replace(/^wss:/, 'https:'))
   const got = new Promise((res) => setTimeout(() => res(null), 15000))
   let resolveMsg; const msgSeen = new Promise((r) => (resolveMsg = r))
   const ch = B.c.channel('live-msgs').on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, (p) => resolveMsg(p.new)).subscribe((st, err) => console.log(`  (변경 알림 구독 상태: ${st}${err ? ' — ' + err.message + ' ' + JSON.stringify({ t: err.cause?.type, m: err.cause?.message, c: err.cause?.code, e: String(err.cause?.error?.message ?? ''), ctor: err.cause?.constructor?.name }) : ''})`))
