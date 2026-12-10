@@ -92,3 +92,7 @@ jobs:
           dc=$(curl -sS -o /dev/null -w '%{http_code}' "$URL/chat/x"); echo "하위 경로 새로고침 HTTP $dc"
           [ "$jc" = "200" ] && [ "$dc" = "200" ] || { echo "::error::스크립트 $jc / 하위경로 $dc"; exit 1; }
           echo "### 접속 확인: 메인·스크립트·하위 경로 모두 200 ($URL)" >> "$GITHUB_STEP_SUMMARY"
+          # 서버 함수(Zalo 로그인)가 실제로 배포됐는지: 화면 파일(HTML)이 아니라 JSON 오류(값 없음 400/500, 설정 없음 500)가 와야 한다.
+          zc=$(curl -sS -o z.json -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{}' "$URL/api/zalo-token"); zt=$(head -c 1 z.json)
+          echo "Zalo 서버 함수 HTTP $zc"; [ "$zt" = "{" ] || { echo "::error::/api/zalo-token 이 함수로 배포되지 않았습니다(HTML 응답)"; exit 1; }
+          echo "- Zalo 서버 함수 배포 확인: HTTP $zc $(jq -r '.error' z.json)" >> "$GITHUB_STEP_SUMMARY"

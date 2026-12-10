@@ -8,11 +8,13 @@ export interface ThreadSummary { thread: Thread; title: string; otherId: string 
 export interface FriendEntry { member: Member; status: 'pending-in' | 'pending-out' | 'accepted' }
 export type FriendStatus = 'none' | FriendEntry['status']
 /** 가입 때 함께 받는 공통 회원 정보(필수: 사는 나라·사용 언어. 나머지는 선택). */
-export interface SignUpExtra { country: string; language: string; nationality?: string; phone?: string; avatar?: File | null }
+export interface SignUpExtra { country: string; language: string; nationality?: string; phone?: string; avatar?: File | null; marketing?: boolean }
+/** 계정 화면에 보여 줄 로그인 정보(이메일·로그인 방식·메일 확인 여부) */
+export interface AuthInfo { email: string | null; providers: string[]; emailConfirmed: boolean }
 export interface PersonHit { character: Character; online: boolean }
 export interface ConversationData { thread: Thread; members: Member[]; messages: Message[] }
 export interface ReportRow { id: string; reporterId: string; targetKind: string; targetId: string; reason: string; status: string; createdAt: number }
-export interface ProfilePatch { nickname?: string; country?: string; language?: string; nationality?: string; phone?: string; avatarUrl?: string | null; /** true면 지금 약관에 동의한 것으로 기록 */ acceptTerms?: boolean; bio?: string; seeker?: Member['seeker']; business?: Member['business'] }
+export interface ProfilePatch { nickname?: string; country?: string; language?: string; nationality?: string; phone?: string; avatarUrl?: string | null; /** true면 지금 약관에 동의한 것으로 기록 */ acceptTerms?: boolean; marketingOptIn?: boolean; bio?: string; seeker?: Member['seeker']; business?: Member['business'] }
 export interface ListingQuery { kinds?: ListingKind[]; query?: string; ownerId?: string; /** 지정하면 그 나라 등록물과 나라 미지정 등록물만 */ country?: string }
 export interface NewListing { kind: ListingKind; title: string; desc: string; price: string; city: string; country?: string; attrs?: Record<string, unknown>; imageUrl?: string | null }
 export interface PeopleQuery { name?: string; gender?: Gender | ''; city?: string }
@@ -36,7 +38,18 @@ export interface AccountRepo {
   updatePassword(password: string): Promise<void>
   /** 프로필 사진 바꾸기(null이면 기본 아바타로). 올리기 전에 작게 줄인다. */
   setAvatar(file: File | null): Promise<void>
+  /** 계정 관리 */
+  authInfo(): Promise<AuthInfo | null>
+  resendConfirmation(email: string): Promise<void>
+  /** 새 이메일로 확인 메일을 보낸다(확인 전까지 기존 이메일 유지). */
+  changeEmail(email: string): Promise<void>
+  /** 모든 기기에서 로그아웃 */
+  signOutEverywhere(): Promise<void>
+  /** 본인 계정과 연결된 자료를 모두 지운다(되돌릴 수 없음). */
+  deleteAccount(): Promise<void>
   signOut(): Promise<void>
+  /** Zalo 로그인(Zalo 앱 설정 VITE_ZALO_APP_ID가 있는 서버 모드에서만 존재). 시작은 Zalo 화면으로 이동, finish는 돌아온 code로 세션을 열고 돌아갈 경로를 돌려준다. */
+  zalo?: { start(redirectTo?: string): Promise<void>; finish(code: string | null, state: string | null): Promise<string | undefined> }
   localMembers?(): Promise<Member[]>
   localSwitch?(id: string): Promise<void>
   me(): Promise<Member | null>

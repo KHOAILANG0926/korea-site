@@ -18,6 +18,8 @@ export interface Member {
   phone?: string
   /** 약관 동의 시각. 서버 모드에서 비어 있으면 첫 로그인 때 받는다. */
   termsAcceptedAt?: number | null
+  /** 마케팅 수신 동의(선택, 기본 거부) */
+  marketingOptIn?: boolean
   seeker: { headline: string; visa: string } | null
   business: { name: string } | null
   /** 권한(관리자는 DB의 profiles.role로만 정해진다) */

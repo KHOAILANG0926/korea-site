@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { COUNTRIES, LANGS, languageName, regionName, useI18n } from '../i18n'
 import type { Lang } from '../i18n'
 import Avatar from '../ui/Avatar'
+import PhoneField from './PhoneField'
 
-export interface ProfileForm { nickname: string; country: string; language: Lang; nationality: string; phone: string; avatar: File | null; terms: boolean }
+export interface ProfileForm { nickname: string; country: string; language: Lang; nationality: string; dial: string; phone: string; avatar: File | null; terms: boolean; age14: boolean; marketing: boolean }
 
 /** 가입·프로필 완성 화면이 같이 쓰는 입력 칸(공통 회원 정보). 한 곳에서 고치면 두 화면이 같이 바뀐다. */
 export default function ProfileFields({ v, set, showTerms = true, avatarUrl }: { v: ProfileForm; set: (p: Partial<ProfileForm>) => void; showTerms?: boolean; avatarUrl?: string | null }) {
@@ -28,8 +30,21 @@ export default function ProfileFields({ v, set, showTerms = true, avatarUrl }: {
         <label>{t('auth.language')} *<select data-testid="language" value={v.language} onChange={(e) => set({ language: e.target.value as Lang })}>{LANGS.map((l) => <option key={l} value={l}>{languageName(language, l)}</option>)}</select></label>
       </div>
       <label>{t('auth.nationality')}<select data-testid="nationality" value={v.nationality} onChange={(e) => set({ nationality: e.target.value })}><option value="">{t('auth.nationalityNone')}</option>{COUNTRIES.map((c) => <option key={c} value={c}>{regionName(language, c)}</option>)}</select></label>
-      <label>{t('auth.phone')}<input data-testid="phone" type="tel" inputMode="tel" autoComplete="tel" maxLength={30} value={v.phone} onChange={(e) => set({ phone: e.target.value })} /><small className="muted">{t('auth.phoneNote')}</small></label>
-      {showTerms && <label className="pf-terms"><input data-testid="terms" type="checkbox" checked={v.terms} onChange={(e) => set({ terms: e.target.checked })} /><span>{t('auth.terms')}</span></label>}
+      <PhoneField dial={v.dial} local={v.phone} onChange={(x) => set({ dial: x.dial, phone: x.local })} />
+      {showTerms && <Consents v={v} set={set} />}
+    </>
+  )
+}
+
+/** 약관·만 14세·마케팅 동의(가입·프로필 완성 공통). 필수 2개, 선택 1개. */
+export function Consents({ v, set }: { v: Pick<ProfileForm, 'terms' | 'age14' | 'marketing'>; set: (p: Partial<ProfileForm>) => void }) {
+  const { t } = useI18n()
+  return (
+    <>
+      <label className="pf-terms"><input data-testid="terms" type="checkbox" checked={v.terms} onChange={(e) => set({ terms: e.target.checked })} /><span>{t('auth.terms')}</span></label>
+      <div className="pf-links"><Link to="/terms" target="_blank">{t('auth.viewTerms')}</Link><Link to="/privacy" target="_blank">{t('auth.viewPrivacy')}</Link></div>
+      <label className="pf-terms"><input data-testid="age14" type="checkbox" checked={v.age14} onChange={(e) => set({ age14: e.target.checked })} /><span>{t('auth.age14')}</span></label>
+      <label className="pf-terms"><input data-testid="marketing" type="checkbox" checked={v.marketing} onChange={(e) => set({ marketing: e.target.checked })} /><span>{t('auth.marketing')}</span></label>
     </>
   )
 }

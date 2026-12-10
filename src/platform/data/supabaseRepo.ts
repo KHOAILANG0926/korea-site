@@ -5,6 +5,7 @@ import { RepoError, type RepoErrorCode } from './errors'
 import type { ConversationData, FriendEntry, FriendStatus, ListingQuery, PersonHit, Repo, ReportRow, ThreadSummary } from './repo'
 import { blobToDataUrl, imagePath, resizeAvatar, validateImage } from './files'
 import { reportError } from './errorBus'
+import { sanitizeInternalRedirect } from '../auth/redirect'
 import { isListingRef, listingIdOf } from '../listings/ref'
 import type { Character, Listing, Member, Message, Notice, Thread } from './types'
 
@@ -14,17 +15,28 @@ const t = (v: unknown) => (v ? Date.parse(String(v)) : 0)
 const ONLINE_MS = 2 * 60 * 1000
 
 function toMember(r: Row): Member {
-  return { id: r.id, nickname: r.nickname, country: r.country, language: r.language, bio: r.bio ?? '', nationality: r.nationality ?? undefined, avatarUrl: r.avatar_url ?? null, phone: r.phone ?? undefined, termsAcceptedAt: r.terms_accepted_at ? t(r.terms_accepted_at) : null, seeker: r.seeker ?? null, business: r.business ?? null, role: r.role === 'admin' ? 'admin' : 'user', createdAt: t(r.created_at), lastSeen: t(r.last_seen) }
+  return { id: r.id, nickname: r.nickname, country: r.country, language: r.language, bio: r.bio ?? '', nationality: r.nationality ?? undefined, avatarUrl: r.avatar_url ?? null, phone: r.phone ?? undefined, termsAcceptedAt: r.terms_accepted_at ? t(r.terms_accepted_at) : null, marketingOptIn: !!r.marketing_opt_in, seeker: r.seeker ?? null, business: r.business ?? null, role: r.role === 'admin' ? 'admin' : 'user', createdAt: t(r.created_at), lastSeen: t(r.last_seen) }
 }
 const toChar = (r: Row): Character => ({ memberId: r.member_id, name: r.name, age: r.age, gender: r.gender, city: r.city ?? '', updatedAt: t(r.updated_at) })
 const toListing = (r: Row): Listing => ({ id: r.id, kind: r.kind, ownerId: r.owner_id, title: r.title, desc: r.description ?? '', price: r.price ?? '', city: r.city ?? '', country: r.country ?? '', attrs: r.attrs ?? {}, imageUrl: r.image_url ?? null, hidden: !!r.hidden, createdAt: t(r.created_at) })
 const toMessage = (r: Row): Message => ({ id: String(r.id), threadId: r.thread_id, senderId: r.sender_id, text: r.body, lang: r.lang, createdAt: t(r.created_at) })
 const toNotice = (r: Row): Notice => ({ id: r.id, memberId: r.member_id, text: r.text, link: r.link ?? null, read: !!r.read, createdAt: t(r.created_at) })
 
+/** 로그인·가입 오류를 화면이 고르는 코드로 바꾼다(Supabase 오류 코드/문구 기준). */
+function authFail(error: { message: string; code?: string; status?: number } | null): void {
+  if (!error) return
+  const c = error.code ?? ''; const m = (error.message ?? '').toLowerCase()
+  if (c === 'invalid_credentials' || m.includes('invalid login')) throw new RepoError('invalid_credentials')
+  if (c === 'email_not_confirmed' || m.includes('not confirmed')) throw new RepoError('email_not_confirmed')
+  if (c === 'over_request_rate_limit' || c === 'over_email_send_rate_limit' || error.status === 429 || m.includes('rate limit')) throw new RepoError('rate_limited')
+  if (c === 'weak_password' || m.includes('password should')) throw new RepoError('weak_password')
+  if (c === 'same_password' || m.includes('different from the old')) throw new RepoError('same_password')
+  fail(error)
+}
 function fail(error: { message: string; code?: string } | null): void {
   if (!error) return
   const m = error.message ?? ''
-  const known: RepoErrorCode[] = ['not_signed_in', 'blocked', 'self', 'not_found', 'empty', 'forbidden']
+  const known: RepoErrorCode[] = ['last_admin', 'not_signed_in', 'blocked', 'self', 'not_found', 'empty', 'forbidden']
   const hit = known.find((k) => m.includes(k))
   if (hit) throw new RepoError(hit)
   if (error.code === '42501' || /row-level security|permission denied/i.test(m)) throw new RepoError('forbidden', m)
@@ -49,6 +61,7 @@ export function createSupabaseRepo(url: string, anonKey: string): Repo {
   }
   sb.auth.onAuthStateChange(() => bump())
 
+  const zaloAppId = (import.meta.env as Record<string, string | undefined>).VITE_ZALO_APP_ID
   const PENDING_AVATAR = 'gh_pending_avatar'
   const uploadAvatarBlob = async (b: Blob): Promise<void> => {
     const me = await uid(); const path = `${me}/avatar-${Date.now()}.jpg`
@@ -108,27 +121,60 @@ export function createSupabaseRepo(url: string, anonKey: string): Repo {
 
     async session() { const { data } = await sb.auth.getSession(); const u = data.session?.user; return u ? { id: u.id, email: u.email ?? null } : null },
     async signInGoogle() { const { error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: window.location.origin } }); fail(error) },
-    async signInEmail(email, password) { const { error } = await sb.auth.signInWithPassword({ email, password }); fail(error); bump() },
+    async signInEmail(email, password) { const { error } = await sb.auth.signInWithPassword({ email, password }); authFail(error); bump() },
     async signUpEmail(email, password, nickname, extra) {
-      const data0: Row = { nickname, terms: 'true', ...(extra ? { country: extra.country, language: extra.language, nationality: extra.nationality || undefined, phone: extra.phone || undefined } : {}) }
-      const { data, error } = await sb.auth.signUp({ email, password, options: { data: data0, emailRedirectTo: window.location.origin } }); fail(error); bump()
+      const data0: Row = { nickname, terms: 'true', ...(extra?.marketing ? { marketing: 'true' } : {}), ...(extra ? { country: extra.country, language: extra.language, nationality: extra.nationality || undefined, phone: extra.phone || undefined } : {}) }
+      const { data, error } = await sb.auth.signUp({ email, password, options: { data: data0, emailRedirectTo: window.location.origin } }); authFail(error); bump()
       if (extra?.avatar) {
         // 메일 확인 전에는 로그인 상태가 아니라 올릴 수 없다 → 줄인 사진을 이 기기에 잠시 두었다가 첫 로그인 때 올린다.
         try { const b = await resizeAvatar(extra.avatar); if (data.session) await uploadAvatarBlob(b); else localStorage.setItem(PENDING_AVATAR, await blobToDataUrl(b)) } catch (e) { reportError(e) }
       }
       return data.session ? 'signed-in' : 'confirm-email'
     },
-    async requestPasswordReset(email) { const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: `${window.location.origin}/auth/reset` }); fail(error) },
-    async updatePassword(password) { const { error } = await sb.auth.updateUser({ password }); fail(error); bump() },
+    async requestPasswordReset(email) { const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: `${window.location.origin}/auth/reset` }); authFail(error) },
+    async updatePassword(password) { const { error } = await sb.auth.updateUser({ password }); authFail(error); bump() },
+    async authInfo() {
+      const { data } = await sb.auth.getUser(); const u = data.user; if (!u) return null
+      const providers = [...new Set((u.identities ?? []).map((i) => i.provider))]
+      return { email: u.email?.endsWith('@zalo.invalid') ? null : (u.email ?? null), providers, emailConfirmed: !!u.email_confirmed_at }
+    },
+    async resendConfirmation(email) { const { error } = await sb.auth.resend({ type: 'signup', email, options: { emailRedirectTo: window.location.origin } }); authFail(error) },
+    async changeEmail(email) { const { error } = await sb.auth.updateUser({ email }, { emailRedirectTo: window.location.origin }); authFail(error) },
+    async signOutEverywhere() { await sb.auth.signOut({ scope: 'global' }); bump() },
+    async deleteAccount() { const { error } = await sb.rpc('delete_my_account'); fail(error); try { await sb.auth.signOut({ scope: 'local' }) } catch { /* 계정이 이미 없어 로그아웃 호출이 실패해도 무방 */ } bump() },
     async setAvatar(file) {
       if (!file) { await mutate(async () => sb.from('profiles').update({ avatar_url: null }).eq('id', await uid())); return }
       await uploadAvatarBlob(await resizeAvatar(file)); bump()
     },
     async signOut() { await sb.auth.signOut(); bump() },
+    // Zalo 로그인(JOBI 구현 재사용: PKCE + state, 서버 /api/zalo-token이 코드를 교환하고 1회용 토큰을 준다). 설정이 없으면 이 기능은 없다.
+    zalo: {
+      async start(redirectTo) {
+        if (!zaloAppId) throw new RepoError('unsupported', 'zalo not configured') // 설정 전: 버튼은 보이되 안내만 한다
+        const rnd = (n: number) => crypto.getRandomValues(new Uint8Array(n))
+        const b64 = (u: Uint8Array) => btoa(String.fromCharCode(...u)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '')
+        const verifier = b64(rnd(32)); const state = Array.from(rnd(16), (b) => b.toString(16).padStart(2, '0')).join('')
+        sessionStorage.setItem('zalo_cv', verifier); sessionStorage.setItem('zalo_state', state)
+        const safe = sanitizeInternalRedirect(redirectTo); if (safe) sessionStorage.setItem('zalo_redirect', safe); else sessionStorage.removeItem('zalo_redirect')
+        const challenge = b64(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))))
+        window.location.href = `https://oauth.zaloapp.com/v4/permission?app_id=${zaloAppId}&redirect_uri=${encodeURIComponent(`${window.location.origin}/zalo-callback`)}&code_challenge=${challenge}&code_challenge_method=S256&state=${state}`
+      },
+      async finish(code, returned) {
+        const verifier = sessionStorage.getItem('zalo_cv'); const saved = sessionStorage.getItem('zalo_state'); const back = sanitizeInternalRedirect(sessionStorage.getItem('zalo_redirect'))
+        for (const k of ['zalo_cv', 'zalo_state', 'zalo_redirect']) sessionStorage.removeItem(k) // 1회용 값은 읽는 즉시 지운다
+        if (!zaloAppId) throw new RepoError('unsupported', 'zalo not configured')
+        if (!returned || !saved || returned !== saved || !code || !verifier) throw new RepoError('forbidden', 'zalo state')
+        const r = await fetch('/api/zalo-token', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code, code_verifier: verifier, app_id: zaloAppId }) })
+        const d = (await r.json()) as { hashed_token?: string; error?: string }
+        if (!d.hashed_token) throw new RepoError('unknown', d.error ?? 'zalo token')
+        const { error } = await sb.auth.verifyOtp({ token_hash: d.hashed_token, type: 'magiclink' }); fail(error); bump()
+        return back
+      },
+    },
     async me() { const { data } = await sb.auth.getSession(); const id = data.session?.user.id; if (!id) return null; await flushPendingAvatar(); const r = await sb.from('profiles').select('*').eq('id', id).maybeSingle(); fail(r.error); return r.data ? (await withSuspensions([toMember(r.data)]))[0] : null },
     async member(id) { return (await members([id])).get(id) ?? null },
     async updateProfile(p) {
-      const patch: Row = {}; const col: Record<string, string> = { avatarUrl: 'avatar_url', acceptTerms: 'terms_accepted_at' }
+      const patch: Row = {}; const col: Record<string, string> = { avatarUrl: 'avatar_url', acceptTerms: 'terms_accepted_at', marketingOptIn: 'marketing_opt_in' }
       for (const [k, v] of Object.entries(p)) if (v !== undefined) patch[col[k] ?? k] = k === 'acceptTerms' ? (v ? new Date().toISOString() : null) : v
       const me = await uid(); await mutate(() => sb.from('profiles').update(patch).eq('id', me))
     },
