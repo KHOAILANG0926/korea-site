@@ -55,7 +55,7 @@ try {
   const th = await A.c.rpc('open_direct', { other: B.id }); ok('1:1 대화방 생성(open_direct)', !th.error && th.data)
   const got = new Promise((res) => setTimeout(() => res(null), 15000))
   let resolveMsg; const msgSeen = new Promise((r) => (resolveMsg = r))
-  const ch = B.c.channel('live-msgs').on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, (p) => resolveMsg(p.new)).subscribe()
+  const ch = B.c.channel('live-msgs').on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, (p) => resolveMsg(p.new)).subscribe((st, err) => console.log(`  (변경 알림 구독 상태: ${st}${err ? ' — ' + err.message : ''})`))
   await new Promise((r) => setTimeout(r, 2500))
   const send = await A.c.from('messages').insert({ thread_id: th.data, body: 'hello-live' }); ok('A 메시지 전송', !send.error)
   const rt = await Promise.race([msgSeen, got]); ok('B가 실시간으로 수신(다른 연결)', rt?.body === 'hello-live')
@@ -66,7 +66,7 @@ try {
   // 통화 신호 채널: 참여자끼리 broadcast 수신, 제3자는 구독 거절
   const topic = `thread:${th.data}`; let signal = null
   const bch = B.c.channel(topic, { config: { private: true } }).on('broadcast', { event: 'signal' }, (m) => (signal = m.payload))
-  const bsub = await new Promise((r) => bch.subscribe((s) => { if (['SUBSCRIBED', 'CHANNEL_ERROR', 'TIMED_OUT', 'CLOSED'].includes(s)) r(s) })); ok('참여자 B 신호 채널 구독', bsub === 'SUBSCRIBED')
+  const bsub = await new Promise((r) => bch.subscribe((s, err) => { if (['SUBSCRIBED', 'CHANNEL_ERROR', 'TIMED_OUT', 'CLOSED'].includes(s)) { if (err) console.log(`  (신호 채널 상태: ${s} — ${err.message})`); r(s) } })); ok('참여자 B 신호 채널 구독', bsub === 'SUBSCRIBED')
   const ach = A.c.channel(topic, { config: { private: true } })
   await new Promise((r) => ach.subscribe((s) => { if (s === 'SUBSCRIBED') r() }))
   await ach.send({ type: 'broadcast', event: 'signal', payload: { type: 'offer', ping: stamp } })
