@@ -47,7 +47,9 @@ function fail(error: { message: string; code?: string } | null): void {
 }
 const clean = (q: string) => q.replace(/[,()%*\\]/g, ' ').trim()
 
-export function createSupabaseRepo(url: string, anonKey: string): Repo {
+export function createSupabaseRepo(rawUrl: string, rawKey: string): Repo {
+  // 환경변수에 줄바꿈·공백이 섞여 들어와도 연결되게 한다(키 끝 줄바꿈이 웹소켓 주소에 들어가면 실시간 접속이 401로 거절됨 — 2026-12-10 실서버 점검에서 확인).
+  const url = rawUrl.trim(); const anonKey = rawKey.trim()
   const sb: SupabaseClient = createClient(url, anonKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } })
   const listeners = new Set<() => void>()
   const bump = () => listeners.forEach((l) => l())
