@@ -14,7 +14,7 @@ async function member(tag) {
   const email = `live-${tag}-${stamp}@mailinator.com`
   const c = createClient(url, anon, { auth: { persistSession: false } })
   const { data, error } = await c.auth.signUp({ email, password: pw, options: { data: { nickname: `L${tag}` } } })
-  if (error) throw error
+  if (error) throw new Error(`가입 실패(${error.status ?? '?'} ${error.code ?? ''}): ${error.message}`)
   if (!data.session) throw new Error('가입 직후 로그인되지 않음(이메일 확인이 켜져 있음)')
   return { id: data.user.id, c }
 }
