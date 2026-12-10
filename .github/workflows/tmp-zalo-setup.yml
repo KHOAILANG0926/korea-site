@@ -1,0 +1,23 @@
+name: tmp-zalo-setup
+on:
+  push:
+    branches: ['tmp/zalo-setup']
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Vercel 환경변수 현황 + VITE_SUPABASE_URL 등록 + Supabase 키 조회 권한 확인(값은 출력하지 않음)
+        env:
+          VT: ${{ secrets.VERCEL_TOKEN }}
+          ST: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          REF: wuorkrreiryqrfhajgwz
+          PID: prj_dknSvxfFPs0q3ZvWseuM4fg5e1wG
+          TEAM: team_48tvt6TTdvSNgfLZLMM3bcRi
+        run: |
+          echo "--- Vercel env(이름·대상만)"
+          curl -sS "https://api.vercel.com/v9/projects/$PID/env?teamId=$TEAM" -H "Authorization: Bearer $VT" | jq -r '.envs[]|[.key,(.target|join(",")),.type]|@tsv'
+          echo "--- VITE_SUPABASE_URL 등록(공개 주소, 없을 때만)"
+          if curl -sS "https://api.vercel.com/v9/projects/$PID/env?teamId=$TEAM" -H "Authorization: Bearer $VT" | jq -e '.envs[]|select(.key=="VITE_SUPABASE_URL")' >/dev/null; then echo "이미 있음"; else
+            code=$(curl -sS -o r.json -w '%{http_code}' -X POST "https://api.vercel.com/v10/projects/$PID/env?teamId=$TEAM" -H "Authorization: Bearer $VT" -H 'Content-Type: application/json' -d "{\"key\":\"VITE_SUPABASE_URL\",\"value\":\"https://$REF.supabase.co\",\"type\":\"plain\",\"target\":[\"production\",\"preview\"]}"); echo "등록 HTTP $code"; [ "$code" = "200" ] || jq -r '.error.message' r.json; fi
+          echo "--- Supabase api-keys 조회 권한"
+          code=$(curl -sS -o k.json -w '%{http_code}' "https://api.supabase.com/v1/projects/$REF/api-keys" -H "Authorization: Bearer $ST"); echo "HTTP $code"; [ "$code" = "200" ] && jq -r '.[]|.name' k.json || jq -r '.message // .' k.json | head -c 200
