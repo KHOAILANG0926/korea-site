@@ -60,6 +60,10 @@ try {
   const send = await A.c.from('messages').insert({ thread_id: th.data, body: 'hello-live' }); ok('A 메시지 전송', !send.error)
   const rt = await Promise.race([msgSeen, got]); ok('B가 실시간으로 수신(다른 연결)', rt?.body === 'hello-live')
   await B.c.removeChannel(ch)
+  const nts = await B.c.from('notices').select('id,text').eq('member_id', B.id); ok('메시지가 상대에게 알림으로 쌓임(notices)', (nts.data?.length ?? 0) >= 1)
+  const fav = await B.c.from('favorites').insert({ member_id: B.id, ref: `listing:${ins.data.id}` }); const favRead = await B.c.from('favorites').select('ref').eq('ref', `listing:${ins.data.id}`)
+  ok('관심 저장·조회(favorites)', !fav.error && favRead.data?.length === 1)
+  const favOther = await A.c.from('favorites').select('ref').eq('ref', `listing:${ins.data.id}`); ok('남의 관심 목록은 못 봄', !favOther.data?.length)
   const cRead = await C.c.from('messages').select('id').eq('thread_id', th.data); ok('제3자는 대화 못 읽음', !cRead.data?.length)
   const cSend = await C.c.from('messages').insert({ thread_id: th.data, body: 'intrude' }); ok('제3자는 전송 불가', !!cSend.error)
 
