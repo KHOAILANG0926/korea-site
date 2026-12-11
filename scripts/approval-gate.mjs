@@ -3,6 +3,7 @@
 // 저장소가 달라 import할 수 없어 복사했다(JOBI 쪽 변경 없음). JOBI 판정이 바뀌면 이 복사본을 같은 PR에서 맞춘다. JOBI 전용 부분(앱 화면·공고 정책 데이터·ops SQL·의존성·덧대기 등록부·GitHub App 토큰)은 가져오지 않았다.
 // 판정: 하나라도 해당하면 Lee의 현재 커밋 Approve가 있어야 병합하고, 해당이 없으면 필수 검사(checks·deploy) 통과 뒤 자동 병합한다.
 // 승인 요청은 필수 검사가 모두 통과한 뒤에만 한다. 변경 내용을 못 받은 것은 위험이 아니라 대기다(승인 요청 아님). 새 승인 시스템은 없다(기존 GitHub Approve·ci·deploy).
+import { spawnSync } from 'node:child_process'
 import { readFileSync, existsSync } from 'node:fs'
 
 export const OWNER = 'KHOAILANG0926'
@@ -263,6 +264,9 @@ export async function runPr(repo, number) {
     console.log(`PR #${number}: 병합됨 ${m.sha.slice(0, 7)}`)
     // GITHUB_TOKEN 병합은 push 트리거 배포를 깨우지 않으므로 배포를 직접 부른다(workflow_dispatch는 허용됨).
     await gh(`/repos/${repo}/actions/workflows/vercel-deploy.yml/dispatches`, { method: 'POST', body: JSON.stringify({ ref: 'master' }) })
+    // 작업 그룹(JOBI와 같은 방식): 병합은 그룹 완료가 아니다 — 승인·병합 기록을 남기고 풀린 다음 항목을 실행 가능으로 둔다. 실패해도 병합 결과는 그대로.
+    const wg = spawnSync(process.execPath, [new URL('./work-group.mjs', import.meta.url).pathname, 'after-merge', '--repo', repo, '--pr', String(number)], { encoding: 'utf8', env: { ...process.env, GH_TOKEN: process.env.GITHUB_TOKEN } })
+    console.log(String(wg.stdout || '').trim() || String(wg.stderr || '').trim())
   } else console.log(`PR #${number}: 병합 보류 — ${m?.message ?? '알 수 없음'}`)
 }
 
