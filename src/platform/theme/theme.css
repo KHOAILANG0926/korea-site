@@ -147,3 +147,14 @@ label { display:block; margin:8px 0; font-size:14px } label input,label select {
 .chip.on { background:var(--primary); border-color:var(--primary); color:var(--primary-ink) }
 .lcard { position:relative; padding-right:52px } .lcard .lt { color:var(--ink); font-size:17px; text-decoration:none } .lcard .lm { display:block; color:var(--muted); margin:4px 0 } .lcard .lp { font-weight:700; margin:6px 0 0 } .lcard .lfav { position:absolute; top:10px; right:10px; background:transparent; color:var(--primary); font-size:22px; padding:4px 8px }
 .lb-count { margin:4px 0; font-weight:700 }
+
+/* 일자리 목록: 알바몬 구조(제목줄·지도 기본·칩·건수·카드) */
+.jb-bar { display:flex; align-items:center; gap:4px } .jb-bar h2 { flex:1; margin:0; font-size:22px } .jb-ic { background:transparent; color:var(--ink); padding:6px; border:0; display:inline-flex }
+.lb-map { height:200px; border-radius:14px; overflow:hidden; margin:10px 0; background:#e8efe6 }
+.chip-ic { border-radius:50% !important; padding:7px 10px }
+.jb-count { display:flex; justify-content:space-between; align-items:center; padding:8px 2px; border-bottom:1px solid var(--line); color:var(--muted) } .jb-count b { color:var(--ink) }
+.jb-list { list-style:none; padding:0; margin:0 } .jb-card { padding:14px 2px; border-bottom:1px solid var(--line) }
+.jb-top { display:flex; align-items:center; gap:8px } .jb-co { flex:1; color:var(--muted); font-size:14px } .jb-ago { color:#1565c0; font-size:13px } .jb-star { background:transparent; color:var(--muted); font-size:22px; padding:0 4px }
+.jb-title { display:block; color:var(--ink); font-weight:700; font-size:17px; text-decoration:none; margin:4px 0 } .jb-meta { margin:2px 0 8px; color:var(--muted); font-size:14px }
+.jb-bot { display:flex; justify-content:space-between; align-items:center; gap:8px; color:var(--muted); font-size:14px } .jb-bot em { font-style:normal; color:#d84315; font-weight:700 }
+.jb-apply { border:1px solid var(--ink); color:var(--ink); border-radius:999px; padding:6px 14px; text-decoration:none; font-size:14px; white-space:nowrap }

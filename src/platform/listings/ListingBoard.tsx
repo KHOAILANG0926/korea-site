@@ -1,5 +1,7 @@
-import { useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import React, { useState } from 'react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { lazyRetry } from '../ui/lazyRetry'
+import { Icon } from '../ui/icons'
 import { useAsync } from '../data/provider'
 import { useFavorites } from './useFavorites'
 import { useKindDef } from '../blocks'
@@ -8,9 +10,12 @@ import { useI18n, type TextKey } from '../i18n'
 import { errorKey } from '../ui/errorText'
 import { distanceLabel, sortByDistance, type Coord } from '../geo/geo'
 
+const ListingMap = lazyRetry(() => import('../geo/ListingMap'))
+const ago = (ms: number, lang: string) => { const m = Math.max(1, Math.round((Date.now() - ms) / 60000)); const f = new Intl.RelativeTimeFormat(lang, { numeric: 'always', style: 'narrow' }); return m < 60 ? f.format(-m, 'minute') : m < 1440 ? f.format(-Math.round(m / 60), 'hour') : f.format(-Math.round(m / 1440), 'day') }
+
 /** 일자리·생활이 같이 쓰는 등록물 목록. 서비스는 종류(kinds)와 주소만 다르다. */
-export default function ListingBoard({ kinds, basePath, titleKey }: { kinds: ListingKind[]; basePath: string; titleKey: TextKey; noteKey?: TextKey }) {
-  const { t } = useI18n(); const fav = useFavorites(); const kindOf = useKindDef(); const kindName = (k: string) => t(kindOf(k)?.labelKey ?? k)
+export default function ListingBoard({ kinds, basePath, titleKey, variant }: { kinds: ListingKind[]; basePath: string; titleKey: TextKey; variant?: 'job' }) {
+  const { t, language } = useI18n(); const nav = useNavigate(); const [searching, setSearching] = useState(false); const fav = useFavorites(); const kindOf = useKindDef(); const kindName = (k: string) => t(kindOf(k)?.labelKey ?? k)
   const [sp] = useSearchParams(); const k0 = sp.get('kind') as ListingKind | null
   const [kind, setKind] = useState<ListingKind | ''>(k0 && kinds.includes(k0) ? k0 : ''); const [q, setQ] = useState(''); const [msg, setMsg] = useState(''); const [here, setHere] = useState<Coord | null>(null); const [city, setCity] = useState('')
   const items = useAsync((r) => r.listings({ kinds: kind ? [kind] : kinds, query: q }), [kind, q, kinds.join()])
@@ -18,6 +23,38 @@ export default function ListingBoard({ kinds, basePath, titleKey }: { kinds: Lis
   const inCity = city ? all.filter((l) => l.city === city) : all
   const shown = here ? sortByDistance(inCity, here) : inCity.map((l) => ({ ...l, km: null as number | null }))
   const nearby = () => { if (here) { setHere(null); return } navigator.geolocation?.getCurrentPosition((p) => setHere({ lat: p.coords.latitude, lng: p.coords.longitude }), () => setMsg(t('geo.denied'))) ?? setMsg(t('geo.denied')) }
+  if (variant === 'job') return (
+    <section className="jb">
+      <div className="jb-bar"><h2>{t(titleKey)}</h2>
+        <button type="button" className="jb-ic" aria-label={t('home.search')} onClick={() => setSearching((v) => !v)}>{Icon.search({ size: 24 })}</button>
+        <Link className="jb-ic" to={`/${basePath}/new`} data-testid="listing-new" aria-label={t('listing.new')}>{Icon.plus({ size: 24 })}</Link>
+      </div>
+      {searching && <input className="lb-search" data-testid="listing-search" autoFocus placeholder={t('home.search')} value={q} onChange={(e) => setQ(e.target.value)} />}
+      {!searching && <input className="sr-only" data-testid="listing-search" value={q} onChange={(e) => setQ(e.target.value)} />}
+      <React.Suspense fallback={<div className="lb-map" />}><ListingMap items={shown} onPick={(id) => nav(`/${basePath}/${id}`)} /></React.Suspense>
+      <div className="chips" data-testid="listing-chips">
+        <span className="chip chip-ic" aria-hidden="true">⚙</span>
+        <select className={`chip${city ? ' on' : ''}`} value={city} onChange={(e) => setCity(e.target.value)} aria-label={t('listing.city')}>
+          <option value="">{t('listing.city')}</option>{cities.map((c) => <option key={c} value={c}>{c}</option>)}
+        </select>
+        {'geolocation' in navigator && <button type="button" className={`chip${here ? ' on' : ''}`} data-testid="listing-nearby" onClick={nearby}>📍 {t('geo.nearby')}</button>}
+      </div>
+      <div className="jb-count"><b data-testid="listing-count">{shown.length} {t('listing.unit')}</b><span>{here ? t('geo.nearby') : t('listing.latest')} ▾</span></div>
+      {msg && <p className="muted">{msg}</p>}
+      {items.loading && <p className="muted">{t('common.loading')}</p>}
+      {!items.loading && shown.length === 0 && <p className="muted" data-testid="listing-empty">{t('common.none')}</p>}
+      <ul className="jb-list">{shown.map((l) => (
+        <li key={l.id} className="jb-card" data-testid="listing">
+          <div className="jb-top"><span className="jb-co">{kindName(l.kind)}</span><span className="jb-ago">{ago(l.createdAt, language)}</span>
+            <button type="button" className="jb-star" aria-label="favorite" onClick={() => { fav.toggle(l.id).catch((e) => setMsg(t(errorKey(e)))) }}>{fav.has(l.id) ? '★' : '☆'}</button></div>
+          <Link className="jb-title" to={`/${basePath}/${l.id}`} data-testid="listing-link">{l.title}</Link>
+          {l.desc && <p className="jb-meta">{l.desc.slice(0, 60)}</p>}
+          <div className="jb-bot"><span>{[l.city, l.km !== null ? distanceLabel(l.km) : ''].filter(Boolean).join(' · ')}{l.city && l.price ? ' · ' : ''}<em>{l.price}</em></span>
+            <Link className="jb-apply" to={`/${basePath}/${l.id}`}>{t('listing.inquire')}</Link></div>
+        </li>
+      ))}</ul>
+    </section>
+  )
   return (
     <section>
       <div className="lb-head"><h2>{t(titleKey)}</h2><Link className="btn" to={`/${basePath}/new`} data-testid="listing-new">＋ {t('listing.new')}</Link></div>
