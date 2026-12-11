@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 // @ts-expect-error mjs
-import { classify, decide, leeApprovedAt, reportMismatch, declaredFiles, approvalCommentAction } from './approval-gate.mjs'
+import { classify, decide, leeApprovedAt, forbiddenFindings, approvalCommentAction } from './approval-gate.mjs'
 
 const patch = (add: string[], rem: string[] = []) => ['@@ -1,1 +1,1 @@', ...rem.map((l) => `-${l}`), ...add.map((l) => `+${l}`)].join('\n')
 const file = (filename: string, add: string[], rem: string[] = [], status = 'modified') => ({ filename, status, patch: patch(add, rem) })
@@ -69,22 +69,21 @@ describe('Lee 승인 판정(JOBI leeApprovedAt 그대로)', () => {
   it('승인 뒤 철회·작성자가 Lee면 무효', () => { expect(leeApprovedAt([r('APPROVED', 'a1'), r('DISMISSED', 'a1', '2026-12-11T01:00:00Z')], 'a1', 'bot')).toBe(false); expect(leeApprovedAt([r('APPROVED', 'a1')], 'a1', 'KHOAILANG0926')).toBe(false) })
 })
 
-describe('보고와 실제 코드 불일치면 승인 요청·병합 차단(필수 검사 통과와 별도 판정)', () => {
-  const files = [file('CLAUDE.md', ['a']), file('scripts/x.mjs', ['b'])]
-  const ok = '- 변경 파일: CLAUDE.md, `scripts/x.mjs`'
-  it('보고 줄 해석·일치', () => { expect(declaredFiles(ok)).toEqual(['CLAUDE.md', 'scripts/x.mjs']); expect(reportMismatch(ok, files)).toEqual([]) })
-  it('보고에만 있는 파일 / 실제로 바뀌었는데 보고에 없는 파일 / 보고 줄 없음', () => {
-    expect(reportMismatch('- 변경 파일: CLAUDE.md, scripts/x.mjs, src/y.ts', files)[0]).toContain('실제 변경에 없음')
-    expect(reportMismatch('- 변경 파일: CLAUDE.md', files)[0]).toContain('보고에 없음')
-    expect(reportMismatch('설명만', files)[0]).toContain('보고 줄이 없어')
+describe('핵심 금지 패턴이 추가되면 승인 요청·병합 차단(필수 검사 통과와 별도 판정)', () => {
+  const bad = (line: string) => [file('.github/workflows/claude-task.yml', [line])]
+  it('환경변수 전체 복호화 조회', () => expect(forbiddenFindings(bad('curl "https://api.vercel.com/v10/projects/p/env?decrypt=true&teamId=t"'))[0]).toContain('전체 복호화'))
+  it('키를 GITHUB_ENV로 전달', () => expect(forbiddenFindings(bad('echo "KEY=$k" >> "$GITHUB_ENV"'))[0]).toContain('GITHUB_ENV'))
+  it('기존 Vercel 변수 삭제', () => expect(forbiddenFindings(bad('vercel env rm SUPABASE_SERVICE_ROLE_KEY production --yes'))[0]).toContain('삭제'))
+  it('안전한 형태(id 한 건 조회·단계 출력·env update)와 주석 줄·삭제된 줄은 걸리지 않음', () => {
+    for (const l of ['curl "$api/v1/projects/p/env/$eid?teamId=t"', 'echo "key=$k" >> "$GITHUB_OUTPUT"', 'vercel env update X --environment production --yes', '# decrypt=true 는 쓰지 않음 /env?decrypt=true']) expect(forbiddenFindings(bad(l))).toEqual([])
+    expect(forbiddenFindings([file('a.yml', [], ['curl /env?decrypt=true'])])).toEqual([])
   })
-  it('검사가 모두 통과해도 불일치면 승인 요청을 하지 않고 실패 상태', () => {
-    const d = decide({ files, checks: green, ctx: ctx(), body: '- 변경 파일: CLAUDE.md' })
-    expect(d.askLee).toBe(false); expect(d.state).toBe('failure'); expect(d.mergeable).toBe(false); expect(d.text).toContain('보고와 실제 코드 불일치')
+  it('검사가 모두 통과해도 금지 패턴이면 승인 요청을 하지 않고 실패 상태', () => {
+    const d = decide({ files: bad('curl "https://x/env?decrypt=true"'), checks: green, ctx: ctx() })
+    expect(d.askLee).toBe(false); expect(d.state).toBe('failure'); expect(d.mergeable).toBe(false); expect(d.text).toContain('금지 패턴')
   })
-  it('Lee가 승인했어도 불일치면 병합하지 않음', () => { expect(decide({ files, checks: green, approvedAtHead: true, ctx: ctx(), body: 'x' }).mergeable).toBe(false) })
-  it('일치하면 기존대로 승인 요청', () => { const d = decide({ files, checks: green, ctx: ctx(), body: ok }); expect(d.askLee).toBe(true); expect(d.mismatch).toEqual([]) })
-  it('일반 변경(승인 불필요)은 보고 줄이 없어도 막지 않음', () => { expect(decide({ files: [file('docs/INGEST.md', ['a'])], checks: green, ctx: ctx(), body: '' }).mergeable).toBe(true) })
+  it('Lee가 승인했어도 금지 패턴이면 병합하지 않음', () => { expect(decide({ files: bad('x >> "$GITHUB_ENV" # key'), checks: green, approvedAtHead: true, ctx: ctx() }).mergeable).toBe(false) })
+  it('일반 변경은 영향 없음', () => { expect(decide({ files: [file('docs/INGEST.md', ['a'])], checks: green, ctx: ctx() }).mergeable).toBe(true) })
 })
 
 describe('같은 커밋 중복 승인 요청 차단', () => {

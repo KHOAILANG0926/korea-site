@@ -220,14 +220,14 @@ export function stopGate(repo) {
 }
 
 /** 세션이 끝났거나 종료 게이트가 3번 막은 뒤에도 실행 가능 항목이 남은 그룹을 큐(task-pickup)가 이어받게 한다: `ai-task` 라벨이 없으면 붙인다(라벨 이벤트·3시간 예약·운영 배포 성공 뒤가 집는다).
- *  실행 주체는 Claude 세션이 아니라 GitHub Actions의 기존 작업 큐다. 이미 진행 중(`ai-task-running`)이거나 같은 그룹을 가리키는 열린 PR이 있으면 건드리지 않는다. */
+ *  실행 주체는 Claude 세션이 아니라 GitHub Actions의 기존 작업 큐다. 같은 그룹을 가리키는 열린 PR(승인 대기 포함)이 있어도 건너뛰지 않는다 — 대기 항목은 실행 가능에서 이미 빠져 있고, 독립 항목은 계속 진행한다. 이미 진행 중(`ai-task-running`)이면 건드리지 않는다. */
 export function resume(repo) {
   const out = []
   for (const g of listOpen(repo, 'work-group')) {
     const n = names(g)
     if (n.includes('ai-task') || n.includes('ai-task-running') || n.includes('ai-task-hold')) continue
     const s = groupState(repo, g)
-    if (s.execCount === 0 || openPrsLinking(repo, g.number).length) continue
+    if (s.execCount === 0) continue
     call('POST', `repos/${repo}/issues/${g.number}/labels`, { labels: ['ai-task'] })
     out.push(`#${g.number} 실행 가능 ${s.execCount}건 → 큐에 되돌림`)
   }
@@ -285,8 +285,6 @@ export function pickable(repo, number) {
     if (prs.length) return { code: 5, why: `#${number}: 이미 열린 PR ${prs.map((n) => '#' + n).join(', ')}가 이 이슈를 가리킴 — 같은 일을 또 시작하지 않음` }
     return { code: 0, why: `#${number}: 단독 작업` }
   }
-  const prs = openPrsLinking(repo, number)
-  if (prs.length) return { code: 5, why: `그룹 #${number}: 이미 열린 PR ${prs.map((n) => '#' + n).join(', ')}가 이 그룹을 가리킴 — 같은 일을 또 시작하지 않음` }
   const s = groupState(repo, issue)
   // 실행 가능 항목도 막힌 항목도 없는데(운영 검증만 남음) 맨 위 커밋의 운영 검사가 이미 성공했으면 일을 시작하지 않고 그 자리에서 닫는다(후속 커밋에 밀려 완료 판정을 놓친 그룹을 큐가 다시 열지 않게)
   if (s.execCount === 0 && s.ev.waiting.length === 0) {

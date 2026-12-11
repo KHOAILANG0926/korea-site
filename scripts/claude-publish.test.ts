@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 // @ts-expect-error mjs
-import { withChangedFiles, forbiddenPath, secretFinding, mentionFinding, markerFinding, stripComments, checkPrText, checkPatchSummary, checkMessage, numstatFiles, logOnlyChange, noPrIssueComment, prRequest, main } from './claude-publish.mjs'
+import { forbiddenPath, secretFinding, mentionFinding, markerFinding, stripComments, checkPrText, checkPatchSummary, checkMessage, numstatFiles, logOnlyChange, noPrIssueComment, prRequest, main } from './claude-publish.mjs'
 
 describe('금지 경로', () => {
   it.each(['.github/workflows/x.yml', 'scripts/approval-gate.mjs', 'scripts/work-group.mjs', 'scripts/claude-publish.mjs', 'scripts/sandbox-run.sh', 'scripts/deploy-success-pickup.sh', 'supabase/migrations/1.sql', 'docs/decisions/ko/1.md', '.claude/settings.json', 'CLAUDE.md', 'AGENTS.md', '.env.local', 'vercel.json', '.gitattributes', 'a/../b', '/etc/x', '.claude-out/pr.md'])('%s 거절', (p) => expect(forbiddenPath(p)).toBe(true))
@@ -87,9 +87,3 @@ describe('게시 단계 전체 흐름(dry-run)', () => {
   })
 })
 
-describe('PR 본문의 변경 파일 보고는 실제 커밋 목록으로 덮어씀', () => {
-  it('Claude가 쓴 줄을 믿지 않고 실제 목록으로 교체', () => {
-    const t = withChangedFiles('설명\n- 변경 파일: 거짓.ts\n끝', ['a.ts', 'b/c.md'])
-    expect(t).toContain('- 변경 파일: a.ts, b/c.md'); expect(t).not.toContain('거짓.ts')
-  })
-})

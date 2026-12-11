@@ -141,10 +141,10 @@ describe('작업 큐 착수 판정(pickable)', () => {
     const ok = { issues: [grp(1, '- [ ] x'), plain(5, '브랜드 채용관 로고 확보 확대', '- 작업 그룹: 없음')], pulls: [] }; ok.issues[0].title = '브랜드 채용관 로고 확보'
     expect(setup(ok).run('pickable', '--issue', '5').status).toBe(0)
   })
-  it('그룹 이슈: 실행 가능 항목이 있으면 시작(0), 막힌 것만 남으면 시작 안 함(5), 이미 열린 PR이 가리키면 시작 안 함(5)', () => {
+  it('그룹 이슈: 실행 가능 항목이 있으면 시작(0), 막힌 것만 남으면 시작 안 함(5), 같은 그룹을 가리키는 열린 PR(승인 대기)이 있어도 독립 항목이 있으면 시작(0 — 자동 재개를 건너뛰지 않음)', () => {
     expect(setup({ issues: [grp(1, '- [ ] 할 일')], pulls: [] }).run('pickable', '--issue', '1').status).toBe(0)
     expect(setup({ issues: [grp(1, '- [x] a\n- [ ] 승인 (대기: 대표 #9)')], pulls: [{ number: 9, state: 'open', merged: false }] }).run('pickable', '--issue', '1').status).toBe(5)
-    expect(setup({ issues: [grp(1, '- [ ] 할 일')], pulls: [{ number: 4, state: 'open', merged: false, body: '- 작업 그룹: #1', labels: [], head: { sha: 'x' } }] }).run('pickable', '--issue', '1').status).toBe(5)
+    expect(setup({ issues: [grp(1, '- [ ] 할 일')], pulls: [{ number: 4, state: 'open', merged: false, body: '- 작업 그룹: #1', labels: [], head: { sha: 'x' } }] }).run('pickable', '--issue', '1').status).toBe(0)
   })
   it('순수 판정: 통합·보류·별개 선언, PR 본문 그룹 연결', () => {
     expect(splitDecision({ number: 2, title: '아무 관계 없는 작업', body: '' }, [{ number: 1, title: '브랜드 채용관 로고 확보' }]).action).toBe('ok')
@@ -175,6 +175,10 @@ describe('작업 연속성: 순차·독립 진행(범위), 자동 재개, 반복
     const r = both.run('stop-gate'); expect(r.status).toBe(2); expect(r.stdout).toContain('독립 일'); expect(r.stdout).not.toMatch(/^작업 그룹 #1 그룹 1: - \[ \] 같은 파일/m)
     const only = setup({ issues: [grp(1, '- [ ] 같은 파일 (범위: scripts/approval-gate.mjs)')], pulls: [pr], files })
     const r2 = only.run('stop-gate'); expect(r2.status).toBe(0); expect(r2.stdout).toContain('순차')
+  })
+  it('resume: 같은 그룹을 가리키는 열린 PR이 있어도 실행 가능 항목이 있으면 큐에 되돌림', () => {
+    const t = setup({ issues: [grp(1, '- [ ] 독립 일\n- [ ] 승인 (대기: 대표 #4)')], pulls: [{ number: 4, state: 'open', merged: false, body: '- 작업 그룹: #1', labels: [], head: { sha: 'x' } }] })
+    expect(t.run('resume').stdout).toContain('#1'); expect(t.st().issues[0].labels.map((l: { name: string }) => l.name)).toContain('ai-task')
   })
   it('resume: 실행 가능 항목이 남은 그룹을 큐(ai-task)에 되돌림 — 이미 라벨이 있거나 대기뿐이면 건드리지 않음', () => {
     const t = setup({ issues: [grp(1, '- [ ] 해야 할 일'), grp(2, '- [ ] 승인 (대기: 대표 #9)'), grp(3, '- [ ] 또 일', ['work-group', 'ai-task'])], pulls: [{ number: 9, state: 'open', merged: false }] })

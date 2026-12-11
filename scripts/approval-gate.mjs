@@ -192,20 +192,23 @@ export function classify(files, ctx) {
   return { manual, pending }
 }
 
-/** PR 본문의 `- 변경 파일: a, b` 보고 줄 → 경로 목록(없으면 null). */
-export function declaredFiles(body) {
-  const m = String(body ?? '').match(/^\s*(?:[-*]\s+)?변경 파일[:：]\s*(.+)$/m)
-  return m ? [...new Set(m[1].split(/[,，]/).map((x) => x.replace(/[`'"]/g, '').trim()).filter(Boolean))] : null
-}
-/** 보고(PR 본문)와 실제 변경 파일(GitHub 파일 목록)의 불일치. 비어 있으면 일치. 판정은 AI의 설명이 아니라 GitHub가 준 diff 파일 목록과의 대조다. */
-export function reportMismatch(body, files) {
-  const declared = declaredFiles(body)
-  if (!declared) return ['PR 본문에 `- 변경 파일: …` 보고 줄이 없어 실제 변경과 대조할 수 없음']
-  const actual = files.map((f) => f.filename)
+/** 핵심 금지 패턴(추가된 줄만): 이전 검토에서 지적된 비밀키 취급 결함의 재유입을 막는다. 파일 이름 대조가 아니라 실제 코드 내용 검사다.
+ *  ① 환경변수 전체 복호화 조회 ② 키·토큰을 GITHUB_ENV로 모든 이후 단계에 전달 ③ 기존 Vercel 변수 삭제. 걸리면 승인 요청·병합을 막는다. */
+export const FORBIDDEN_PATTERNS = [
+  { re: /\/env\?[^"'\s]*decrypt=true/, why: '환경변수 전체 복호화 조회(decrypt=true) — 필요한 변수 한 건만 id로 조회' },
+  { re: /(key|token|secret)[^\n]*>>\s*"?\$\{?GITHUB_ENV|>>\s*"?\$\{?GITHUB_ENV[^\n]*(key|token|secret)/i, why: '키·토큰을 GITHUB_ENV로 전달(이후 모든 단계에 노출) — 단계 출력으로 필요한 단계에만' },
+  { re: /vercel(@\S+)?\s+env\s+(rm|remove)\b/, why: '기존 Vercel 변수 삭제 — 갱신은 env update' },
+]
+export function forbiddenFindings(files = []) {
   const out = []
-  const claimedOnly = declared.filter((d) => !actual.includes(d)); if (claimedOnly.length) out.push(`보고에는 있으나 실제 변경에 없음: ${claimedOnly.slice(0, 5).join(', ')}`)
-  const unreported = actual.filter((a) => !declared.includes(a)); if (unreported.length) out.push(`실제로 바뀌었으나 보고에 없음: ${unreported.slice(0, 5).join(', ')}`)
-  return out
+  for (const f of files) {
+    if (/\.test\.[mc]?[jt]sx?$/.test(f.filename)) continue  // 시험 파일의 예시 문자열은 대상 아님(실제 코드·워크플로만)
+    for (const line of String(f.patch ?? '').split('\n')) {
+      if (!line.startsWith('+') || line.startsWith('+++') || /^\+\s*(#|\/\/)/.test(line)) continue
+      for (const p of FORBIDDEN_PATTERNS) if (p.re.test(line)) out.push(`${f.filename}: ${p.why}`)
+    }
+  }
+  return [...new Set(out)]
 }
 /** 같은 커밋에 승인 요청을 한 번만: 같은 내용(커밋 포함)이면 건너뜀, 다른 커밋이면 기존 댓글을 고침(새 알림 없음), 경합으로 생긴 중복 댓글은 지움. */
 export function approvalCommentAction(comments, body, marker = '<!-- approval-gate -->') {
@@ -216,25 +219,25 @@ export function approvalCommentAction(comments, body, marker = '<!-- approval-ga
 }
 
 /** 판정. checks = 이름 → 결론. 승인 요청(askLee)은 필수 검사가 모두 통과한 뒤에만. */
-export function decide({ files, labels = [], draft = false, approvedAtHead = false, checks = {}, required = ['checks', 'deploy'], ctx, body }) {
+export function decide({ files, labels = [], draft = false, approvedAtHead = false, checks = {}, required = ['checks', 'deploy'], ctx }) {
   const { manual, pending } = classify(files, ctx)
   if (labels.includes('needs-lee')) manual.push({ n: 0, why: '`needs-lee` 라벨(Lee 결정 대기)' })
   const needsLee = manual.length > 0
   const failed = required.filter((r) => checks[r] && checks[r] !== 'success' && checks[r] !== 'pending')
   const waiting = required.filter((r) => !checks[r] || checks[r] === 'pending')
   const checksGreen = !failed.length && !waiting.length
-  // 보고 대조(승인 대상 PR만): body는 실행기가 항상 넘긴다. 불일치면 승인 요청·병합을 모두 막는다.
-  const mismatch = needsLee && body !== undefined ? reportMismatch(body, files) : []
-  const askLee = needsLee && !approvedAtHead && checksGreen && !pending.length && !mismatch.length
+  // 핵심 금지 패턴이 추가된 PR은 승인 요청·병합을 모두 막는다(필수 검사 통과와 별도 판정).
+  const forbidden = forbiddenFindings(files)
+  const askLee = needsLee && !approvedAtHead && checksGreen && !pending.length && !forbidden.length
   let state; let text
-  if (pending.length) { state = 'pending'; text = `판정 대기(승인 요청 아님): ${pending[0]}` }
-  else if (mismatch.length) { state = 'failure'; text = `보고와 실제 코드 불일치 — 승인 요청 차단: ${mismatch[0]}` }
+  if (forbidden.length) { state = 'failure'; text = `금지 패턴 — 승인 요청 차단: ${forbidden[0]}` }
+  else if (pending.length) { state = 'pending'; text = `판정 대기(승인 요청 아님): ${pending[0]}` }
   else if (failed.length) { state = 'failure'; text = `필수 검사 실패: ${failed.join(', ')} — 승인 요청 전에 고침` }
   else if (waiting.length) { state = 'pending'; text = `필수 검사 대기(통과 뒤 ${needsLee ? 'Lee Approve 요청' : '자동 병합'}): ${waiting.join(', ')}` }
   else if (needsLee && !approvedAtHead) { state = 'pending'; text = `Lee Approve 필요(${[...new Set(manual.map((m) => m.n))].join('·')}): ${manual[0].why}` }
   else { state = 'success'; text = needsLee ? 'Lee Approve 확인됨' : '승인 불필요(일반 변경) — 필수 검사 통과, 자동 병합' }
   const mergeable = state === 'success' && !draft
-  return { needsLee, askLee, manual, pending, state, text, mergeable, failed, waiting, mismatch }
+  return { needsLee, askLee, manual, pending, state, text, mergeable, failed, waiting, forbidden }
 }
 
 // ---- 실행(워크플로) ----
@@ -264,7 +267,7 @@ async function evaluate(repo, number) {
   const approvedAtHead = leeApprovedAt(reviews, pr.head.sha, pr.user.login)
   const runs = (await gh(`/repos/${repo}/commits/${pr.head.sha}/check-runs?per_page=100`)).check_runs
   const checks = {}; for (const r of runs) checks[r.name] = r.status === 'completed' ? r.conclusion : 'pending'
-  const d = decide({ files, labels: pr.labels.map((l) => l.name), draft: pr.draft, approvedAtHead, checks, ctx: baseCtx(repo, pr.head.sha), body: pr.body ?? '' })
+  const d = decide({ files, labels: pr.labels.map((l) => l.name), draft: pr.draft, approvedAtHead, checks, ctx: baseCtx(repo, pr.head.sha) })
   return { pr, d }
 }
 
@@ -276,7 +279,7 @@ export async function runPr(repo, number) {
   const marker = '<!-- approval-gate -->'
   let body = null
   if (d.askLee) body = `${marker}\n**Lee Approve 필요** (현재 커밋 ${pr.head.sha.slice(0, 7)}, 필수 검사 통과)\n${d.manual.map((m) => `- ${m.n ? `${'①②③④⑤'[m.n - 1]} ` : ''}${m.why}`).join('\n')}\n\n_자동 판정(scripts/approval-gate.mjs, JOBI 승인 판정 방식)._`
-  else if (d.mismatch.length) body = `${marker}\n**승인 요청 차단 — 보고와 실제 코드 불일치** (커밋 ${pr.head.sha.slice(0, 7)})\n${d.mismatch.map((m) => `- ${m}`).join('\n')}\n\nPR 본문의 \`- 변경 파일:\` 줄을 실제 변경에 맞게 고치거나 코드를 보고에 맞게 고치면 다시 판정합니다.`
+  else if (d.forbidden.length) body = `${marker}\n**승인 요청 차단 — 금지 패턴** (커밋 ${pr.head.sha.slice(0, 7)})\n${d.forbidden.map((m) => `- ${m}`).join('\n')}\n\n해당 줄을 고치면 다시 판정합니다.`
   else if (d.mergeable && !d.needsLee) body = `${marker}\n승인 불필요(일반 변경) — 필수 검사 통과, 자동 병합합니다.`
   if (body) {
     const act = approvalCommentAction(await all(`/repos/${repo}/issues/${number}/comments`), body, marker)
