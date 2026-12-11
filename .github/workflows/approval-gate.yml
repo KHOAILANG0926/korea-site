@@ -19,6 +19,7 @@ permissions:
   statuses: write        # approval-gate 상태
   checks: read           # 필수 검사(checks·deploy) 결과 조회
   actions: write         # 병합 뒤 배포 호출(workflow_dispatch)
+  issues: write          # 작업 그룹 이슈 기록(병합 뒤 승인·병합 기록)
 jobs:
   gate:
     runs-on: ubuntu-latest

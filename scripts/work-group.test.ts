@@ -1,0 +1,133 @@
+// 작업 그룹 판정기·종료 훅 시험(JOBI scripts/ci/work-group.test.mjs의 핵심 실증을 korea-site 판정기에 맞춰 옮김).
+// 순수 판정 함수 + 가짜 gh(네트워크·열쇠 없음)로 실제 stop-gate·after-merge·complete를 실행한다.
+import { describe, expect, it } from 'vitest'
+import { spawnSync } from 'node:child_process'
+import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+// @ts-expect-error mjs
+import { parseChecklist, evaluate, verdict, linkedIssues, tickMergedPr, tickOps } from './work-group.mjs'
+// @ts-expect-error mjs
+import { endsWithPermissionAsk } from './ask-permission.mjs'
+
+const ROOT = resolve(__dirname, '..')
+
+describe('순수 판정(JOBI 판정 함수 그대로)', () => {
+  const items = parseChecklist('- [x] 끝난 일\n- [ ] 지금 할 일\n- [ ] 승인 기다림 (대기: 대표 #7)\n- [ ] 외부 (대기: 외부)\n- [ ] 데이터 확보 (지속)\n<!-- - [ ] 주석 줄 -->')
+  it('항목 분류', () => {
+    expect(items.length).toBe(5)
+    const ev = evaluate(items)
+    expect(ev.exec.map((i: { text: string }) => i.text)).toEqual(['지금 할 일']); expect(ev.waiting.length).toBe(2); expect(ev.ongoing.length).toBe(1)
+  })
+  it('대기 항목이 가리키는 PR이 병합되면 실행 가능으로 풀림(승인 뒤 자동 재개)', () => expect(evaluate(items, { resolved: (n: number) => n === 7 }).exec.length).toBe(2))
+  it('모두 끝나도 운영 검증 전에는 완료 아님 / 지속 업무는 완료 조건 아님 / 체크리스트 없으면 완료 아님', () => {
+    expect(verdict(evaluate(parseChecklist('- [x] a\n- [x] b')), { total: 2, opsOk: false })).toBe('verify-pending')
+    expect(verdict(evaluate(parseChecklist('- [x] a\n- [ ] c (지속)')), { total: 2, opsOk: true })).toBe('complete')
+    expect(verdict(evaluate([]), { total: 0, opsOk: true })).toBe('continue')
+  })
+  it('PR 본문 그룹 연결(목록 줄 포함)·병합 기록', () => {
+    expect(linkedIssues('- 작업 그룹: #12\nCloses #5')).toEqual([12, 5]); expect(linkedIssues('- 작업 그룹: 없음')).toEqual([])
+    expect(tickMergedPr('- [ ] PR #12 병합\n- [ ] 다음 (대기: 병합 #12)', 12)).toMatch(/^- \[x\] PR #12 병합 — 병합됨\(자동 기록\)\n- \[ \] 다음 \(대기: 병합 #12\)$/)
+    expect(tickMergedPr('- [ ] 승인 (대기: 대표 #12)', 12)).toMatch(/^- \[x\]/)
+    expect(tickMergedPr('- [ ] 승인 (대기: 대표 #13)', 12)).toBe('- [ ] 승인 (대기: 대표 #13)')
+  })
+  it('운영 항목은 운영 배포 성공 근거가 채움', () => {
+    const ev = evaluate(parseChecklist('- [x] 구현\n- [ ] 운영 배포 확인 (대기: 운영)'))
+    expect([ev.exec.length, ev.waiting.length, ev.ops.length]).toEqual([0, 0, 1])
+    expect(tickOps('- [ ] 운영 확인 (대기: 운영)', '운영 검사 성공(abc1234)')).toMatch(/^- \[x\] 운영 확인 \(대기: 운영\) — 운영 검사 성공\(abc1234\)\(자동 기록\)$/)
+  })
+})
+
+const FAKE = String.raw`#!/usr/bin/env node
+const fs = require('fs'), dir = process.env.FAKE_DIR
+const st = JSON.parse(fs.readFileSync(dir + '/state.json', 'utf8'))
+const save = () => fs.writeFileSync(dir + '/state.json', JSON.stringify(st))
+const a = process.argv.slice(2); let method = 'GET', path = '', f = {}
+for (let i = 1; i < a.length; i++) { if (a[i] === '-X') method = a[++i]; else if (a[i] === '-f') { const [k, ...v] = a[++i].split('='); f[k] = v.join('=') } else path = a[i] }
+const out = (o) => { process.stdout.write(JSON.stringify(o)); process.exit(0) }
+const p = path.replace(/^repos\/o\/r\//, '')
+const issue = (n) => st.issues.find((i) => i.number === n)
+let m
+if (method === 'GET' && p.startsWith('issues?labels=work-group')) out(st.issues.filter((i) => i.state === 'open' && i.labels.some((l) => l.name === 'work-group')))
+if (method === 'GET' && p.startsWith('issues?labels=ai-task')) out([])
+if (method === 'GET' && p.startsWith('pulls?state=open')) out(st.pulls.filter((x) => x.state === 'open'))
+if (method === 'GET' && (m = p.match(/^pulls\/(\d+)\/reviews/))) out([{ state: 'APPROVED', user: { login: 'KHOAILANG0926' }, submitted_at: '2026-12-11T00:00:00Z' }])
+if (method === 'GET' && (m = p.match(/^pulls\/(\d+)$/))) { const x = st.pulls.find((q) => q.number === +m[1]); x ? out(x) : (process.stderr.write('404'), process.exit(1)) }
+if (method === 'GET' && (m = p.match(/^issues\/(\d+)$/))) { const x = issue(+m[1]); x ? out(x) : (process.stderr.write('404'), process.exit(1)) }
+if (method === 'GET' && (m = p.match(/^commits\/(\w+)\/check-runs/))) out({ check_runs: st.checks[m[1]] ?? [] })
+if (method === 'PATCH' && (m = p.match(/^issues\/(\d+)$/))) { const x = issue(+m[1]); Object.assign(x, f.body !== undefined ? { body: f.body } : {}, f.state ? { state: f.state } : {}); save(); out(x) }
+if (method === 'POST' && (m = p.match(/^issues\/(\d+)\/comments$/))) { (st.comments[m[1]] ??= []).push(f.body); save(); out({}) }
+process.stderr.write('미지원: ' + method + ' ' + p); process.exit(1)
+`
+
+function setup(state: object) {
+  const dir = mkdtempSync(join(tmpdir(), 'wg-'))
+  writeFileSync(join(dir, 'gh'), FAKE); chmodSync(join(dir, 'gh'), 0o755)
+  writeFileSync(join(dir, 'state.json'), JSON.stringify({ comments: {}, checks: {}, ...state }))
+  const env = { ...process.env, WG_GH: join(dir, 'gh'), FAKE_DIR: dir, REPO: 'o/r' }
+  const run = (...args: string[]) => spawnSync(process.execPath, [join(ROOT, 'scripts/work-group.mjs'), ...args], { encoding: 'utf8', env })
+  const st = () => JSON.parse(readFileSync(join(dir, 'state.json'), 'utf8'))
+  return { dir, env, run, st }
+}
+const grp = (number: number, body: string, labels = ['work-group']) => ({ number, title: `그룹 ${number}`, body, state: 'open', labels: labels.map((name) => ({ name })) })
+
+describe('종료 게이트(실제 stop-gate 실행)', () => {
+  it('실행 가능 항목이 있으면 막고(종료 코드 2) 목록을 돌려줌', () => {
+    const t = setup({ issues: [grp(1, '- [x] a\n- [ ] 해야 할 일')], pulls: [] })
+    const r = t.run('stop-gate'); expect(r.status).toBe(2); expect(r.stdout).toContain('해야 할 일')
+  })
+  it('막힌 항목(대기)만 남으면 통과, 사유가 표시됨', () => {
+    const t = setup({ issues: [grp(1, '- [x] a\n- [ ] 승인 (대기: 대표 #9)')], pulls: [{ number: 9, state: 'open', merged: false }] })
+    const r = t.run('stop-gate'); expect(r.status).toBe(0); expect(r.stdout).toContain('(대기)')
+  })
+  it('그룹이 연결된 열린 PR의 필수 검사가 실패하면 막음, 다시 돌려 통과하면 풀림', () => {
+    const pr = { number: 3, state: 'open', merged: false, body: '- 작업 그룹: #1', labels: [], head: { sha: 'aaa' } }
+    const t = setup({ issues: [grp(1, '- [x] a')], pulls: [pr], checks: { aaa: [{ name: 'checks', conclusion: 'failure', started_at: '2026-12-11T00:00:00Z' }] } })
+    expect(t.run('stop-gate').status).toBe(2)
+    const t2 = setup({ issues: [grp(1, '- [x] a')], pulls: [pr], checks: { aaa: [{ name: 'checks', conclusion: 'failure', started_at: '2026-12-11T00:00:00Z' }, { name: 'checks', conclusion: 'success', started_at: '2026-12-11T01:00:00Z' }] } })
+    expect(t2.run('stop-gate').status).toBe(0)
+  })
+  it('조회 실패는 막지 않음', () => {
+    const t = setup({ issues: [], pulls: [] })
+    const r = spawnSync(process.execPath, [join(ROOT, 'scripts/work-group.mjs'), 'stop-gate'], { encoding: 'utf8', env: { ...t.env, WG_GH: '/nonexistent/gh' } })
+    expect(r.status).toBe(0)
+  })
+  it('실제 Stop 훅이 판정기 결과대로 막고, 3번 뒤 통과', () => {
+    const t = setup({ issues: [grp(1, '- [ ] 해야 할 일')], pulls: [] })
+    const sid = `t${Date.now()}`
+    const hook = () => spawnSync(process.execPath, [join(ROOT, '.claude/hooks/stop-gate.mjs')], { encoding: 'utf8', input: JSON.stringify({ session_id: sid }), env: { ...t.env, CLAUDE_PROJECT_DIR: ROOT } })
+    const codes = [hook().status, hook().status, hook().status, hook().status]
+    expect(codes).toEqual([2, 2, 2, 0])
+  })
+})
+
+describe('병합 뒤 자동 재개·완료 판정', () => {
+  it('after-merge: 그룹을 닫지 않고 병합 기록을 남기고 항목을 완료 표시', () => {
+    const t = setup({ issues: [grp(1, '- [ ] PR #8 병합\n- [ ] 다음 일')], pulls: [{ number: 8, state: 'closed', merged: true, title: '일부', body: '- 작업 그룹: #1' }] })
+    const r = t.run('after-merge', '--pr', '8'); expect(r.status).toBe(0)
+    const s = t.st(); expect(s.issues[0].state).toBe('open'); expect(s.issues[0].body).toContain('[x] PR #8 병합'); expect(s.comments['1'][0]).toContain('승인·병합 기록')
+  })
+  it('승인 대기 항목은 승인된 PR 병합 뒤 자동 완료, 다음 항목은 실행 가능', () => {
+    const t = setup({ issues: [grp(1, '- [ ] 승인 (대기: 대표 #8)\n- [ ] 병합 뒤 할 일 (대기: 병합 #8)')], pulls: [{ number: 8, state: 'closed', merged: true, title: 't', body: '- 작업 그룹: #1' }] })
+    t.run('after-merge', '--pr', '8'); expect(t.st().issues[0].body).toContain('[x] 승인')
+    expect(t.run('stop-gate').stdout).toContain('병합 뒤 할 일')
+  })
+  it('complete: 운영 배포 성공 근거가 없으면 닫지 않고, 있고 모든 항목이 끝났으면 닫음(운영 항목도 자동 완료)', () => {
+    const t = setup({ issues: [grp(1, '- [x] 구현\n- [ ] 운영 확인 (대기: 운영)'), grp(2, '- [ ] 남은 일')], pulls: [] })
+    t.run('complete'); expect(t.st().issues[0].state).toBe('open')
+    t.run('complete', '--ops-ok', '--sha', 'abcdef1', '--run', '77')
+    const s = t.st(); expect(s.issues[0].state).toBe('closed'); expect(s.issues[0].body).toContain('[x] 운영 확인'); expect(s.issues[1].state).toBe('open')
+  })
+  it('PR 병합만으로는 그룹이 닫히지 않음(verify-pending)', () => {
+    const t = setup({ issues: [grp(1, '- [ ] PR #8 병합\n- [ ] 운영 확인 (대기: 운영)')], pulls: [{ number: 8, state: 'closed', merged: true, title: 't', body: '- 작업 그룹: #1' }] })
+    t.run('after-merge', '--pr', '8'); expect(t.st().issues[0].state).toBe('open')
+  })
+})
+
+describe('허락 묻기 차단(JOBI ask-permission 그대로)', () => {
+  it('허락을 구하는 질문은 막고, 승인 요청·일반 문장은 막지 않음', () => {
+    expect(endsWithPermissionAsk('다음 단계로 진행할까요?')).toBe(true)
+    expect(endsWithPermissionAsk('PR #5를 Approve 해 주세요. 병합할까요?')).toBe(false)
+    expect(endsWithPermissionAsk('다음 단계를 진행합니다.')).toBe(false)
+  })
+})
