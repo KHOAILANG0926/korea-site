@@ -37,10 +37,11 @@ export default function ProfileFields({ v, set, showTerms = true, avatarUrl }: {
 }
 
 /** 약관·만 14세·마케팅 동의(가입·프로필 완성 공통). 필수 2개, 선택 1개. */
-export function Consents({ v, set }: { v: Pick<ProfileForm, 'terms' | 'age14' | 'marketing'>; set: (p: Partial<ProfileForm>) => void }) {
+export function Consents({ v, set, withAll = false }: { v: Pick<ProfileForm, 'terms' | 'age14' | 'marketing'>; set: (p: Partial<ProfileForm>) => void; withAll?: boolean }) {
   const { t } = useI18n()
   return (
     <>
+      {withAll && <label className="pf-terms pf-all"><input data-testid="consent-all" type="checkbox" checked={v.terms && v.age14 && v.marketing} onChange={(e) => set({ terms: e.target.checked, age14: e.target.checked, marketing: e.target.checked })} /><span><b>{t('auth.consentAll')}</b></span></label>}
       <label className="pf-terms"><input data-testid="terms" type="checkbox" checked={v.terms} onChange={(e) => set({ terms: e.target.checked })} /><span>{t('auth.terms')}</span></label>
       <div className="pf-links"><Link to="/terms" target="_blank">{t('auth.viewTerms')}</Link><Link to="/privacy" target="_blank">{t('auth.viewPrivacy')}</Link></div>
       <label className="pf-terms"><input data-testid="age14" type="checkbox" checked={v.age14} onChange={(e) => set({ age14: e.target.checked })} /><span>{t('auth.age14')}</span></label>
