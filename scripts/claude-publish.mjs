@@ -1,0 +1,267 @@
+#!/usr/bin/env node
+// JOBI scripts/ci/claude-publish.mjs를 옮긴 것(pr 모드만 — Codex·이슈 답·검토관·보호 변경·이미지 모드는 korea-site에 없어 뺌).
+// 방법(S4 3차, JOBI 확정): Claude는 파일만 고친다. 토큰을 쓰는 커밋·push·PR은 이 '게시 단계'가 한다 — Claude가 돌던 잡에는 쓰기 토큰·id-token이 없다.
+//   - 실행하지 않는다: 초안 글·patch 속 명령·경로를 실행하지 않는다(patch는 git apply로 파일 내용만 반영, 훅·필터 끔).
+//   - 허용 목록: 글은 길이·@언급·표시 위조·비밀값 검사, patch는 금지 경로(검사·승인·작업 그룹 장치·워크플로·migration·Claude 설정)·링크·하위 저장소·크기·바이너리 제한,
+//     Claude 잡이 상자에서 검사한 트리와 같은 트리인지(write-tree) 대조.
+//   - 토큰: 검증을 모두 통과한 뒤에만 claude[bot] 앱 토큰을 받고(claude-code-action과 같은 OIDC 교환) 끝나면 폐기한다.
+// 기준(master) 사본으로만 실행한다(claude-task.yml 게시 잡은 PR 코드를 체크아웃·실행하지 않음).
+// 사용: node claude-publish.mjs pr --repo o/r --out <초안 폴더> --head-sha <기준 커밋> --head-ref <새 브랜치> --workdir <기준 사본> [--draft] [--issue N] [--dry-run]
+import { execFileSync } from 'node:child_process'
+import { existsSync, lstatSync, readFileSync, writeFileSync, mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+export const LIMITS = { text: 6000, issueTitle: 120, patchBytes: 400_000, patchFiles: 60, message: 200 }
+// claude[bot]의 실제 계정 번호 209825114(댓글 작성자 id로 확인). 액션 기본값 41898282는 github-actions[bot] 번호라, 그 메일로 만든 커밋은
+// GitHub이 github-actions[bot] 커밋으로 연결해 check-pr-ready의 봇 커밋 판정(claude[bot])이 늘 실패했다(독립 검토 3차 지적 8).
+export const BOT = { name: 'claude[bot]', email: '209825114+claude[bot]@users.noreply.github.com' }
+
+// Claude가 고치면 안 되는 곳: 승인·작업 그룹·게시·상자 장치, 워크플로, Claude 설정, 규정 문서, DB migration(운영 DB 열쇠로 실행됨), 환경 파일, git 동작을 바꾸는 파일.
+export const FORBIDDEN_FILES = /^scripts\/(approval-gate|work-group|claude-publish|claude-collect|sandbox-run|deploy-success-pickup|ask-permission)[.\w-]*$/
+export function forbiddenPath(path) {
+  return /^\.github\//.test(path) || FORBIDDEN_FILES.test(path) || /^supabase\/migrations\//.test(path) || /^docs\/decisions\//.test(path) || /^\.claude(\/|$)/.test(path)
+    || /(^|\/)(CLAUDE|AGENTS)\.md$/.test(path) || /(^|\/)\.env(\.|$)/.test(path) || /(^|\/)\.mcp\.json$/.test(path) || /^vercel\.json$/.test(path)
+    || /(^|\/)\.git(attributes|modules|ignore)?$/.test(path) || /^\.husky(\/|$)/.test(path) || /(^|\/)(\.ripgreprc|\.claude\.json|CLAUDE\.local\.md)$/.test(path) || /(^|\/)\.git\//.test(path) || path.startsWith('.claude-out')
+    || path.startsWith('/') || path.split('/').includes('..')
+}
+
+// 비밀값 모양(토큰 접두어·JWT·DB 주소·개인 키) + 게시 단계가 아는 실제 값(KNOWN_SECRETS, 줄마다 하나 — 값 자체는 출력하지 않음)
+const SECRET_SHAPES = [
+  /sk-ant-[A-Za-z0-9_-]{10,}/, /\bgh[pousr]_[A-Za-z0-9]{20,}/, /github_pat_[A-Za-z0-9_]{20,}/, /\bsb_(secret|publishable)_[A-Za-z0-9_-]{10,}/,
+  /eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/, /postgres(ql)?:\/\/[^\s:@]+:[^\s@]+@/i, /-----BEGIN [A-Z ]*PRIVATE KEY-----/,
+  /AKIA[0-9A-Z]{16}/, /AIza[0-9A-Za-z_-]{30,}/, /x-access-token:[^\s@]+@/i, /AUTHORIZATION:\s*(basic|bearer)\s+\S{16,}/i,
+]
+export function secretFinding(text, known = []) {
+  const s = String(text)
+  for (const re of SECRET_SHAPES) if (re.test(s)) return `비밀값 모양(${re.source.slice(0, 24)}…)`
+  for (const k of known) {
+    if (!k || k.length < 12) continue
+    if (s.includes(k)) return '알려진 비밀값과 같은 글자'
+    // 흔한 바꿔 쓰기(base64·hex·뒤집기)도 대조 — base64는 시작 위치 3가지(앞에 0~2글자 붙은 경우)의 가운데 부분
+    if (s.includes(Buffer.from(k).toString('hex')) || s.includes([...k].reverse().join(''))) return '알려진 비밀값을 바꿔 쓴 글자'
+    for (let pad = 0; pad < 3; pad++) {
+      const b = Buffer.from('x'.repeat(pad) + k).toString('base64').slice(4, -4)
+      if (b.length >= 12 && (s.includes(b) || s.includes(b.replace(/\+/g, '-').replace(/\//g, '_')))) return '알려진 비밀값을 base64로 바꿔 쓴 글자'
+    }
+  }
+  return ''
+}
+
+// @언급 검사 하나(독립 검토 6회 지적 3 — 봇 5개 이름만 막으면 다른 계정·팀 알림을 남발할 수 있음): 봇 이름·@계정 모양은 어디에 있든 금지.
+const BOT_MENTION = /@(codex|claude|copilot|github-actions|chatgpt-codex-connector)\b/i
+export function mentionFinding(t) {
+  const s = String(t ?? '')
+  if (BOT_MENTION.test(s)) return '자동 작업 봇 @언급'
+  // 7회 지적 3: HTML 글자 참조(&#64; 등)로 쓴 @도 거절
+  if (/&#0*64;|&#x0*40;|&commat;/i.test(s)) return '@를 글자 참조로 쓴 표기(&#64; 등)'
+  // 8회 지적 5: 코드 칸을 직접 가려내면 GitHub 화면 규칙(~~~ 안의 ```, 인용·목록 안 코드 상자)과 어긋나 우회된다 → 코드 칸 안이든 밖이든 @계정 모양이면 거절(닫힌 실패).
+  //   메일 주소(@ 앞이 영문·숫자)는 언급이 아님. 코드 속 @types·데코레이터도 거절되므로 초안에는 '@'를 쓰지 않는다(지시문에 있음).
+  const m = s.match(/(?<![A-Za-z0-9])@[A-Za-z0-9][A-Za-z0-9-]*/)
+  return m ? `@계정 모양 ${m[0]}` : ''
+}
+
+// 초안 글의 HTML 주석은 거절하지 않고 지운 뒤 검사·게시한다(12회 지적 — PR 양식·코드 예시의 안내 주석 때문에 PR·답·검토가 멈추지 않게, 숨은 표시도 남지 않음).
+//   PR 설명·이슈 본문은 전체, 답·검토 글은 첫 줄(정해진 표시)을 빼고. 닫히지 않은 '<!--'는 남아 markerFinding이 거절한다.
+export const stripComments = (t) => String(t ?? '').replace(/<!--[\s\S]*?-->/g, '').replace(/\n{3,}/g, '\n\n').trim()
+export function cleanDraft(mode, t) {
+  if (t === null || t === undefined) return t
+  return stripComments(t)
+}
+
+// 표시 위조 검사: Claude 초안에는 HTML 주석 '<!--'(승인 요청·판정 표시 등 모든 표시)을 쓸 수 없다.
+export function markerFinding(t) {
+  const s = String(t ?? '')
+  if (/<!--/.test(s)) return '표시 위조 방지: HTML 주석(<!--)을 쓸 수 없음'
+  return ''
+}
+
+// patch 요약(git apply --numstat --summary -z 출력 + 사람이 읽는 --summary 줄)을 검사. 바이너리는 받지 않는다.
+/** `git apply --numstat -z` 출력에서 바뀐 파일 경로들. -z 형식: "추가\t삭제\t경로\0", 이름 바꿈은 "추가\t삭제\t\0옛경로\0새경로\0". */
+export function numstatFiles(numstat) {
+  const parts = String(numstat).split('\0'), files = []
+  for (let i = 0; i < parts.length; i++) {
+    const m = parts[i].match(/^(\d+|-)\t(\d+|-)\t(.*)$/s)
+    if (!m) continue
+    if (m[3]) files.push(m[3])
+    else { files.push(parts[i + 1] ?? '', parts[i + 2] ?? ''); i += 2 }
+  }
+  return files
+}
+/** 인계·작업 기록 문서(HANDOFF.md·WORK_LOG.md)만 바꾼 결과 — 실제 변경이 없다는 뜻이라 큐가 시작한 이슈 작업은 PR을 만들지 않는다. */
+export const LOG_ONLY_FILES = new Set(['HANDOFF.md', 'WORK_LOG.md'])
+export function logOnlyChange(numstat) {
+  const files = numstatFiles(numstat)
+  return files.length > 0 && files.every((f) => LOG_ONLY_FILES.has(f))
+}
+
+export function checkPatchSummary({ numstat, summary, bytes, patchText, known = [] }) {
+  if (bytes > LIMITS.patchBytes) return `patch가 너무 큼(${bytes}바이트)`
+  const files = numstatFiles(numstat)
+  if (files.length > LIMITS.patchFiles) return `바꾼 파일이 너무 많음(${files.length}개)`
+  for (const f of files) if (forbiddenPath(f)) return `고치면 안 되는 경로: ${f}`
+  for (const line of summary.split('\n')) {
+    if (/mode 1(2|6)0000/.test(line)) return `링크·하위 저장소는 넣을 수 없음: ${line.trim()}`
+    if (/\brename\b|\bcopy\b/.test(line) && [...line.matchAll(/\S+/g)].some((m) => forbiddenPath(m[0].replace(/[{}]/g, '')))) return `금지 경로로/에서 이름 바꿈: ${line.trim()}`
+  }
+  if (/^GIT binary patch$/m.test(String(patchText))) return '바이너리 파일 변경은 받지 않음(내용 검사 불가)'
+  const added = String(patchText).split('\n').filter((l) => l.startsWith('+') && !l.startsWith('+++')).join('\n')
+  const sec = secretFinding(added, known)
+  return sec ? `patch에 비밀값 의심: ${sec}` : ''
+}
+
+export function checkPrText(title, body, known = []) {
+  const t = String(title ?? '').trim(), b = String(body ?? '').trim()
+  if (!t || t.length > LIMITS.issueTitle || /[\r\n]/.test(t)) return 'PR 제목은 한 줄 120자 이내'
+  if (!b || b.length > LIMITS.text) return 'PR 설명 길이 오류'
+  if (mentionFinding(t + '\n' + b)) return `PR 제목·설명에 @언급 금지: ${mentionFinding(t + '\n' + b)}`
+  if (markerFinding(t + '\n' + b)) return `PR 제목·설명: ${markerFinding(t + '\n' + b)}`
+  const sec = secretFinding(t + '\n' + b, known)
+  return sec ? `PR 제목·설명에 비밀값 의심: ${sec}` : ''
+}
+
+export function checkMessage(msg) {
+  const m = String(msg ?? '').trim()
+  if (!m || m.length > LIMITS.message || /[\r\n]/.test(m)) return '커밋 메시지는 한 줄 200자 이내'
+  if (mentionFinding(m) || secretFinding(m)) return '커밋 메시지에 @언급·비밀값 금지'
+  return ''
+}
+
+// ── 아래는 실제 실행(게시 잡) ─────────────────────────────────────────────
+const gitRaw = (cwd, args, opts = {}) => execFileSync('git', ['-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false', '-c', 'core.autocrlf=false', ...args],
+  { cwd, encoding: opts.encoding ?? 'utf8', input: opts.input, env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0' }, maxBuffer: 64 << 20, stdio: ['pipe', 'pipe', 'pipe'] })
+// 오류 글에 명령 줄(인증 줄 포함)이 찍히지 않게 — 실패하면 명령 이름과 git의 짧은 이유만
+const git = (cwd, args, opts) => {
+  try { return gitRaw(cwd, args, opts) } catch (e) {
+    const why = String(e.stderr ?? '').split('\n').filter((l) => l && !/AUTHORIZATION|extraheader/i.test(l)).slice(0, 3).join(' / ')
+    throw new Error(`git ${args.find((x) => !x.startsWith('-c') && !x.includes('=')) ?? ''} 실패: ${why}`)
+  }
+}
+
+function readDraft(out, name) {
+  const p = join(out, name)
+  if (!existsSync(p)) return null
+  if (!lstatSync(p).isFile()) throw new Error(`${name}: 일반 파일이 아님`)
+  return readFileSync(p, 'utf8')
+}
+
+// claude[bot]으로 커밋하고 그 브랜치로 push. 토큰은 명령 줄 설정으로만 쓰고 .git/config에 남기지 않는다.
+// 브랜치가 그새 바뀌었으면(빨리 감기 아님) push가 거절된다(새 브랜치는 그냥 만들어짐).
+function commitAndPush(a, token, message) {
+  git(a.workdir, ['-c', `user.name=${BOT.name}`, '-c', `user.email=${BOT.email}`, 'commit', '-q', '--no-verify', '-m', String(message).trim()])
+  const auth = Buffer.from(`x-access-token:${token}`).toString('base64')
+  git(a.workdir, ['-c', `http.https://github.com/.extraheader=AUTHORIZATION: basic ${auth}`, 'push', '-q', `https://github.com/${a.repo}.git`, `HEAD:refs/heads/${a.headRef}`])
+  const sha = git(a.workdir, ['rev-parse', 'HEAD']).trim()
+  console.log(`커밋 올림: ${sha.slice(0, 7)}`)
+  return sha
+}
+
+export async function appToken() {
+  const url = process.env.ACTIONS_ID_TOKEN_REQUEST_URL, req = process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN
+  if (!url || !req) throw new Error('OIDC 발급 정보 없음(id-token: write 필요)')
+  const oidc = await (await fetch(`${url}&audience=claude-code-github-action`, { headers: { Authorization: `Bearer ${req}` } })).json()
+  if (!oidc.value) throw new Error('OIDC 토큰 받기 실패')
+  const r = await fetch('https://api.anthropic.com/api/github/github-app-token-exchange', { method: 'POST', headers: { Authorization: `Bearer ${oidc.value}` } })
+  const j = await r.json().catch(() => ({}))
+  const tok = j.token || j.app_token
+  if (!r.ok || !tok) throw new Error(`앱 토큰 교환 실패(${r.status}) ${j.message ?? j.error?.message ?? ''}`.trim())
+  console.log(`::add-mask::${tok}`)
+  return tok
+}
+
+async function gh(token, method, path, body) {
+  const r = await fetch(`https://api.github.com/${path}`, { method, headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined })
+  if (!r.ok) throw new Error(`${method} ${path} → ${r.status} ${(await r.text()).slice(0, 200)}`)
+  return r.status === 204 ? null : r.json()
+}
+
+/** PR 만들기 요청 본문 — Draft 여부는 --draft 표시만으로 정한다(S5 이슈 지시만 Draft, #808). */
+export function prRequest(a, title, text) {
+  return { title: String(title ?? '').split('\n')[0].trim(), head: a.headRef, base: 'master', body: text, draft: a.draft === true }
+}
+
+/** 큐(task-pickup)가 시작한 이슈 작업이 PR 없이 끝났을 때 그 이슈에 남기는 고정 안내(모델 출력은 담지 않는다 — Lee 2026-11-27).
+ *  이 안내가 없으면 이슈가 `ai-task-running`으로 영구히 남아 결과 없이 큐에서 사라진다(#894·#633: 이미 해결돼 '바꾼 파일 없음'이었는데 아무 기록이 없었음). */
+export function noPrIssueComment(a, reason, env = process.env) {
+  if (!/^\d+$/.test(String(a?.issue ?? ''))) return null
+  const run = env.GITHUB_SERVER_URL && env.GITHUB_REPOSITORY && env.GITHUB_RUN_ID ? ` 실행: ${env.GITHUB_SERVER_URL}/${env.GITHUB_REPOSITORY}/actions/runs/${env.GITHUB_RUN_ID}` : ''
+  const why = reason === 'unchanged'
+    ? '바꾼 파일이 없어 PR을 만들지 않았습니다. 지시가 이미 반영됐거나 지시만으로는 고칠 것이 없다는 뜻입니다.'
+    : reason === 'log-only'
+    ? '인계·작업 기록 문서(HANDOFF.md·WORK_LOG.md)만 바꾼 결과라 PR을 만들지 않았습니다. 실제 코드·설정·규정 변경이 없다는 뜻이며, 이미 끝난 일이거나 대표·검사·외부 대기라 지금 할 일이 없는 경우입니다.'
+    : 'Claude의 수정이 상자 검사(타입·시험)를 통과하지 못해 PR을 만들지 않았습니다.'
+  return { number: Number(a.issue), body: `<!-- claude-task-result -->\nClaude 작업 결과: ${why} 코드를 확인해 이미 해결됐으면 이슈를 닫고, 아니면 지시를 구체화한 뒤 \`ai-task-running\` 라벨을 지우세요(다시 집힙니다).${run}` }
+}
+
+export function parseArgs(argv) {
+  const [mode, ...rest] = argv
+  const a = { mode, dryRun: false }
+  for (let i = 0; i < rest.length; i++) {
+    const k = rest[i]
+    if (k === '--dry-run') a.dryRun = true
+    else if (k === '--draft') a.draft = true
+    else a[k.replace(/^--/, '').replace(/-(.)/g, (_, c) => c.toUpperCase())] = rest[++i]
+  }
+  return a
+}
+
+export async function main(argv) {
+  const a = parseArgs(argv)
+  if (a.mode !== 'pr') throw new Error('모드는 pr만 지원')
+  if (!/^[\w.-]+\/[\w.-]+$/.test(a.repo ?? '')) throw new Error('--repo 형식 오류')
+  if (!/^[0-9a-f]{40}$/.test(a.headSha ?? '')) throw new Error('--head-sha 형식 오류')
+  const known = String(process.env.KNOWN_SECRETS ?? '').split('\n').map((s) => s.trim()).filter(Boolean)
+  const text = cleanDraft('pr', readDraft(a.out, 'pr.md'))
+  const problems = []
+  if (text === null) problems.push('pr.md 없음')
+  else { const e = checkPrText((readDraft(a.out, 'pr-title.txt') ?? '').split('\n')[0], text, known); if (e) problems.push(e) }
+  const patch = readDraft(a.out, 'patch.diff') ?? ''
+  const meta = JSON.parse(readDraft(a.out, 'meta.json') ?? '{}')
+  let logOnly = false
+  if (patch.trim()) {
+    if (!/^[0-9a-f]{40}$/.test(meta.tree ?? '')) problems.push('meta.tree 없음')
+    const e = checkMessage(meta.message); if (e) problems.push(e)
+    if (!['통과', '실패'].includes(meta.result)) problems.push('meta.result 형식 오류')
+    // 특별한 브랜치(master·status·배포·데모)에는 Claude 커밋을 올리지 않는다
+    if (!/^[\w./-]{1,200}$/.test(a.headRef ?? '') || /^(master|main|status|gh-pages|screens)$|^(demo|release)\//.test(a.headRef)) problems.push('--head-ref 형식 오류·올릴 수 없는 브랜치')
+    const pf = join(mkdtempSync(join(tmpdir(), 'cp-')), 'p.diff'); writeFileSync(pf, patch)
+    const numstat = git(a.workdir, ['apply', '--numstat', '-z', pf])
+    const summary = git(a.workdir, ['apply', '--summary', pf])
+    logOnly = /^\d+$/.test(String(a.issue ?? '')) && logOnlyChange(numstat)
+    const e2 = checkPatchSummary({ numstat, summary, bytes: Buffer.byteLength(patch), patchText: patch, known }); if (e2) problems.push(e2)
+    if (!problems.length) {
+      if (git(a.workdir, ['rev-parse', 'HEAD']).trim() !== a.headSha) problems.push('PR 사본이 검사한 커밋이 아님')
+      else {
+        git(a.workdir, ['apply', '--index', '--whitespace=nowarn', pf])
+        const tree = git(a.workdir, ['write-tree']).trim()
+        if (tree !== meta.tree) problems.push('반영한 트리가 Claude 잡이 검사한 트리와 다름')
+      }
+    }
+  }
+  if (problems.length) { for (const p of problems) console.log(`::error title=Claude 결과 거절::${p}`); return { ok: false, problems } }
+  if (a.dryRun) { console.log('검증 통과(시험 실행 — 게시 안 함): pr'); return { ok: true, problems: [], dryRun: true } }
+
+  if (!patch.trim() || meta.result !== '통과' || logOnly) {
+    console.log(logOnly ? '인계·작업 기록 문서만 바뀜 — PR 안 만듦' : patch.trim() ? '::warning::Claude 수정이 상자 검사를 통과하지 못해 PR을 만들지 않음' : '바꾼 파일 없음 — PR 안 만듦')
+    const note = noPrIssueComment(a, logOnly ? 'log-only' : patch.trim() ? 'failed' : 'unchanged')
+    if (note) {
+      try { await gh(await appToken(), 'POST', `repos/${a.repo}/issues/${note.number}/comments`, { body: note.body }) }
+      catch (e) { console.log(`::warning::이슈 #${note.number}에 결과 안내를 남기지 못함(PR 게시 결과와 무관): ${String(e?.message ?? e).slice(0, 120)}`) }
+    }
+    return { ok: true, problems: [], pushed: '' }
+  }
+  const token = await appToken()
+  try {
+    const pushed = commitAndPush(a, token, meta.message)
+    const pr = await gh(token, 'POST', `repos/${a.repo}/pulls`, prRequest(a, readDraft(a.out, 'pr-title.txt'), text))
+    console.log(`PR 만듦: #${pr.number}`)
+    return { ok: true, problems: [], pushed, pr: pr.number }
+  } finally {
+    await fetch('https://api.github.com/installation/token', { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } }).catch(() => {})
+  }
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  main(process.argv.slice(2)).then((r) => process.exit(r.ok ? 0 : 1), (e) => { console.log(`::error title=Claude 결과 게시 실패::${e.message}`); process.exit(1) })
+}

@@ -6,7 +6,7 @@ import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 // @ts-expect-error mjs
-import { parseChecklist, evaluate, verdict, linkedIssues, tickMergedPr, tickOps } from './work-group.mjs'
+import { parseChecklist, evaluate, verdict, linkedIssues, tickMergedPr, tickOps, splitDecision, groupLinkProblems } from './work-group.mjs'
 // @ts-expect-error mjs
 import { endsWithPermissionAsk } from './ask-permission.mjs'
 
@@ -121,6 +121,30 @@ describe('병합 뒤 자동 재개·완료 판정', () => {
   it('PR 병합만으로는 그룹이 닫히지 않음(verify-pending)', () => {
     const t = setup({ issues: [grp(1, '- [ ] PR #8 병합\n- [ ] 운영 확인 (대기: 운영)')], pulls: [{ number: 8, state: 'closed', merged: true, title: 't', body: '- 작업 그룹: #1' }] })
     t.run('after-merge', '--pr', '8'); expect(t.st().issues[0].state).toBe('open')
+  })
+})
+
+describe('작업 큐 착수 판정(pickable)', () => {
+  const plain = (number: number, title: string, body = '') => ({ number, title, body, state: 'open', labels: [{ name: 'ai-task' }] })
+  it('작업 그룹 소속이 아닌 단독 이슈는 시작(코드 0)', () => { const t = setup({ issues: [plain(5, '무관한 단독 작업')], pulls: [] }); expect(t.run('pickable', '--issue', '5').status).toBe(0) })
+  it('`작업 그룹: #N`을 적은 새 이슈는 그 그룹 체크리스트에 통합하고 닫음(코드 3)', () => {
+    const t = setup({ issues: [grp(1, '- [x] a'), plain(5, '추가 지시', '- 작업 그룹: #1')], pulls: [] })
+    expect(t.run('pickable', '--issue', '5').status).toBe(3); const s = t.st(); expect(s.issues[0].body).toContain('#5 추가 지시'); expect(s.issues[1].state).toBe('closed')
+  })
+  it('같은 목적으로 보이는 이슈는 보류(코드 4), `작업 그룹: 없음`이면 시작', () => {
+    const base = { issues: [grp(1, '- [ ] x'), plain(5, '브랜드 채용관 로고 확보 확대')], pulls: [] }; base.issues[0].title = '브랜드 채용관 로고 확보'
+    expect(setup(base).run('pickable', '--issue', '5').status).toBe(4)
+    const ok = { issues: [grp(1, '- [ ] x'), plain(5, '브랜드 채용관 로고 확보 확대', '- 작업 그룹: 없음')], pulls: [] }; ok.issues[0].title = '브랜드 채용관 로고 확보'
+    expect(setup(ok).run('pickable', '--issue', '5').status).toBe(0)
+  })
+  it('그룹 이슈: 실행 가능 항목이 있으면 시작(0), 막힌 것만 남으면 시작 안 함(5), 이미 열린 PR이 가리키면 시작 안 함(5)', () => {
+    expect(setup({ issues: [grp(1, '- [ ] 할 일')], pulls: [] }).run('pickable', '--issue', '1').status).toBe(0)
+    expect(setup({ issues: [grp(1, '- [x] a\n- [ ] 승인 (대기: 대표 #9)')], pulls: [{ number: 9, state: 'open', merged: false }] }).run('pickable', '--issue', '1').status).toBe(5)
+    expect(setup({ issues: [grp(1, '- [ ] 할 일')], pulls: [{ number: 4, state: 'open', merged: false, body: '- 작업 그룹: #1', labels: [], head: { sha: 'x' } }] }).run('pickable', '--issue', '1').status).toBe(5)
+  })
+  it('순수 판정: 통합·보류·별개 선언, PR 본문 그룹 연결', () => {
+    expect(splitDecision({ number: 2, title: '아무 관계 없는 작업', body: '' }, [{ number: 1, title: '브랜드 채용관 로고 확보' }]).action).toBe('ok')
+    expect(groupLinkProblems('- 요청: x', [{ number: 10, title: '그룹' }]).length).toBe(1); expect(groupLinkProblems('- 작업 그룹: 없음', [{ number: 10, title: '그룹' }])).toEqual([])
   })
 })
 
