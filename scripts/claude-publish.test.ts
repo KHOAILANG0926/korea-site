@@ -1,0 +1,88 @@
+// 작업 큐 게시 단계(scripts/claude-publish.mjs, JOBI claude-publish.mjs pr 모드) 시험: 금지 경로·비밀값·@언급·표시 위조·바이너리·링크 거절과
+// 실제 git 저장소에서 patch 반영·트리 대조까지(--dry-run, 네트워크·토큰 없음).
+import { describe, expect, it } from 'vitest'
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+// @ts-expect-error mjs
+import { forbiddenPath, secretFinding, mentionFinding, markerFinding, stripComments, checkPrText, checkPatchSummary, checkMessage, numstatFiles, logOnlyChange, noPrIssueComment, prRequest, main } from './claude-publish.mjs'
+
+describe('금지 경로', () => {
+  it.each(['.github/workflows/x.yml', 'scripts/approval-gate.mjs', 'scripts/work-group.mjs', 'scripts/claude-publish.mjs', 'scripts/sandbox-run.sh', 'scripts/deploy-success-pickup.sh', 'supabase/migrations/1.sql', 'docs/decisions/ko/1.md', '.claude/settings.json', 'CLAUDE.md', 'AGENTS.md', '.env.local', 'vercel.json', '.gitattributes', 'a/../b', '/etc/x', '.claude-out/pr.md'])('%s 거절', (p) => expect(forbiddenPath(p)).toBe(true))
+  it.each(['src/platform/Home.tsx', 'api/geocode.js', 'docs/INGEST.md', 'scripts/crawl/send.mjs', 'HANDOFF.md', 'package.json'])('%s 허용', (p) => expect(forbiddenPath(p)).toBe(false))
+})
+
+describe('글 검증', () => {
+  it('비밀값 모양·알려진 값(바꿔 쓴 것 포함)', () => {
+    expect(secretFinding('key sk-ant-abcdefghijklmnop')).toMatch(/비밀값/); expect(secretFinding('eyJabcdefghij.klmnopqrstu.vwxyz012345')).toMatch(/비밀값/)
+    const k = 'supersecretvalue123'; expect(secretFinding(`x ${k}`, [k])).toMatch(/알려진/); expect(secretFinding(Buffer.from(k).toString('hex'), [k])).toMatch(/바꿔/)
+    expect(secretFinding('일반 글입니다')).toBe('')
+  })
+  it('@언급·글자 참조·표시 위조 거절, 메일 주소는 허용', () => {
+    expect(mentionFinding('@codex review')).toBeTruthy(); expect(mentionFinding('안녕 @someone')).toBeTruthy(); expect(mentionFinding('&#64;x')).toBeTruthy()
+    expect(mentionFinding('mail a@b.com')).toBe('')
+    expect(markerFinding('<!-- approval-gate -->')).toMatch(/표시 위조/); expect(markerFinding('일반')).toBe('')
+    expect(stripComments('a<!-- x -->\n\n\n\nb')).toBe('a\n\nb')
+  })
+  it('PR 제목·설명·커밋 메시지', () => {
+    expect(checkPrText('제목', '설명')).toBe(''); expect(checkPrText('', '설명')).toBeTruthy(); expect(checkPrText('제목', '@x 설명')).toBeTruthy(); expect(checkPrText('제목', '<!-- approval-gate -->')).toBeTruthy()
+    expect(checkMessage('fix: 한 줄')).toBe(''); expect(checkMessage('a\nb')).toBeTruthy()
+  })
+})
+
+describe('patch 요약 검사', () => {
+  const num = (rows: string[]) => rows.join('\0') + '\0'
+  const ok = { numstat: num(['1\t0\tsrc/a.ts']), summary: '', bytes: 10, patchText: '+const a = 1' }
+  it('정상', () => expect(checkPatchSummary(ok)).toBe(''))
+  it('금지 경로·링크·바이너리·비밀값·크기·파일 수 거절', () => {
+    expect(checkPatchSummary({ ...ok, numstat: num(['1\t0\t.github/workflows/x.yml']) })).toMatch(/고치면 안 되는/)
+    expect(checkPatchSummary({ ...ok, summary: ' create mode 120000 src/l' })).toMatch(/링크/)
+    expect(checkPatchSummary({ ...ok, patchText: 'GIT binary patch\nliteral 1' })).toMatch(/바이너리/)
+    expect(checkPatchSummary({ ...ok, patchText: '+key = sk-ant-abcdefghijklmnop' })).toMatch(/비밀값/)
+    expect(checkPatchSummary({ ...ok, bytes: 500_000 })).toMatch(/너무 큼/)
+    expect(checkPatchSummary({ ...ok, numstat: num(Array.from({ length: 61 }, (_, i) => `1\t0\tsrc/f${i}.ts`)) })).toMatch(/너무 많음/)
+  })
+  it('이름 바꿈으로 금지 경로에 들어가는 길 거절', () => {
+    expect(checkPatchSummary({ ...ok, numstat: num(['0\t0\t', 'src/a.ts', 'scripts/approval-gate.mjs']), summary: ' rename src/a.ts => scripts/approval-gate.mjs (100%)' })).toBeTruthy()
+  })
+  it('numstat 파싱·기록 문서만 바꾼 결과', () => {
+    expect(numstatFiles(num(['1\t0\ta.ts', '0\t0\t', 'old.ts', 'new.ts']))).toEqual(['a.ts', 'old.ts', 'new.ts'])
+    expect(logOnlyChange(num(['1\t1\tHANDOFF.md', '2\t0\tWORK_LOG.md']))).toBe(true); expect(logOnlyChange(num(['1\t1\tHANDOFF.md', '1\t0\tsrc/a.ts']))).toBe(false)
+  })
+})
+
+describe('이슈 안내·PR 요청', () => {
+  it('PR 없이 끝난 큐 작업은 이슈에 고정 안내만(모델 출력 없음), 이슈 번호 없으면 안내 없음', () => {
+    expect(noPrIssueComment({ issue: '7' }, 'unchanged', {})?.body).toContain('바꾼 파일이 없어'); expect(noPrIssueComment({}, 'unchanged', {})).toBeNull()
+    expect(noPrIssueComment({ issue: '7' }, 'log-only', {})?.body).toContain('HANDOFF.md')
+  })
+  it('Draft 여부는 --draft 표시로만', () => {
+    expect(prRequest({ headRef: 'claude/x', draft: true }, '제목\n둘째', 'b')).toMatchObject({ title: '제목', base: 'master', draft: true }); expect(prRequest({ headRef: 'x' }, 't', 'b').draft).toBe(false)
+  })
+})
+
+// ── 실제 git 저장소에서 --dry-run 전체 흐름(JOBI 시험과 같은 방식) ──
+const g = (cwd: string, ...a: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd, encoding: 'utf8' }).trim()
+function repoWith(change: (dir: string) => void) {
+  const dir = mkdtempSync(join(tmpdir(), 'pub-')); g(dir, 'init', '-q'); mkdirSync(join(dir, 'src')); writeFileSync(join(dir, 'src/a.ts'), 'export const a = 1\n'); g(dir, 'add', '-A'); g(dir, 'commit', '-qm', 'base')
+  const head = g(dir, 'rev-parse', 'HEAD'); change(dir)
+  g(dir, 'add', '-A'); const patch = execFileSync('git', ['diff', '--cached', '--binary', 'HEAD'], { cwd: dir, encoding: 'utf8' }); const tree = g(dir, 'write-tree'); g(dir, 'reset', '-q', '--hard', 'HEAD')
+  const out = mkdtempSync(join(tmpdir(), 'out-'))
+  writeFileSync(join(out, 'pr-title.txt'), '제목'); writeFileSync(join(out, 'pr.md'), '설명'); writeFileSync(join(out, 'patch.diff'), patch)
+  writeFileSync(join(out, 'meta.json'), JSON.stringify({ tree, message: 'fix: x', result: '통과' }))
+  return { dir, out, head, run: (extra: string[] = []) => main(['pr', '--repo', 'o/r', '--out', out, '--head-sha', head, '--head-ref', 'claude/task-1', '--workdir', dir, '--dry-run', ...extra]) }
+}
+describe('게시 단계 전체 흐름(dry-run)', () => {
+  it('정상 patch는 통과', async () => { const t = repoWith((d) => writeFileSync(join(d, 'src/a.ts'), 'export const a = 2\n')); expect((await t.run()).ok).toBe(true) })
+  it('금지 경로를 건드린 patch는 거절', async () => { const t = repoWith((d) => { mkdirSync(join(d, '.github/workflows'), { recursive: true }); writeFileSync(join(d, '.github/workflows/x.yml'), 'a: 1\n') }); const r = await t.run(); expect(r.ok).toBe(false); expect(r.problems.join()).toMatch(/고치면 안 되는/) })
+  it('Claude 잡이 검사한 트리와 다르면 거절', async () => {
+    const t = repoWith((d) => writeFileSync(join(d, 'src/a.ts'), 'export const a = 3\n')); writeFileSync(join(t.out, 'meta.json'), JSON.stringify({ tree: 'a'.repeat(40), message: 'fix', result: '통과' }))
+    const r = await t.run(); expect(r.ok).toBe(false); expect(r.problems.join()).toMatch(/트리/)
+  })
+  it('PR 설명에 @언급이 있으면 거절', async () => { const t = repoWith((d) => writeFileSync(join(d, 'src/a.ts'), 'export const a = 4\n')); writeFileSync(join(t.out, 'pr.md'), '@someone 봐줘'); expect((await t.run()).ok).toBe(false) })
+  it('올릴 수 없는 브랜치(master) 거절', async () => {
+    const t = repoWith((d) => writeFileSync(join(d, 'src/a.ts'), 'export const a = 5\n'))
+    const r = await main(['pr', '--repo', 'o/r', '--out', t.out, '--head-sha', t.head, '--head-ref', 'master', '--workdir', t.dir, '--dry-run']); expect(r.ok).toBe(false)
+  })
+})
