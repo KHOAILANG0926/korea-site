@@ -12,18 +12,20 @@ export interface ListingServiceDef extends Omit<BlockDef, 'routes' | 'search' | 
   labelKey: BlockDef['labelKey']
   kinds: BlockKind[]
   titleKey: TextKey
-  noteKey: TextKey
+  noteKey?: TextKey
+  /** 'job' = 알바몬식 목록(지도 기본 + 카드) */
+  variant?: 'job'
 }
 
 export function listingService(def: ListingServiceDef): BlockDef {
-  const { titleKey, noteKey, kinds, ...rest } = def
+  const { titleKey, noteKey: _n, variant, kinds, ...rest } = def
   const ids = kinds.map((k) => k.id)
   return {
     ...rest, kinds,
     post: def.post ?? { to: `/${def.path}/new`, icon: def.icon, labelKey: kinds[0].labelKey, order: 100 },
     search: async (repo, q) => (await repo.listings({ kinds: ids, query: q })).map((l) => ({ id: l.id, title: l.title, subtitle: l.city, to: `/${def.path}/${l.id}` })),
     routes: [
-      { path: '', element: <Board kinds={ids} basePath={def.path} titleKey={titleKey} noteKey={noteKey} /> },
+      { path: '', element: <Board kinds={ids} basePath={def.path} titleKey={titleKey} variant={variant} /> },
       { path: 'new', element: <Form kinds={ids} basePath={def.path} /> },
       { path: ':id', element: <Detail basePath={def.path} /> },
     ],

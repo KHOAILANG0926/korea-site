@@ -138,3 +138,26 @@ label { display:block; margin:8px 0; font-size:14px } label input,label select {
 .ab-join label > input:not([type=checkbox]), .ab-join label > select, .ab-join .pw-wrap, .ab-join .phone-row { grid-column:2 } .ab-join label > input:not([type=checkbox]), .ab-join label > select, .ab-join .pw-wrap input, .ab-join .phone-row select, .ab-join .phone-row input { background:#f4f4f4; border:0; border-radius:8px } .ab-join .pw-wrap { background:#f4f4f4; border-radius:8px } .ab-join .phone-row { display:grid; grid-template-columns:96px 1fr; gap:8px } .ab-join .phone-row select, .ab-join .phone-row input { width:100% } .ab-join .pw-meter, .ab-join label small { grid-column:2; font-weight:400 }
 .ab-join label.pf-terms { display:flex } .ab-join label.pf-all { font-weight:700 }
 @media (max-width:420px) { .ab-join label { grid-template-columns:1fr } .ab-join label > *, .ab-join .pw-meter, .ab-join label small { grid-column:1 !important } }
+
+/* 목록 화면: 칩 필터 + 건수 + 카드 (알바몬 목록 구조 참고) */
+.lb-head { display:flex; justify-content:space-between; align-items:center; gap:8px } .lb-head h2 { margin:0 }
+.lb-search { width:100%; margin:10px 0 }
+.chips { display:flex; gap:8px; overflow-x:auto; padding:2px 0 8px; scrollbar-width:none } .chips::-webkit-scrollbar { display:none }
+.chip { flex:none; color:var(--ink); border:1px solid var(--line); background:var(--surface); border-radius:999px; padding:7px 14px; font-size:14px; white-space:nowrap }
+.chip.on { background:var(--primary); border-color:var(--primary); color:var(--primary-ink) }
+.lcard { position:relative; padding-right:52px } .lcard .lt { color:var(--ink); font-size:17px; text-decoration:none } .lcard .lm { display:block; color:var(--muted); margin:4px 0 } .lcard .lp { font-weight:700; margin:6px 0 0 } .lcard .lfav { position:absolute; top:10px; right:10px; background:transparent; color:var(--primary); font-size:22px; padding:4px 8px }
+.lb-count { margin:4px 0; font-weight:700 }
+
+/* 일자리 목록: 알바몬 구조(제목줄·지도 기본·칩·건수·카드) */
+.jb-bar { display:flex; align-items:center; gap:4px } .jb-bar h2 { flex:1; margin:0; font-size:22px } .jb-ic { background:transparent; color:var(--ink); padding:6px; border:0; display:inline-flex }
+.lb-map { height:200px; border-radius:14px; overflow:hidden; margin:10px 0; background:#e8efe6 }
+.chip-ic { border-radius:50% !important; padding:7px 10px }
+.jb-count { display:flex; justify-content:space-between; align-items:center; padding:8px 2px; border-bottom:1px solid var(--line); color:var(--muted) } .jb-count b { color:var(--ink) }
+.jb-list { list-style:none; padding:0; margin:12px 0 0; display:grid; grid-template-columns:1fr 1fr; gap:12px }
+.jb-card { position:relative; background:var(--surface); border-radius:16px; box-shadow:0 1px 6px rgba(0,0,0,.08); overflow:hidden }
+.jb-link { display:flex; flex-direction:column; gap:4px; padding:12px; color:var(--ink); text-decoration:none; height:100% }
+.jb-img { height:72px; border-radius:10px; background:#eef3ec; display:flex; align-items:center; justify-content:center; overflow:hidden; color:var(--muted); font-weight:700; margin-bottom:6px } .jb-img img { width:100%; height:100%; object-fit:contain }
+.jb-co { color:var(--muted); font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.jb-title { font-size:15px; line-height:1.35; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden }
+.jb-loc { color:var(--muted); font-size:13px; margin-top:auto } .jb-pay { font-style:normal; color:#d84315; font-weight:700; font-size:14px }
+.jb-star { position:absolute; top:6px; right:6px; z-index:1; background:transparent; color:var(--muted); font-size:20px; padding:2px 6px }
