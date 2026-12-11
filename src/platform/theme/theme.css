@@ -138,3 +138,12 @@ label { display:block; margin:8px 0; font-size:14px } label input,label select {
 .ab-join label > input:not([type=checkbox]), .ab-join label > select, .ab-join .pw-wrap, .ab-join .phone-row { grid-column:2 } .ab-join label > input:not([type=checkbox]), .ab-join label > select, .ab-join .pw-wrap input, .ab-join .phone-row select, .ab-join .phone-row input { background:#f4f4f4; border:0; border-radius:8px } .ab-join .pw-wrap { background:#f4f4f4; border-radius:8px } .ab-join .phone-row { display:grid; grid-template-columns:96px 1fr; gap:8px } .ab-join .phone-row select, .ab-join .phone-row input { width:100% } .ab-join .pw-meter, .ab-join label small { grid-column:2; font-weight:400 }
 .ab-join label.pf-terms { display:flex } .ab-join label.pf-all { font-weight:700 }
 @media (max-width:420px) { .ab-join label { grid-template-columns:1fr } .ab-join label > *, .ab-join .pw-meter, .ab-join label small { grid-column:1 !important } }
+
+/* 목록 화면: 칩 필터 + 건수 + 카드 (알바몬 목록 구조 참고) */
+.lb-head { display:flex; justify-content:space-between; align-items:center; gap:8px } .lb-head h2 { margin:0 }
+.lb-search { width:100%; margin:10px 0 }
+.chips { display:flex; gap:8px; overflow-x:auto; padding:2px 0 8px; scrollbar-width:none } .chips::-webkit-scrollbar { display:none }
+.chip { flex:none; color:var(--ink); border:1px solid var(--line); background:var(--surface); border-radius:999px; padding:7px 14px; font-size:14px; white-space:nowrap }
+.chip.on { background:var(--primary); border-color:var(--primary); color:var(--primary-ink) }
+.lcard { position:relative; padding-right:52px } .lcard .lt { color:var(--ink); font-size:17px; text-decoration:none } .lcard .lm { display:block; color:var(--muted); margin:4px 0 } .lcard .lp { font-weight:700; margin:6px 0 0 } .lcard .lfav { position:absolute; top:10px; right:10px; background:transparent; color:var(--primary); font-size:22px; padding:4px 8px }
+.lb-count { margin:4px 0; font-weight:700 }
