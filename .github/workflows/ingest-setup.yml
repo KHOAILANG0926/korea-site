@@ -39,7 +39,10 @@ jobs:
           else
             url=$(get VITE_SUPABASE_URL); key=$(get SUPABASE_SERVICE_ROLE_KEY)
             [ -n "$url" ] && [ -n "$key" ] || { echo "::error::서버 연결 값 없음"; exit 1; }
-            ids=$(curl -sS "$url/rest/v1/profiles?select=id&role=eq.admin&limit=2" -H "apikey: $key" -H "Authorization: Bearer $key" | jq -r '.[]?.id')
+            res=$(curl -sS "$url/rest/v1/profiles?select=id&role=eq.admin&limit=2" -H "apikey: $key" -H "Authorization: Bearer $key")
+            # 오류 응답이면 이유(message·code, 비밀 아님)만 보여 준다.
+            echo "$res" | jq -e 'type=="array"' >/dev/null || { echo "::error::프로필 조회 실패: $(echo "$res" | jq -r '[.code,.message]|map(select(.!=null))|join(" ")' 2>/dev/null | cut -c1-200)"; exit 1; }
+            ids=$(echo "$res" | jq -r '.[].id')
             n=$(printf '%s\n' "$ids" | grep -c .)
             [ "$n" -eq 1 ] || { echo "::error::관리자 프로필이 정확히 1개여야 합니다(현재 ${n}개) — 자동 선택하지 않음"; exit 1; }
             add INGEST_OWNER_ID "$ids" && echo "- INGEST_OWNER_ID: 관리자 프로필 1개를 찾아 넣음" >> "$GITHUB_STEP_SUMMARY" || { echo "::error::INGEST_OWNER_ID 설정 실패"; exit 1; }
