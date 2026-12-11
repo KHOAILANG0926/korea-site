@@ -4,7 +4,7 @@
 #   · 큐가 집는 것: 열린 `ai-task` 이슈 1건(작성자가 저장소 주인·봇) — 작업 그룹 판정(scripts/work-group.mjs pickable)이 실행 가능 항목 없는 그룹은 건너뛰고, 같은 목적 이슈는 그룹에 통합한다.
 #   · 구조(JOBI S4 3차): claude-task(Claude, 파일만 고침 — 쓰기 토큰·id-token·DB 열쇠 없음, 도구·경로 제한) → task-publish(기준 사본만 실행, 결과를 데이터로 검증한 뒤 claude[bot] 앱 토큰으로 Draft PR).
 #   · 병합은 approval-gate가 판단(일반 변경은 필수 검사 뒤 자동, 승인 대상은 Lee Approve). Claude는 .github·승인/작업 그룹 장치·CLAUDE.md·migration·.claude를 고치지 못한다(게시 단계가 거절).
-# 열쇠: CLAUDE_CODE_OAUTH_TOKEN(구독 열쇠) — 없을 때만 ANTHROPIC_API_KEY. 둘 다 없으면 "열쇠 확인" 단계가 이유와 함께 멈춘다(값은 출력하지 않음).
+# 열쇠: CLAUDE_CODE_OAUTH_TOKEN(구독 열쇠) → 없으면 GitHub Secrets ANTHROPIC_API_KEY → 없으면 Vercel 운영 변수 ANTHROPIC_API_KEY("Claude 열쇠 확보" 단계 한 곳에서만 VERCEL_TOKEN으로 가져옴, 값은 출력하지 않음). 모두 없으면 이유와 함께 멈춘다.
 # 한계: 비용은 Actions 분(작업 1건 최대 60분)과 Claude 구독이다. 시작 전 열쇠·Claude GitHub App 설치를 Lee가 준비해야 실제로 돈다.
 name: claude-task
 on:
@@ -57,6 +57,7 @@ jobs:
       actions: write   # claude-task.yml 지시 실행 시작(workflow_dispatch)
       issues: write    # 시작 표시 라벨·안내 댓글
       contents: read   # 작업 그룹 판정기(scripts/work-group.mjs, master 사본) 체크아웃 — 쓰기 없음
+      id-token: write  # Claude GitHub App 설치 확인(앱 토큰 교환만 시험하고 바로 폐기) — Claude는 이 잡에서 돌지 않는다
     env:
       GH_TOKEN: ${{ github.token }}
       REPO: ${{ github.repository }}
@@ -71,6 +72,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Claude GitHub App 설치 확인(실패해도 착수는 계속 — 경고만, 토큰은 받자마자 폐기)
+        continue-on-error: true
+        run: |
+          node --input-type=module -e "
+            import { appToken } from './scripts/claude-publish.mjs'
+            try { const t = await appToken(); await fetch('https://api.github.com/installation/token', { method: 'DELETE', headers: { Authorization: 'Bearer ' + t } }).catch(() => {}); console.log('Claude GitHub App 설치 확인됨(앱 토큰 교환 성공)') }
+            catch (e) { console.log('::warning::Claude GitHub App 확인 실패 — ' + String(e.message).slice(0, 160)) }"
       - name: 끝난 작업 그룹 닫기 (master 맨 위 커밋의 운영 배포 성공 기록 기준 — 기존 예약·이벤트 실행의 첫 단계)
         run: node scripts/work-group.mjs complete --repo "$REPO" --ops-from-head || true
       - name: 지시 이슈 1건 고르고 Claude 작업 시작
@@ -124,14 +132,27 @@ jobs:
       claude: ${{ steps.claude.outcome }}
       base: ${{ steps.base.outputs.sha }}
     steps:
-      - name: 열쇠 확인(값은 출력하지 않음 — 없으면 이유를 보이고 멈춤)
+      - name: Claude 열쇠 확보(값은 출력하지 않음) — GitHub Secrets에 없으면 Vercel 운영 변수 ANTHROPIC_API_KEY를 이 단계에서만 가져온다
         env:
           OAUTH: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           APIKEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}   # 이 단계 한 곳에서만 쓴다(이후 단계·Claude에는 전달되지 않음)
+          VERCEL_ORG_ID: team_48tvt6TTdvSNgfLZLMM3bcRi
         run: |
-          if [ -z "$OAUTH" ] && [ -z "$APIKEY" ]; then
-            echo "::error::Claude 열쇠(CLAUDE_CODE_OAUTH_TOKEN 또는 ANTHROPIC_API_KEY)가 GitHub Secrets에 없습니다 — Lee가 Settings → Secrets → Actions에 넣어야 작업 큐가 돕니다"; exit 1
-          fi
+          set -euo pipefail
+          if [ -n "$OAUTH" ] || [ -n "$APIKEY" ]; then echo "GitHub Secrets의 Claude 열쇠 사용"; exit 0; fi
+          [ -n "$VERCEL_TOKEN" ] || { echo "::error::Claude 열쇠가 GitHub Secrets에도 없고 VERCEL_TOKEN도 없어 Vercel에서 가져올 수 없음 — Lee가 열쇠를 넣어야 함"; exit 1; }
+          d=$(mktemp -d); cd "$d"
+          pid=$(curl -sS -H "Authorization: Bearer $VERCEL_TOKEN" "https://api.vercel.com/v9/projects/korea-site?teamId=$VERCEL_ORG_ID" | jq -r .id)
+          [ -n "$pid" ] && [ "$pid" != null ] || { echo "::error::Vercel 프로젝트를 못 찾음"; exit 1; }
+          export VERCEL_PROJECT_ID="$pid"
+          npx --yes vercel@latest pull --yes --environment=production --token "$VERCEL_TOKEN" >/dev/null 2>&1 || { echo "::error::Vercel 변수 가져오기 실패"; exit 1; }
+          k=$(grep -E '^ANTHROPIC_API_KEY=' .vercel/.env.production.local | head -1 | cut -d= -f2- | tr -d '"' | tr -d '[:space:]' || true)
+          cd "$GITHUB_WORKSPACE"; rm -rf "$d"
+          [ -n "$k" ] || { echo "::error::Vercel 운영 변수 ANTHROPIC_API_KEY가 비어 있음"; exit 1; }
+          echo "::add-mask::$k"
+          echo "VERCEL_SOURCED_ANTHROPIC_KEY=$k" >> "$GITHUB_ENV"
+          echo "Vercel 운영 변수 ANTHROPIC_API_KEY를 사용(길이 ${#k})"
       - name: 저장소 체크아웃
         uses: actions/checkout@v4
         with:
@@ -155,7 +176,7 @@ jobs:
           # 액션의 뒤쪽 bash 단계(줄 댓글 게시)를 끈다 — 쓰기 토큰도 없고, Claude가 바꿨을지 모를 환경을 따르는 단계를 남기지 않음
           classify_inline_comments: 'false'
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          anthropic_api_key: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN == '' && secrets.ANTHROPIC_API_KEY || '' }}
+          anthropic_api_key: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN == '' && (secrets.ANTHROPIC_API_KEY || env.VERCEL_SOURCED_ANTHROPIC_KEY) || '' }}
           claude_args: >-
             --permission-mode default --setting-sources user
             --settings '{"disableAllHooks":true,"permissions":{"blockFileToolReadsOutsideWorkingDirectories":true,"blockReadsOutsideWorkingDirectories":true}}'
