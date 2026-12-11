@@ -45,12 +45,14 @@ export default function ListingBoard({ kinds, basePath, titleKey, variant }: { k
       {!items.loading && shown.length === 0 && <p className="muted" data-testid="listing-empty">{t('common.none')}</p>}
       <ul className="jb-list">{shown.map((l) => (
         <li key={l.id} className="jb-card" data-testid="listing">
-          <div className="jb-top"><span className="jb-co">{kindName(l.kind)}</span><span className="jb-ago">{ago(l.createdAt, language)}</span>
-            <button type="button" className="jb-star" aria-label="favorite" onClick={() => { fav.toggle(l.id).catch((e) => setMsg(t(errorKey(e)))) }}>{fav.has(l.id) ? '★' : '☆'}</button></div>
-          <Link className="jb-title" to={`/${basePath}/${l.id}`} data-testid="listing-link">{l.title}</Link>
-          {l.desc && <p className="jb-meta">{l.desc.slice(0, 60)}</p>}
-          <div className="jb-bot"><span>{[l.city, l.km !== null ? distanceLabel(l.km) : ''].filter(Boolean).join(' · ')}{l.city && l.price ? ' · ' : ''}<em>{l.price}</em></span>
-            <Link className="jb-apply" to={`/${basePath}/${l.id}`}>{t('listing.inquire')}</Link></div>
+          <button type="button" className="jb-star" aria-label="favorite" onClick={() => { fav.toggle(l.id).catch((e) => setMsg(t(errorKey(e)))) }}>{fav.has(l.id) ? '★' : '☆'}</button>
+          <Link to={`/${basePath}/${l.id}`} className="jb-link" data-testid="listing-link">
+            <div className="jb-img">{l.imageUrl ? <img src={l.imageUrl} alt="" /> : <span>{kindName(l.kind)}</span>}</div>
+            <span className="jb-co">{kindName(l.kind)} · {ago(l.createdAt, language)}</span>
+            <b className="jb-title">{l.title}</b>
+            <span className="jb-loc">{[l.city, l.km !== null ? distanceLabel(l.km) : ''].filter(Boolean).join(' · ') || '\u00a0'}</span>
+            <em className="jb-pay">{l.price}</em>
+          </Link>
         </li>
       ))}</ul>
     </section>

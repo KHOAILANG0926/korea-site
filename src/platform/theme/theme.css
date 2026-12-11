@@ -153,8 +153,11 @@ label { display:block; margin:8px 0; font-size:14px } label input,label select {
 .lb-map { height:200px; border-radius:14px; overflow:hidden; margin:10px 0; background:#e8efe6 }
 .chip-ic { border-radius:50% !important; padding:7px 10px }
 .jb-count { display:flex; justify-content:space-between; align-items:center; padding:8px 2px; border-bottom:1px solid var(--line); color:var(--muted) } .jb-count b { color:var(--ink) }
-.jb-list { list-style:none; padding:0; margin:0 } .jb-card { padding:14px 2px; border-bottom:1px solid var(--line) }
-.jb-top { display:flex; align-items:center; gap:8px } .jb-co { flex:1; color:var(--muted); font-size:14px } .jb-ago { color:#1565c0; font-size:13px } .jb-star { background:transparent; color:var(--muted); font-size:22px; padding:0 4px }
-.jb-title { display:block; color:var(--ink); font-weight:700; font-size:17px; text-decoration:none; margin:4px 0 } .jb-meta { margin:2px 0 8px; color:var(--muted); font-size:14px }
-.jb-bot { display:flex; justify-content:space-between; align-items:center; gap:8px; color:var(--muted); font-size:14px } .jb-bot em { font-style:normal; color:#d84315; font-weight:700 }
-.jb-apply { border:1px solid var(--ink); color:var(--ink); border-radius:999px; padding:6px 14px; text-decoration:none; font-size:14px; white-space:nowrap }
+.jb-list { list-style:none; padding:0; margin:12px 0 0; display:grid; grid-template-columns:1fr 1fr; gap:12px }
+.jb-card { position:relative; background:var(--surface); border-radius:16px; box-shadow:0 1px 6px rgba(0,0,0,.08); overflow:hidden }
+.jb-link { display:flex; flex-direction:column; gap:4px; padding:12px; color:var(--ink); text-decoration:none; height:100% }
+.jb-img { height:72px; border-radius:10px; background:#eef3ec; display:flex; align-items:center; justify-content:center; overflow:hidden; color:var(--muted); font-weight:700; margin-bottom:6px } .jb-img img { width:100%; height:100%; object-fit:contain }
+.jb-co { color:var(--muted); font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.jb-title { font-size:15px; line-height:1.35; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden }
+.jb-loc { color:var(--muted); font-size:13px; margin-top:auto } .jb-pay { font-style:normal; color:#d84315; font-weight:700; font-size:14px }
+.jb-star { position:absolute; top:6px; right:6px; z-index:1; background:transparent; color:var(--muted); font-size:20px; padding:2px 6px }
