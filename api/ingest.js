@@ -20,15 +20,18 @@ export default async function handler(req, res) {
   const { rows, skipped } = planBatch(items)
   const H = { apikey: key, Authorization: `Bearer ${key}`, 'content-type': 'application/json' }
   // 이미 등록된 글(같은 출처·같은 글)은 다시 넣지 않는다.
-  const keys = rows.map((r) => r.attrs.source_key)
-  let have = new Set()
-  if (keys.length) {
-    const q = await fetch(`${url}/rest/v1/listings?select=attrs&attrs-%3E%3Esource_key=in.(${keys.join(',')})`, { headers: H }).catch(() => null)
-    if (!q?.ok) return res.status(502).json({ error: 'lookup_failed' })
-    have = new Set((await q.json()).map((x) => x.attrs?.source_key))
+  // 같은 글(출처+글 번호)과, 다른 출처의 같은 글(연락처+제목 내용 열쇠)을 함께 찾는다.
+  const look = async (field, vals) => {
+    if (!vals.length) return new Set()
+    const q = await fetch(`${url}/rest/v1/listings?select=attrs&attrs-%3E%3E${field}=in.(${vals.join(',')})`, { headers: H }).catch(() => null)
+    if (!q?.ok) return null
+    return new Set((await q.json()).map((x) => x.attrs?.[field]))
   }
-  const fresh = rows.filter((r) => !have.has(r.attrs.source_key))
-  if (have.size) skipped.already_registered = have.size
+  const haveKey = await look('source_key', rows.map((r) => r.attrs.source_key))
+  const haveContent = await look('content_key', rows.map((r) => r.attrs.content_key).filter(Boolean))
+  if (!haveKey || !haveContent) return res.status(502).json({ error: 'lookup_failed' })
+  const fresh = rows.filter((r) => !haveKey.has(r.attrs.source_key) && !(r.attrs.content_key && haveContent.has(r.attrs.content_key)))
+  if (rows.length - fresh.length) skipped.already_registered = rows.length - fresh.length
   let inserted = 0
   if (fresh.length) {
     const ins = await fetch(`${url}/rest/v1/listings`, { method: 'POST', headers: { ...H, Prefer: 'return=minimal' }, body: JSON.stringify(fresh.map((r) => ({ ...r, owner_id: owner, hidden: true }))) }).catch(() => null)

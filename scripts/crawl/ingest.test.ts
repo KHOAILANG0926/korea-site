@@ -21,4 +21,11 @@ describe('수집 항목 변환', () => {
     const { rows, skipped } = planBatch([ok, ok, { ...ok, source_id: 'p2', text: '연락처 없음 글입니다 그냥' }])
     expect(rows).toHaveLength(1); expect(skipped).toEqual({ duplicate_in_batch: 1, no_contact: 1 })
   })
+  it('출처가 달라도 같은 연락처·제목이면 한 건만 남긴다', () => {
+    const a = { source: 'facebook', source_id: 'a1', text: '인천 공장 직원 모집 010-1234-5678', title: '인천 공장 직원 모집' }
+    const b = { source: 'daangn', source_id: 'z9', text: '인천 공장 직원 모집!! 연락 010 1234 5678', title: '인천 공장 직원 모집' }
+    const r = planBatch([a, b])
+    expect(r.rows.length).toBe(1)
+    expect(r.skipped.duplicate_in_batch).toBe(1)
+  })
 })

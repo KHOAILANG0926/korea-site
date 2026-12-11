@@ -10,6 +10,15 @@ const ZALO = /zalo|카카오톡|kakao/i
 
 export const sourceKey = (source, sourceId) => createHash('sha256').update(`${source}:${sourceId}`).digest('hex').slice(0, 32)
 
+/** 출처가 달라도 같은 글을 알아보는 내용 열쇠: 대표 연락처 숫자 + 제목 앞부분(글자·숫자만). 연락처가 없으면 만들지 않는다. */
+export function contentKey(title, text) {
+  const m = PHONE.exec(text) ?? EMAIL.exec(text)
+  if (!m) return ''
+  const c = m[0].toLowerCase().replace(/[^0-9a-z@.]/g, '')
+  const t = title.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '').slice(0, 30)
+  return createHash('sha256').update(`${c}|${t}`).digest('hex').slice(0, 32)
+}
+
 /** 한 항목을 등록물로 바꾼다. 못 쓰면 { skip: 이유 }. */
 export function normalizeItem(raw) {
   if (!raw || typeof raw !== 'object') return { skip: 'bad_item' }
@@ -35,7 +44,7 @@ export function normalizeItem(raw) {
       city: String(raw.region ?? '').trim().slice(0, 60),
       country: String(raw.country ?? 'KR').trim().slice(0, 2).toUpperCase(),
       // 수집 당시 원문(description)과 추출 결과(extracted)를 따로 남긴다 — 나중에 판독 오류가 났을 때 어느 단계인지 가릴 수 있게.
-      attrs: { source, source_id: sourceId, source_key: sourceKey(source, sourceId), collected_at: new Date().toISOString(), extracted: { title, company, region: String(raw.region ?? '').trim().slice(0, 60), price: String(raw.price ?? '').trim().slice(0, 60), contact: contact.slice(0, 60) }, ...(company ? { company } : {}) },
+      attrs: { source, source_id: sourceId, source_key: sourceKey(source, sourceId), collected_at: new Date().toISOString(), content_key: contentKey(title, `${contact}\n${text}`), extracted: { title, company, region: String(raw.region ?? '').trim().slice(0, 60), price: String(raw.price ?? '').trim().slice(0, 60), contact: contact.slice(0, 60) }, ...(company ? { company } : {}) },
     },
   }
 }
@@ -46,8 +55,9 @@ export function planBatch(items) {
   for (const it of items) {
     const r = normalizeItem(it)
     if (r.skip) { skipped[r.skip] = (skipped[r.skip] ?? 0) + 1; continue }
-    if (seen.has(r.key)) { skipped.duplicate_in_batch = (skipped.duplicate_in_batch ?? 0) + 1; continue }
-    seen.add(r.key); rows.push(r.row)
+    const ck = r.row.attrs.content_key
+    if (seen.has(r.key) || (ck && seen.has(ck))) { skipped.duplicate_in_batch = (skipped.duplicate_in_batch ?? 0) + 1; continue }
+    seen.add(r.key); if (ck) seen.add(ck); rows.push(r.row)
   }
   return { rows, skipped }
 }
