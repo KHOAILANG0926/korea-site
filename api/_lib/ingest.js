@@ -2,6 +2,7 @@
 // 들어오는 항목: { source, source_id, text, title?, kind?, company?, region?, price?, contact?, country? }
 // 원문 주소(URL)는 받지도 저장하지도 않는다(사용자에게 경쟁 사이트 연결 금지). 내부 확인·갱신용으로 출처 이름과 글 번호(링크 아님)는 attrs에 보존한다.
 import { createHash } from 'node:crypto'
+import { readPost } from './read.js'
 
 const KINDS = ['job', 'room', 'used', 'shop']
 const PHONE = /(?:\+?82[\s-]?)?0?1[0-9][\s.-]?\d{3,4}[\s.-]?\d{4}|0\d{1,2}[\s.-]?\d{3,4}[\s.-]?\d{4}|\+?84[\s.-]?\d[\d\s.-]{7,10}/
@@ -37,16 +38,20 @@ export function normalizeItem(raw) {
   const title = String(raw.title ?? firstLine).replace(/\s+/g, ' ').trim().slice(0, 120)
   if (!title) return { skip: 'no_title' }
   const description = (contact && !text.includes(contact) ? `${text}\n\n${contact}` : text).slice(0, 4000)
-  const company = String(raw.company ?? '').trim().slice(0, 80)
+  const read = readPost(text)
+  const company = String(raw.company ?? '').trim().slice(0, 80) || read.company
+  const address = String(raw.address ?? '').trim().slice(0, 200) || read.address
+  const priceText = String(raw.price ?? '').trim().slice(0, 60) || read.price
+  const regionText = String(raw.region ?? '').trim().slice(0, 60)
   return {
     key: sourceKey(source, sourceId),
     row: {
       kind, title, description,
-      price: String(raw.price ?? '').trim().slice(0, 60),
-      city: String(raw.region ?? '').trim().slice(0, 60),
+      price: priceText, address,
+      city: regionText,
       country: String(raw.country ?? 'KR').trim().slice(0, 2).toUpperCase(),
       // 수집 당시 원문(description)과 추출 결과(extracted)를 따로 남긴다 — 나중에 판독 오류가 났을 때 어느 단계인지 가릴 수 있게.
-      attrs: { source, source_id: sourceId, source_key: sourceKey(source, sourceId), collected_at: new Date().toISOString(), content_key: contentKey(title, `${contact}\n${text}`, company, String(raw.region ?? '')), extracted: { title, company, region: String(raw.region ?? '').trim().slice(0, 60), price: String(raw.price ?? '').trim().slice(0, 60), contact: contact.slice(0, 60) }, ...(company ? { company } : {}) },
+      attrs: { source, source_id: sourceId, source_key: sourceKey(source, sourceId), collected_at: new Date().toISOString(), content_key: contentKey(title, `${contact}\n${text}`, company, regionText || address), extracted: { title, company, region: regionText, address, price: priceText, contact: contact.slice(0, 60) }, ...(company ? { company } : {}) },
     },
   }
 }

@@ -1,8 +1,9 @@
 // 수집 데이터 등록 입구(서버 함수). 수집기(노트북·Actions)가 POST로 보낸다. 모든 수집 경로가 이 입구 하나만 쓴다.
 // 서버 환경변수(Vercel): INGEST_TOKEN(수집 전용 열쇠), INGEST_OWNER_ID(등록자로 쓸 관리자 프로필 id), SUPABASE_SERVICE_ROLE_KEY, VITE_SUPABASE_URL.
-// 들어온 글은 숨김(hidden)으로 등록한다 — 회사·급여·근무지·직무 판독/검증 단계가 붙기 전에는 공개하지 않는다(관리자 화면에서 복구=공개). 하나라도 없으면 503. 열쇠는 '등록'만 가능(읽기·삭제 경로 없음), 막고 싶으면 INGEST_TOKEN만 바꾸면 된다.
+// 들어온 글은 판독(회사·주소·급여) 후 주소가 좌표로 확인된 글만 공개하고 나머지는 숨김(hidden)+이유(attrs.review)로 등록한다(관리자 화면에서 복구=공개). 하나라도 없으면 503. 열쇠는 '등록'만 가능(읽기·삭제 경로 없음), 막고 싶으면 INGEST_TOKEN만 바꾸면 된다.
 import { timingSafeEqual } from 'node:crypto'
 import { planBatch } from './_lib/ingest.js'
+import { geocodeAddress } from './_lib/geocode.js'
 
 const MAX_ITEMS = 50
 const same = (a, b) => { const x = Buffer.from(a); const y = Buffer.from(b); return x.length === y.length && timingSafeEqual(x, y) }
@@ -32,11 +33,28 @@ export default async function handler(req, res) {
   if (!haveKey || !haveContent) return res.status(502).json({ error: 'lookup_failed' })
   const fresh = rows.filter((r) => !haveKey.has(r.attrs.source_key) && !(r.attrs.content_key && haveContent.has(r.attrs.content_key)))
   if (rows.length - fresh.length) skipped.already_registered = rows.length - fresh.length
+  // 위치 확인 → 공개 판정: 회사·연락처(이미 필수)·급여를 읽었고 주소가 건물·번지 수준 좌표로 확인된 글만 공개, 나머지는 숨김으로 두고 이유를 남긴다(대략 위치로 대신하지 않음).
+  const gkey = process.env.GOOGLE_PLACES_API_KEY
+  let published = 0
+  for (const r of fresh) {
+    const why = []
+    if (!r.attrs.extracted.company) why.push('no_company')
+    if (!r.price) why.push('no_price')
+    if (!r.address) why.push('no_address')
+    else {
+      const g = await geocodeAddress(r.address, gkey)
+      if (g.error) why.push(`location_${g.error}`)
+      else { r.lat = g.lat; r.lng = g.lng }
+    }
+    r.attrs.review = why
+    r.hidden = why.length > 0
+    if (!r.hidden) published++
+  }
   let inserted = 0
   if (fresh.length) {
-    const ins = await fetch(`${url}/rest/v1/listings`, { method: 'POST', headers: { ...H, Prefer: 'return=minimal' }, body: JSON.stringify(fresh.map((r) => ({ ...r, owner_id: owner, hidden: true }))) }).catch(() => null)
+    const ins = await fetch(`${url}/rest/v1/listings`, { method: 'POST', headers: { ...H, Prefer: 'return=minimal' }, body: JSON.stringify(fresh.map((r) => ({ ...r, owner_id: owner }))) }).catch(() => null)
     if (!ins?.ok) return res.status(502).json({ error: 'insert_failed' })
     inserted = fresh.length
   }
-  return res.status(200).json({ received: items.length, inserted, skipped })
+  return res.status(200).json({ received: items.length, inserted, published, hidden: inserted - published, skipped })
 }
