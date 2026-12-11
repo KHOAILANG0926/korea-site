@@ -1,0 +1,22 @@
+# 수집 → 등록 과정 (페이스북 등 모든 출처 공통)
+
+흐름: **수집기(노트북·Actions) → `scripts/crawl/send.mjs` → `POST /api/ingest` → `listings`**. 등록 입구는 `api/ingest.js` 한 곳, 변환·중복·제외 판정은 `api/_lib/ingest.js` 한 곳이다. 출처가 늘어도 수집기만 바꾸고 이 둘은 그대로 둔다.
+
+## 수집기가 만들어 보내는 항목(JSON 배열 또는 한 줄에 하나인 JSONL)
+`{ "source": "facebook", "source_id": "글 번호", "text": "원문", "region": "인천", "price": "월 250만원", "company": "회사", "contact": "010-…", "kind": "job" }`
+- 필수: `source`(영문 소문자), `source_id`(그 출처의 글 번호), `text`(10자 이상). 나머지는 선택, `kind` 기본 `job`.
+- 원문 주소(URL)는 보내지 않는다(받지도 저장하지도 않음).
+- 연락처(전화·이메일·메신저)가 글이나 `contact`에 없으면 제외한다(JOBI 공개 기준과 같음).
+- 같은 `source`+`source_id`는 한 번만 등록된다(이미 등록된 글은 `already_registered`로 센다).
+
+## 실행(노트북)
+```
+INGEST_TOKEN=열쇠 node scripts/crawl/send.mjs 결과파일.json
+```
+결과: `받음 N건 → 등록 N건, 제외 {이유: 건수}` 한 줄. 열쇠는 파일·저장소에 적지 않고 실행할 때만 환경변수로 준다.
+
+## 대표님 설정(1회)
+Vercel korea-site 프로젝트 환경변수(Production)에 2개 추가: `INGEST_TOKEN`(아무도 모르는 긴 임의 문자열), `INGEST_OWNER_ID`(등록자로 쓸 관리자 프로필 id). `SUPABASE_SERVICE_ROLE_KEY`는 이미 있음. 막고 싶으면 `INGEST_TOKEN`만 바꾸면 된다.
+
+## 알려진 한계
+- 실서버 등록 확인은 환경변수 입력 뒤에 한다(미확인). 이미지 수집은 이번 범위 밖.

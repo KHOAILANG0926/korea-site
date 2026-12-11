@@ -1,0 +1,24 @@
+import { describe, expect, it } from 'vitest'
+// @ts-expect-error 서버 함수 쪽 순수 JS 모듈
+import { normalizeItem, planBatch, sourceKey } from '../../api/_lib/ingest.js'
+
+const ok = { source: 'facebook', source_id: 'p1', text: '인천 물류센터 포장 직원 모집\n월 250만원\n연락 010-1234-5678', region: '인천' }
+
+describe('수집 항목 변환', () => {
+  it('정상 항목은 등록물로 바뀌고 같은 글은 같은 열쇠', () => {
+    const r = normalizeItem(ok)
+    expect(r.row.kind).toBe('job'); expect(r.row.title).toContain('인천 물류센터'); expect(r.row.city).toBe('인천')
+    expect(r.key).toBe(sourceKey('facebook', 'p1')); expect(r.row.attrs.source_key).toBe(r.key)
+  })
+  it('연락처가 없으면 제외', () => { expect(normalizeItem({ ...ok, text: '인천 물류센터 포장 직원 모집 월 250만원' }).skip).toBe('no_contact') })
+  it('너무 짧거나 출처가 이상하면 제외', () => {
+    expect(normalizeItem({ ...ok, text: '짧음' }).skip).toBe('too_short')
+    expect(normalizeItem({ ...ok, source: 'A B' }).skip).toBe('bad_source')
+    expect(normalizeItem({ ...ok, kind: 'x' }).skip).toBe('bad_kind')
+  })
+  it('원문 주소는 저장하지 않는다', () => { expect(JSON.stringify(normalizeItem({ ...ok, url: 'https://facebook.com/x' }).row)).not.toContain('facebook.com') })
+  it('묶음 안 같은 글은 한 번만, 제외 이유를 센다', () => {
+    const { rows, skipped } = planBatch([ok, ok, { ...ok, source_id: 'p2', text: '연락처 없음 글입니다 그냥' }])
+    expect(rows).toHaveLength(1); expect(skipped).toEqual({ duplicate_in_batch: 1, no_contact: 1 })
+  })
+})

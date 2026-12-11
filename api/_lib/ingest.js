@@ -1,0 +1,52 @@
+// 수집 데이터 → 등록물(listings) 변환. 모든 출처(페이스북·공공 API 등)가 같은 모양으로 들어와 한 곳에서 판정한다.
+// 들어오는 항목: { source, source_id, text, title?, kind?, company?, region?, price?, contact?, country? }
+// 원문 주소(URL)는 받지도 저장하지도 않는다(경쟁 사이트 연결 금지 규칙).
+import { createHash } from 'node:crypto'
+
+const KINDS = ['job', 'room', 'used', 'shop']
+const PHONE = /(?:\+?82[\s-]?)?0?1[0-9][\s.-]?\d{3,4}[\s.-]?\d{4}|0\d{1,2}[\s.-]?\d{3,4}[\s.-]?\d{4}|\+?84[\s.-]?\d[\d\s.-]{7,10}/
+const EMAIL = /[\w.+-]+@[\w-]+\.[\w.-]+/
+const ZALO = /zalo|카카오톡|kakao/i
+
+export const sourceKey = (source, sourceId) => createHash('sha256').update(`${source}:${sourceId}`).digest('hex').slice(0, 32)
+
+/** 한 항목을 등록물로 바꾼다. 못 쓰면 { skip: 이유 }. */
+export function normalizeItem(raw) {
+  if (!raw || typeof raw !== 'object') return { skip: 'bad_item' }
+  const source = String(raw.source ?? '').trim().toLowerCase(); const sourceId = String(raw.source_id ?? '').trim()
+  if (!/^[a-z0-9_-]{2,30}$/.test(source) || !sourceId || sourceId.length > 200) return { skip: 'bad_source' }
+  const text = String(raw.text ?? '').replace(/\r/g, '').trim()
+  if (text.length < 10) return { skip: 'too_short' }
+  const kind = raw.kind ?? 'job'
+  if (!KINDS.includes(kind)) return { skip: 'bad_kind' }
+  // 지원 연락처가 없으면 등록하지 않는다(JOBI 공개 기준과 같음: 전화·이메일·메신저 중 하나).
+  const contact = String(raw.contact ?? '').trim()
+  if (!(PHONE.test(`${contact}\n${text}`) || EMAIL.test(`${contact}\n${text}`) || (contact && ZALO.test(contact)))) return { skip: 'no_contact' }
+  const firstLine = text.split('\n').map((s) => s.trim()).find(Boolean) ?? ''
+  const title = String(raw.title ?? firstLine).replace(/\s+/g, ' ').trim().slice(0, 120)
+  if (!title) return { skip: 'no_title' }
+  const description = (contact && !text.includes(contact) ? `${text}\n\n${contact}` : text).slice(0, 4000)
+  const company = String(raw.company ?? '').trim().slice(0, 80)
+  return {
+    key: sourceKey(source, sourceId),
+    row: {
+      kind, title, description,
+      price: String(raw.price ?? '').trim().slice(0, 60),
+      city: String(raw.region ?? '').trim().slice(0, 60),
+      country: String(raw.country ?? 'KR').trim().slice(0, 2).toUpperCase(),
+      attrs: { source, source_key: sourceKey(source, sourceId), ...(company ? { company } : {}) },
+    },
+  }
+}
+
+/** 한 번에 받는 묶음 처리: 변환 → 묶음 안 중복 제거. 결과 = { rows, skipped: {이유: 건수} } */
+export function planBatch(items) {
+  const rows = []; const skipped = {}; const seen = new Set()
+  for (const it of items) {
+    const r = normalizeItem(it)
+    if (r.skip) { skipped[r.skip] = (skipped[r.skip] ?? 0) + 1; continue }
+    if (seen.has(r.key)) { skipped.duplicate_in_batch = (skipped.duplicate_in_batch ?? 0) + 1; continue }
+    seen.add(r.key); rows.push(r.row)
+  }
+  return { rows, skipped }
+}
