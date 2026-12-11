@@ -176,6 +176,12 @@ async function gh(token, method, path, body) {
   return r.status === 204 ? null : r.json()
 }
 
+/** PR 본문의 `- 변경 파일:` 보고 줄을 실제 커밋된 파일 목록으로 맞춘다(Claude가 쓴 줄은 믿지 않고 덮어씀) — approval-gate가 같은 줄을 GitHub diff와 대조한다. */
+export function withChangedFiles(text, files) {
+  const body = String(text).split('\n').filter((l) => !/^\s*(?:[-*]\s+)?변경 파일[:：]/.test(l)).join('\n').trimEnd()
+  return `${body}\n\n- 변경 파일: ${files.join(', ')}`
+}
+
 /** PR 만들기 요청 본문 — Draft 여부는 --draft 표시만으로 정한다(S5 이슈 지시만 Draft, #808). */
 export function prRequest(a, title, text) {
   return { title: String(title ?? '').split('\n')[0].trim(), head: a.headRef, base: 'master', body: text, draft: a.draft === true }
@@ -254,7 +260,8 @@ export async function main(argv) {
   const token = await appToken()
   try {
     const pushed = commitAndPush(a, token, meta.message)
-    const pr = await gh(token, 'POST', `repos/${a.repo}/pulls`, prRequest(a, readDraft(a.out, 'pr-title.txt'), text))
+    const changed = git(a.workdir, ['diff', '--name-only', '-z', a.headSha, 'HEAD']).split('\0').filter(Boolean)
+    const pr = await gh(token, 'POST', `repos/${a.repo}/pulls`, prRequest(a, readDraft(a.out, 'pr-title.txt'), withChangedFiles(text, changed)))
     console.log(`PR 만듦: #${pr.number}`)
     return { ok: true, problems: [], pushed, pr: pr.number }
   } finally {

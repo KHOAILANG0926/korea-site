@@ -192,23 +192,49 @@ export function classify(files, ctx) {
   return { manual, pending }
 }
 
+/** PR 본문의 `- 변경 파일: a, b` 보고 줄 → 경로 목록(없으면 null). */
+export function declaredFiles(body) {
+  const m = String(body ?? '').match(/^\s*(?:[-*]\s+)?변경 파일[:：]\s*(.+)$/m)
+  return m ? [...new Set(m[1].split(/[,，]/).map((x) => x.replace(/[`'"]/g, '').trim()).filter(Boolean))] : null
+}
+/** 보고(PR 본문)와 실제 변경 파일(GitHub 파일 목록)의 불일치. 비어 있으면 일치. 판정은 AI의 설명이 아니라 GitHub가 준 diff 파일 목록과의 대조다. */
+export function reportMismatch(body, files) {
+  const declared = declaredFiles(body)
+  if (!declared) return ['PR 본문에 `- 변경 파일: …` 보고 줄이 없어 실제 변경과 대조할 수 없음']
+  const actual = files.map((f) => f.filename)
+  const out = []
+  const claimedOnly = declared.filter((d) => !actual.includes(d)); if (claimedOnly.length) out.push(`보고에는 있으나 실제 변경에 없음: ${claimedOnly.slice(0, 5).join(', ')}`)
+  const unreported = actual.filter((a) => !declared.includes(a)); if (unreported.length) out.push(`실제로 바뀌었으나 보고에 없음: ${unreported.slice(0, 5).join(', ')}`)
+  return out
+}
+/** 같은 커밋에 승인 요청을 한 번만: 같은 내용(커밋 포함)이면 건너뜀, 다른 커밋이면 기존 댓글을 고침(새 알림 없음), 경합으로 생긴 중복 댓글은 지움. */
+export function approvalCommentAction(comments, body, marker = '<!-- approval-gate -->') {
+  const mine = comments.filter((c) => c.body?.startsWith(marker))
+  if (!mine.length) return { op: 'create', remove: [] }
+  const [first, ...dups] = mine
+  return { op: first.body === body ? 'skip' : 'update', id: first.id, remove: dups.map((d) => d.id) }
+}
+
 /** 판정. checks = 이름 → 결론. 승인 요청(askLee)은 필수 검사가 모두 통과한 뒤에만. */
-export function decide({ files, labels = [], draft = false, approvedAtHead = false, checks = {}, required = ['checks', 'deploy'], ctx }) {
+export function decide({ files, labels = [], draft = false, approvedAtHead = false, checks = {}, required = ['checks', 'deploy'], ctx, body }) {
   const { manual, pending } = classify(files, ctx)
   if (labels.includes('needs-lee')) manual.push({ n: 0, why: '`needs-lee` 라벨(Lee 결정 대기)' })
   const needsLee = manual.length > 0
   const failed = required.filter((r) => checks[r] && checks[r] !== 'success' && checks[r] !== 'pending')
   const waiting = required.filter((r) => !checks[r] || checks[r] === 'pending')
   const checksGreen = !failed.length && !waiting.length
-  const askLee = needsLee && !approvedAtHead && checksGreen && !pending.length
+  // 보고 대조(승인 대상 PR만): body는 실행기가 항상 넘긴다. 불일치면 승인 요청·병합을 모두 막는다.
+  const mismatch = needsLee && body !== undefined ? reportMismatch(body, files) : []
+  const askLee = needsLee && !approvedAtHead && checksGreen && !pending.length && !mismatch.length
   let state; let text
   if (pending.length) { state = 'pending'; text = `판정 대기(승인 요청 아님): ${pending[0]}` }
+  else if (mismatch.length) { state = 'failure'; text = `보고와 실제 코드 불일치 — 승인 요청 차단: ${mismatch[0]}` }
   else if (failed.length) { state = 'failure'; text = `필수 검사 실패: ${failed.join(', ')} — 승인 요청 전에 고침` }
   else if (waiting.length) { state = 'pending'; text = `필수 검사 대기(통과 뒤 ${needsLee ? 'Lee Approve 요청' : '자동 병합'}): ${waiting.join(', ')}` }
   else if (needsLee && !approvedAtHead) { state = 'pending'; text = `Lee Approve 필요(${[...new Set(manual.map((m) => m.n))].join('·')}): ${manual[0].why}` }
   else { state = 'success'; text = needsLee ? 'Lee Approve 확인됨' : '승인 불필요(일반 변경) — 필수 검사 통과, 자동 병합' }
   const mergeable = state === 'success' && !draft
-  return { needsLee, askLee, manual, pending, state, text, mergeable, failed, waiting }
+  return { needsLee, askLee, manual, pending, state, text, mergeable, failed, waiting, mismatch }
 }
 
 // ---- 실행(워크플로) ----
@@ -238,7 +264,7 @@ async function evaluate(repo, number) {
   const approvedAtHead = leeApprovedAt(reviews, pr.head.sha, pr.user.login)
   const runs = (await gh(`/repos/${repo}/commits/${pr.head.sha}/check-runs?per_page=100`)).check_runs
   const checks = {}; for (const r of runs) checks[r.name] = r.status === 'completed' ? r.conclusion : 'pending'
-  const d = decide({ files, labels: pr.labels.map((l) => l.name), draft: pr.draft, approvedAtHead, checks, ctx: baseCtx(repo, pr.head.sha) })
+  const d = decide({ files, labels: pr.labels.map((l) => l.name), draft: pr.draft, approvedAtHead, checks, ctx: baseCtx(repo, pr.head.sha), body: pr.body ?? '' })
   return { pr, d }
 }
 
@@ -250,12 +276,13 @@ export async function runPr(repo, number) {
   const marker = '<!-- approval-gate -->'
   let body = null
   if (d.askLee) body = `${marker}\n**Lee Approve 필요** (현재 커밋 ${pr.head.sha.slice(0, 7)}, 필수 검사 통과)\n${d.manual.map((m) => `- ${m.n ? `${'①②③④⑤'[m.n - 1]} ` : ''}${m.why}`).join('\n')}\n\n_자동 판정(scripts/approval-gate.mjs, JOBI 승인 판정 방식)._`
+  else if (d.mismatch.length) body = `${marker}\n**승인 요청 차단 — 보고와 실제 코드 불일치** (커밋 ${pr.head.sha.slice(0, 7)})\n${d.mismatch.map((m) => `- ${m}`).join('\n')}\n\nPR 본문의 \`- 변경 파일:\` 줄을 실제 변경에 맞게 고치거나 코드를 보고에 맞게 고치면 다시 판정합니다.`
   else if (d.mergeable && !d.needsLee) body = `${marker}\n승인 불필요(일반 변경) — 필수 검사 통과, 자동 병합합니다.`
   if (body) {
-    const comments = await all(`/repos/${repo}/issues/${number}/comments`)
-    const mine = comments.find((c) => c.body?.startsWith(marker))
-    if (!mine) await gh(`/repos/${repo}/issues/${number}/comments`, { method: 'POST', body: JSON.stringify({ body }) })
-    else if (mine.body !== body) await gh(`/repos/${repo}/issues/comments/${mine.id}`, { method: 'PATCH', body: JSON.stringify({ body }) })
+    const act = approvalCommentAction(await all(`/repos/${repo}/issues/${number}/comments`), body, marker)
+    if (act.op === 'create') await gh(`/repos/${repo}/issues/${number}/comments`, { method: 'POST', body: JSON.stringify({ body }) })
+    else if (act.op === 'update') await gh(`/repos/${repo}/issues/comments/${act.id}`, { method: 'PATCH', body: JSON.stringify({ body }) })
+    for (const id of act.remove) await gh(`/repos/${repo}/issues/comments/${id}`, { method: 'DELETE', okStatus: [404] })
   }
   console.log(`PR #${number}: ${d.state} needsLee=${d.needsLee} askLee=${d.askLee} mergeable=${d.mergeable} failed=[${d.failed}] waiting=[${d.waiting}] — ${d.text}`)
   if (!d.mergeable) return

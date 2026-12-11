@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 // @ts-expect-error mjs
-import { classify, decide, leeApprovedAt } from './approval-gate.mjs'
+import { classify, decide, leeApprovedAt, reportMismatch, declaredFiles, approvalCommentAction } from './approval-gate.mjs'
 
 const patch = (add: string[], rem: string[] = []) => ['@@ -1,1 +1,1 @@', ...rem.map((l) => `-${l}`), ...add.map((l) => `+${l}`)].join('\n')
 const file = (filename: string, add: string[], rem: string[] = [], status = 'modified') => ({ filename, status, patch: patch(add, rem) })
@@ -67,4 +67,32 @@ describe('Lee 승인 판정(JOBI leeApprovedAt 그대로)', () => {
   const r = (state: string, sha: string, t = '2026-12-11T00:00:00Z') => ({ user: { login: 'KHOAILANG0926' }, state, commit_id: sha, submitted_at: t })
   it('현재 커밋 승인만 인정', () => { expect(leeApprovedAt([r('APPROVED', 'a1')], 'a1', 'bot')).toBe(true); expect(leeApprovedAt([r('APPROVED', 'a0')], 'a1', 'bot')).toBe(false) })
   it('승인 뒤 철회·작성자가 Lee면 무효', () => { expect(leeApprovedAt([r('APPROVED', 'a1'), r('DISMISSED', 'a1', '2026-12-11T01:00:00Z')], 'a1', 'bot')).toBe(false); expect(leeApprovedAt([r('APPROVED', 'a1')], 'a1', 'KHOAILANG0926')).toBe(false) })
+})
+
+describe('보고와 실제 코드 불일치면 승인 요청·병합 차단(필수 검사 통과와 별도 판정)', () => {
+  const files = [file('CLAUDE.md', ['a']), file('scripts/x.mjs', ['b'])]
+  const ok = '- 변경 파일: CLAUDE.md, `scripts/x.mjs`'
+  it('보고 줄 해석·일치', () => { expect(declaredFiles(ok)).toEqual(['CLAUDE.md', 'scripts/x.mjs']); expect(reportMismatch(ok, files)).toEqual([]) })
+  it('보고에만 있는 파일 / 실제로 바뀌었는데 보고에 없는 파일 / 보고 줄 없음', () => {
+    expect(reportMismatch('- 변경 파일: CLAUDE.md, scripts/x.mjs, src/y.ts', files)[0]).toContain('실제 변경에 없음')
+    expect(reportMismatch('- 변경 파일: CLAUDE.md', files)[0]).toContain('보고에 없음')
+    expect(reportMismatch('설명만', files)[0]).toContain('보고 줄이 없어')
+  })
+  it('검사가 모두 통과해도 불일치면 승인 요청을 하지 않고 실패 상태', () => {
+    const d = decide({ files, checks: green, ctx: ctx(), body: '- 변경 파일: CLAUDE.md' })
+    expect(d.askLee).toBe(false); expect(d.state).toBe('failure'); expect(d.mergeable).toBe(false); expect(d.text).toContain('보고와 실제 코드 불일치')
+  })
+  it('Lee가 승인했어도 불일치면 병합하지 않음', () => { expect(decide({ files, checks: green, approvedAtHead: true, ctx: ctx(), body: 'x' }).mergeable).toBe(false) })
+  it('일치하면 기존대로 승인 요청', () => { const d = decide({ files, checks: green, ctx: ctx(), body: ok }); expect(d.askLee).toBe(true); expect(d.mismatch).toEqual([]) })
+  it('일반 변경(승인 불필요)은 보고 줄이 없어도 막지 않음', () => { expect(decide({ files: [file('docs/INGEST.md', ['a'])], checks: green, ctx: ctx(), body: '' }).mergeable).toBe(true) })
+})
+
+describe('같은 커밋 중복 승인 요청 차단', () => {
+  const m = '<!-- approval-gate -->'
+  it('댓글이 없으면 만들고, 같은 내용(같은 커밋)이면 건너뜀', () => {
+    expect(approvalCommentAction([], `${m}\nA`).op).toBe('create')
+    expect(approvalCommentAction([{ id: 1, body: `${m}\nA` }], `${m}\nA`).op).toBe('skip')
+  })
+  it('다른 커밋이면 기존 댓글을 고침(새 요청 아님)', () => { const a = approvalCommentAction([{ id: 1, body: `${m}\nA(커밋 aaa)` }], `${m}\nA(커밋 bbb)`); expect([a.op, a.id]).toEqual(['update', 1]) })
+  it('경합으로 중복 댓글이 생겼으면 하나만 남기고 지움', () => { const a = approvalCommentAction([{ id: 1, body: `${m}\nA` }, { id: 2, body: `${m}\nA` }], `${m}\nA`); expect(a.op).toBe('skip'); expect(a.remove).toEqual([2]) })
 })

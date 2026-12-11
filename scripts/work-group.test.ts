@@ -6,7 +6,7 @@ import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 // @ts-expect-error mjs
-import { parseChecklist, evaluate, verdict, linkedIssues, tickMergedPr, tickOps, splitDecision, groupLinkProblems } from './work-group.mjs'
+import { parseChecklist, evaluate, verdict, linkedIssues, tickMergedPr, tickOps, splitDecision, groupLinkProblems, pathsOverlap } from './work-group.mjs'
 // @ts-expect-error mjs
 import { endsWithPermissionAsk } from './ask-permission.mjs'
 
@@ -55,6 +55,10 @@ if (method === 'GET' && (m = p.match(/^pulls\/(\d+)\/reviews/))) out([{ state: '
 if (method === 'GET' && (m = p.match(/^pulls\/(\d+)$/))) { const x = st.pulls.find((q) => q.number === +m[1]); x ? out(x) : (process.stderr.write('404'), process.exit(1)) }
 if (method === 'GET' && (m = p.match(/^issues\/(\d+)$/))) { const x = issue(+m[1]); x ? out(x) : (process.stderr.write('404'), process.exit(1)) }
 if (method === 'GET' && (m = p.match(/^commits\/(\w+)\/check-runs/))) out({ check_runs: st.checks[m[1]] ?? [] })
+if (method === 'GET' && (m = p.match(/^pulls\/(\d+)\/files/))) out((st.files ?? {})[m[1]] ?? [])
+if (method === 'GET' && (m = p.match(/^issues\/(\d+)\/comments/))) out((st.comments[m[1]] ?? []).map((b) => ({ body: b })))
+if (method === 'POST' && (m = p.match(/^issues\/(\d+)\/labels$/))) { const x = issue(+m[1]); for (const a2 of a) { const mm = String(a2).match(/^labels\[\]=(.*)$/); if (mm && !x.labels.some((l) => l.name === mm[1])) x.labels.push({ name: mm[1] }) } save(); out({}) }
+if (method === 'DELETE' && (m = p.match(/^issues\/(\d+)\/labels\/(.+)$/))) { const x = issue(+m[1]); x.labels = x.labels.filter((l) => l.name !== m[2]); save(); out({}) }
 if (method === 'PATCH' && (m = p.match(/^issues\/(\d+)$/))) { const x = issue(+m[1]); Object.assign(x, f.body !== undefined ? { body: f.body } : {}, f.state ? { state: f.state } : {}); save(); out(x) }
 if (method === 'POST' && (m = p.match(/^issues\/(\d+)\/comments$/))) { (st.comments[m[1]] ??= []).push(f.body); save(); out({}) }
 process.stderr.write('미지원: ' + method + ' ' + p); process.exit(1)
@@ -90,7 +94,7 @@ describe('종료 게이트(실제 stop-gate 실행)', () => {
   it('조회 실패는 막지 않음', () => {
     const t = setup({ issues: [], pulls: [] })
     const r = spawnSync(process.execPath, [join(ROOT, 'scripts/work-group.mjs'), 'stop-gate'], { encoding: 'utf8', env: { ...t.env, WG_GH: '/nonexistent/gh' } })
-    expect(r.status).toBe(0)
+    expect(r.status).toBe(3); expect(r.stderr).toContain('work-group stop-gate')   // 막지는 않지만(2 아님) '확인 못 함'을 알려 훅이 큐에 넘긴다
   })
   it('실제 Stop 훅이 판정기 결과대로 막고, 3번 뒤 통과', () => {
     const t = setup({ issues: [grp(1, '- [ ] 해야 할 일')], pulls: [] })
@@ -153,5 +157,53 @@ describe('허락 묻기 차단(JOBI ask-permission 그대로)', () => {
     expect(endsWithPermissionAsk('다음 단계로 진행할까요?')).toBe(true)
     expect(endsWithPermissionAsk('PR #5를 Approve 해 주세요. 병합할까요?')).toBe(false)
     expect(endsWithPermissionAsk('다음 단계를 진행합니다.')).toBe(false)
+  })
+})
+
+describe('작업 연속성: 순차·독립 진행(범위), 자동 재개, 반복 실패 보류', () => {
+  it('경로 겹침 판정', () => { expect(pathsOverlap('src/a', 'src/a/b.ts')).toBe(true); expect(pathsOverlap('src/a/', 'src/a')).toBe(true); expect(pathsOverlap('src/a', 'src/ab/c.ts')).toBe(false) })
+  it('승인 대기 PR이 고치는 범위와 겹치는 항목만 순차로 미루고, 겹치지 않는 독립 항목은 계속 실행 가능', () => {
+    const items = parseChecklist('- [ ] 같은 파일 수정 (범위: scripts/approval-gate.mjs)\n- [ ] 독립 작업 (범위: docs/, src/lib/x.ts)\n- [ ] 범위 미지정')
+    const ev = evaluate(items, { busyPaths: ['scripts/approval-gate.mjs'] })
+    expect(ev.serial.map((i: { text: string }) => i.text)).toEqual(['같은 파일 수정 (범위: scripts/approval-gate.mjs)'])
+    expect(ev.exec.length).toBe(2); expect(verdict(ev, { total: 3 })).toBe('continue')
+  })
+  it('실제 stop-gate: 겹치는 PR이 열려 있어도 독립 항목이 남아 있으면 막고, 겹치는 항목만 남으면 통과', () => {
+    const pr = { number: 9, state: 'open', merged: false, body: '', labels: [], head: { sha: 'zzz' } }
+    const files = { 9: [{ filename: 'scripts/approval-gate.mjs' }] }
+    const both = setup({ issues: [grp(1, '- [ ] 같은 파일 (범위: scripts/approval-gate.mjs)\n- [ ] 독립 일 (범위: docs/)')], pulls: [pr], files })
+    const r = both.run('stop-gate'); expect(r.status).toBe(2); expect(r.stdout).toContain('독립 일'); expect(r.stdout).not.toMatch(/^작업 그룹 #1 그룹 1: - \[ \] 같은 파일/m)
+    const only = setup({ issues: [grp(1, '- [ ] 같은 파일 (범위: scripts/approval-gate.mjs)')], pulls: [pr], files })
+    const r2 = only.run('stop-gate'); expect(r2.status).toBe(0); expect(r2.stdout).toContain('순차')
+  })
+  it('resume: 실행 가능 항목이 남은 그룹을 큐(ai-task)에 되돌림 — 이미 라벨이 있거나 대기뿐이면 건드리지 않음', () => {
+    const t = setup({ issues: [grp(1, '- [ ] 해야 할 일'), grp(2, '- [ ] 승인 (대기: 대표 #9)'), grp(3, '- [ ] 또 일', ['work-group', 'ai-task'])], pulls: [{ number: 9, state: 'open', merged: false }] })
+    const r = t.run('resume'); expect(r.status).toBe(0); expect(r.stdout).toContain('#1')
+    const s = t.st(); expect(s.issues[0].labels.map((l: { name: string }) => l.name)).toContain('ai-task'); expect(s.issues[1].labels.map((l: { name: string }) => l.name)).not.toContain('ai-task')
+  })
+  it('실제 Stop 훅: 3번 막은 뒤 통과하면서 남은 항목을 큐로 넘김 / 조회 실패도 방치하지 않음(알림)', () => {
+    const t = setup({ issues: [grp(1, '- [ ] 해야 할 일')], pulls: [] })
+    const sid = `r${Date.now()}`
+    const hook = (env = t.env) => spawnSync(process.execPath, [join(ROOT, '.claude/hooks/stop-gate.mjs')], { encoding: 'utf8', input: JSON.stringify({ session_id: sid }), env: { ...env, CLAUDE_PROJECT_DIR: ROOT } })
+    hook(); hook(); hook(); const last = hook()
+    expect(last.status).toBe(0); expect(last.stderr).toContain('작업 큐로 넘겼습니다'); expect(t.st().issues[0].labels.map((l: { name: string }) => l.name)).toContain('ai-task')
+    const fail = hook({ ...t.env, WG_GH: '/nonexistent/gh' } as typeof t.env)
+    expect(fail.status).toBe(0)
+  })
+  it('같은 원인으로 2번 실패하면 그 항목만 보류하고 다음 항목이 실행 가능으로 남음(그룹)', () => {
+    const t = setup({ issues: [grp(1, '- [ ] 첫 일\n- [ ] 둘째 일', ['work-group', 'ai-task', 'ai-task-running'])], pulls: [] })
+    const a = t.run('record-failure', '--issue', '1', '--cause', 'claude-task/열쇠 확인'); expect(a.status).toBe(0); expect(a.stdout).toContain('실패 기록')
+    expect(t.st().issues[0].body).not.toContain('보류'); expect(t.st().issues[0].labels.map((l: { name: string }) => l.name)).not.toContain('ai-task-running')
+    const b = t.run('record-failure', '--issue', '1', '--cause', 'claude-task/열쇠 확인'); expect(b.stdout).toContain('보류')
+    const body = t.st().issues[0].body as string
+    expect(body).toMatch(/- \[ \] 첫 일 \(대기: 외부 · 반복 실패 보류/); expect(body).toMatch(/- \[ \] 둘째 일$/m)
+    const g = t.run('stop-gate'); expect(g.status).toBe(2); expect(g.stdout).toContain('둘째 일'); expect(g.stdout).not.toMatch(/그룹 1: - \[ \] 첫 일/)
+  })
+  it('원인이 다르면 보류하지 않음 / 단순 이슈는 ai-task 라벨을 떼고 ai-task-hold', () => {
+    const t = setup({ issues: [grp(1, '- [ ] 일', ['work-group', 'ai-task-running'])], pulls: [] })
+    t.run('record-failure', '--issue', '1', '--cause', 'a'); const r = t.run('record-failure', '--issue', '1', '--cause', 'b'); expect(r.stdout).toContain('실패 기록'); expect(t.st().issues[0].body).not.toContain('보류')
+    const u = setup({ issues: [{ number: 5, title: '단순', body: '지시', state: 'open', labels: [{ name: 'ai-task' }, { name: 'ai-task-running' }] }], pulls: [] })
+    u.run('record-failure', '--issue', '5', '--cause', 'x'); u.run('record-failure', '--issue', '5', '--cause', 'x')
+    const names = u.st().issues[0].labels.map((l: { name: string }) => l.name); expect(names).toContain('ai-task-hold'); expect(names).not.toContain('ai-task'); expect(names).not.toContain('ai-task-running')
   })
 })

@@ -42,9 +42,17 @@ if (ask && count < 3) {
   process.stderr.write(`[작업 종료 게이트] ${ask} (${count + 1}/3)\n`)
   process.exit(2)
 }
+// 종료 뒤에도 일이 방치되지 않게: 통과시키는 모든 경우(조회 실패·3번 막은 뒤)에 기존 작업 큐가 이어받도록 `resume`(ai-task 라벨 복귀)을 부른다.
+// 실행 주체는 이 세션이 아니라 GitHub Actions의 작업 큐(라벨 이벤트·3시간 예약·운영 배포 성공 뒤)다.
+const handOff = () => { const q = spawnSync(process.execPath, [script, 'resume'], { cwd: root, encoding: 'utf8', timeout: 60000 }); return String(q.stdout).trim() }
+if (r.status === 3) {
+  process.stderr.write(`[작업 종료 게이트] 작업 그룹을 조회하지 못해 미완료 여부를 확인하지 못했습니다 — 종료는 막지 않고, 큐(3시간 예약)가 이어받아 확인합니다.\n`)
+  process.exit(0)
+}
 if (r.status !== 2) process.exit(0)
 if (count >= 3) {
-  process.stderr.write('[작업 종료 게이트] 같은 세션에서 3번 막았으므로 이번에는 통과합니다. 남은 실행 가능 항목을 최종 보고에 그대로 적으세요.\n')
+  const moved = handOff()
+  process.stderr.write(`[작업 종료 게이트] 같은 세션에서 3번 막았으므로 이번에는 통과합니다. 남은 실행 가능 항목은 작업 큐로 넘겼습니다${moved ? `(${moved.replace(/\n/g, '; ')})` : ''} — 최종 보고에 그대로 적으세요.\n`)
   process.exit(0)
 }
 try { writeFileSync(counterFile, String(count + 1)) } catch { /* 기록 실패는 무시 */ }

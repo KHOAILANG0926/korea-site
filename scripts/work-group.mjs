@@ -9,6 +9,8 @@
 //   (대기: 대표|검사|병합|예약|외부 [#번호])  막힌 항목 — 실행 가능 항목이 아니다. #번호가 있으면 그 PR이 병합(또는 이슈가 닫힘)되는 순간 자동으로 실행 가능이 된다(승인 뒤 재개).
 //                                            단 `(대기: 대표 #N)`은 그 PR #N의 대표 승인만 뜻하므로 #N이 병합되면 항목이 자동으로 완료 표시된다(병합이 곧 승인 완료 — 실행 가능으로 남겨 큐가 빈 일을 시작하지 않게).
 //   (대기: 운영)                             운영 검증 항목 — 운영 배포(vercel-deploy)가 master 맨 위 커밋에서 성공하면 `complete`가 같은 실행에서 자동 완료 표시하고 닫는다(사람이 성공 뒤에 따로 체크하지 않아도 되고, 재실행도 필요 없다). 그 전에는 실행 가능 항목이 아니다.
+//   (범위: 경로, 경로)                       항목이 고치는 파일·폴더. 같은 범위를 고치는 열린 PR이 있으면 그 PR이 끝날 때까지 순차(대기 취급), 범위가 겹치지 않는 항목은 승인 대기 중에도 계속 실행한다.
+//   (대기: 외부 · 반복 실패 보류: 원인)       같은 원인으로 큐 실행이 2번 실패한 항목 — 그 항목만 보류하고 다음 항목을 진행한다(record-failure가 표시).
 //   (지속)                                   데이터 확보 같은 지속 업무 — 시스템 개발 완료 조건에 세지 않는다(E).
 // 조회 실패는 위험 판정이 아니다: 종료를 막지 않고(열림 방향) 사유만 남긴다(CLAUDE.md 「승인 대상 판정」과 같은 원칙).
 import { execFileSync } from 'node:child_process'
@@ -28,19 +30,24 @@ export function parseChecklist(body = '') {
     if (!m) continue
     const text = m[2].trim()
     const w = text.match(WAIT)
-    items.push({ done: m[1] !== ' ', text, ongoing: /\(지속\)/.test(text), wait: w ? { kind: w[1], ref: w[2] ? Number(w[2]) : null } : null })
+    const sc = text.match(/\(범위[:：]\s*([^)]+)\)/)
+    items.push({ done: m[1] !== ' ', text, ongoing: /\(지속\)/.test(text), wait: w ? { kind: w[1], ref: w[2] ? Number(w[2]) : null } : null, scope: sc ? sc[1].split(/[,，]/).map((x) => x.trim()).filter(Boolean) : [] })
   }
   return items
 }
 
-/** resolved(ref) = 그 PR이 병합·이슈가 닫힘. 풀린 대기 항목은 실행 가능으로 본다. */
-export function evaluate(items, { resolved = () => false } = {}) {
-  const r = { exec: [], waiting: [], done: [], ongoing: [], ops: [] }
+/** 두 경로가 같거나 한쪽이 다른 쪽의 하위 폴더인지. */
+export const pathsOverlap = (a, b) => { const x = a.replace(/\/+$/, ''), y = b.replace(/\/+$/, ''); return x === y || x.startsWith(`${y}/`) || y.startsWith(`${x}/`) }
+
+/** resolved(ref) = 그 PR이 병합·이슈가 닫힘. busyPaths = 열린 PR이 지금 고치는 파일들 — 범위가 겹치는 실행 가능 항목은 순차(serial)로 미룬다. */
+export function evaluate(items, { resolved = () => false, busyPaths = [] } = {}) {
+  const r = { exec: [], waiting: [], done: [], ongoing: [], ops: [], serial: [] }
   for (const it of items) {
     if (it.ongoing) r.ongoing.push(it)
     else if (it.done) r.done.push(it)
     else if (it.wait?.kind === '운영') r.ops.push(it)  // 운영 검사 성공이 채우는 항목 — 막힌 것도 실행 가능한 것도 아니다(운영 검증 단계 자체)
     else if (it.wait && !(it.wait.ref && resolved(it.wait.ref))) r.waiting.push(it)
+    else if (it.scope?.length && it.scope.some((sc) => busyPaths.some((bp) => pathsOverlap(sc, bp)))) r.serial.push(it)
     else r.exec.push(it)
   }
   return r
@@ -49,7 +56,7 @@ export function evaluate(items, { resolved = () => false } = {}) {
 /** continue = 실행 가능 항목 있음 / waiting = 막힌 것만 남음 / verify-pending = 다 끝났으나 운영 검증 전 / complete = 운영 검증까지 통과. */
 export function verdict(ev, { total, opsOk = false } = {}) {
   if (ev.exec.length || total === 0) return 'continue'
-  if (ev.waiting.length) return 'waiting'
+  if (ev.waiting.length || ev.serial?.length) return 'waiting'
   return opsOk ? 'complete' : 'verify-pending'
 }
 
@@ -156,9 +163,22 @@ function failingPrs(repo, groupNumber) {
   return out
 }
 
+/** 열린 PR(병합 직후 mergedNow 제외)이 지금 고치는 파일들. 조회 실패는 열림 방향(없다고 본다). */
+function busyPathsOf(repo, mergedNow) {
+  const out = []
+  try {
+    for (const p of get(`repos/${repo}/pulls?state=open&per_page=100`)) {
+      if (p.number === mergedNow) continue
+      try { for (const f of get(`repos/${repo}/pulls/${p.number}/files?per_page=100`)) out.push(f.filename) } catch { /* 열림 방향 */ }
+    }
+  } catch { /* 열림 방향 */ }
+  return out
+}
+
 export function groupState(repo, issue, mergedNow = null) {
   const items = parseChecklist(issue.body)
-  const ev = evaluate(items, { resolved: refResolvedFactory(repo, mergedNow) })
+  const hasScope = items.some((i) => !i.done && i.scope?.length)
+  const ev = evaluate(items, { resolved: refResolvedFactory(repo, mergedNow), busyPaths: hasScope ? busyPathsOf(repo, mergedNow) : [] })
   const failing = failingPrs(repo, issue.number)
   return { items, ev, failing, execCount: ev.exec.length + failing.length + (items.length === 0 ? 1 : 0) }
 }
@@ -189,6 +209,7 @@ export function stopGate(repo) {
     for (const it of s.ev.exec) lines.push(`작업 그룹 #${g.number} ${g.title}: ${it.text}`)
     for (const f of s.failing) lines.push(`작업 그룹 #${g.number}: PR #${f.pr} 필수 검사 실패(${f.checks.join(', ')}) — 원인 수정 후 재검사`)
     for (const it of s.ev.waiting) waiting.push(`#${g.number} ${it.text}`)
+    for (const it of s.ev.serial) waiting.push(`#${g.number} ${it.text} — 같은 범위를 고치는 열린 PR이 끝나면 순차 진행`)
   }
   for (const q of listOpen(repo, 'ai-task')) {
     const n = names(q)
@@ -196,6 +217,50 @@ export function stopGate(repo) {
     lines.push(`열린 ai-task #${q.number} ${q.title} — 큐가 아직 시작하지 않음`)
   }
   return { blocked: lines.length > 0, lines, waiting }
+}
+
+/** 세션이 끝났거나 종료 게이트가 3번 막은 뒤에도 실행 가능 항목이 남은 그룹을 큐(task-pickup)가 이어받게 한다: `ai-task` 라벨이 없으면 붙인다(라벨 이벤트·3시간 예약·운영 배포 성공 뒤가 집는다).
+ *  실행 주체는 Claude 세션이 아니라 GitHub Actions의 기존 작업 큐다. 이미 진행 중(`ai-task-running`)이거나 같은 그룹을 가리키는 열린 PR이 있으면 건드리지 않는다. */
+export function resume(repo) {
+  const out = []
+  for (const g of listOpen(repo, 'work-group')) {
+    const n = names(g)
+    if (n.includes('ai-task') || n.includes('ai-task-running') || n.includes('ai-task-hold')) continue
+    const s = groupState(repo, g)
+    if (s.execCount === 0 || openPrsLinking(repo, g.number).length) continue
+    call('POST', `repos/${repo}/issues/${g.number}/labels`, { labels: ['ai-task'] })
+    out.push(`#${g.number} 실행 가능 ${s.execCount}건 → 큐에 되돌림`)
+  }
+  return out
+}
+
+/** 큐 실행이 실패했을 때: 실패 원인을 이슈에 남기고 시작 표시를 풀어 다시 집히게 한다. 같은 원인으로 2번째 실패면 그 항목만 보류하고(그룹이면 첫 실행 가능 항목에 `(대기: 외부 · 반복 실패 보류)` 표시,
+ *  단순 이슈면 `ai-task` 라벨을 떼고 `ai-task-hold`) 큐가 다음 작업으로 넘어가게 한다. 무한 반복·불필요한 비용 방지. */
+export function recordFailure(repo, number, cause) {
+  const key = String(cause).replace(/[^\w가-힣-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40) || 'unknown'
+  const mark = `<!-- queue-fail:${key} -->`
+  let prior = []
+  try { prior = get(`repos/${repo}/issues/${number}/comments?per_page=100`).map((c) => String(c.body ?? '')).filter((b) => b.startsWith('<!-- queue-fail:')) } catch { /* 열림 방향 */ }
+  const sameBefore = prior.length > 0 && prior[prior.length - 1].startsWith(mark)
+  try { call('DELETE', `repos/${repo}/issues/${number}/labels/ai-task-running`) } catch { /* 이미 없음 */ }
+  if (!sameBefore) {
+    call('POST', `repos/${repo}/issues/${number}/comments`, { body: `${mark}\nClaude 작업 실패(원인: ${key}) — 다음 예약·이벤트 실행에서 다시 시도합니다. 같은 원인으로 한 번 더 실패하면 이 항목만 보류하고 다음 작업으로 넘어갑니다.` })
+    return { held: false, key }
+  }
+  const issue = get(`repos/${repo}/issues/${number}`)
+  const items = parseChecklist(issue.body)
+  if (items.length) {
+    const first = items.find((i) => !i.done && !i.wait && !i.ongoing)
+    if (first) {
+      const body = String(issue.body).split('\n').map((l) => (l.includes(first.text) && /\[ \]/.test(l) ? `${l} (대기: 외부 · 반복 실패 보류: ${key})` : l)).join('\n')
+      call('PATCH', `repos/${repo}/issues/${number}`, { body })
+    }
+  } else {
+    try { call('DELETE', `repos/${repo}/issues/${number}/labels/ai-task`) } catch { /* 이미 없음 */ }
+    call('POST', `repos/${repo}/issues/${number}/labels`, { labels: ['ai-task-hold'] })
+  }
+  call('POST', `repos/${repo}/issues/${number}/comments`, { body: `${mark}\n같은 원인(${key})으로 2번 실패해 이 항목만 보류했습니다(다른 항목은 계속 진행). 원인이 풀리면 보류 표시를 지우거나 \`ai-task-hold\` 라벨을 떼면 다시 집힙니다.` })
+  return { held: true, key }
 }
 
 /** 큐가 이 이슈를 시작해도 되는지: 0 가능 / 3 기존 그룹에 통합함 / 4 같은 목적 그룹이 있어 보류 / 5 실행 가능 항목 없음. */
@@ -292,6 +357,10 @@ if (isMain) {
       if (opt('json') !== undefined || rest.includes('--json')) console.log(JSON.stringify(r))
       else { for (const l of r.lines) console.log(l); for (const w of r.waiting) console.log(`(대기) ${w}`) }
       process.exit(r.blocked ? 2 : 0)
+    } else if (cmd === 'resume') {
+      for (const l of resume(repo)) console.log(l)
+    } else if (cmd === 'record-failure') {
+      const r = recordFailure(repo, Number(opt('issue')), opt('cause') ?? 'unknown'); console.log(r.held ? `같은 원인(${r.key}) 2회 실패 — 보류` : `실패 기록(${r.key})`)
     } else if (cmd === 'pickable') {
       const r = pickable(repo, Number(opt('issue')))
       console.log(r.why); process.exit(r.code)
@@ -302,10 +371,11 @@ if (isMain) {
       const head = rest.includes('--ops-from-head') ? opsFromHead(repo) : null
       const r = head ? (head.ok ? complete(repo, { opsOk: true, runId: head.runId, sha: head.sha }) : { closed: [], why: '맨 위 커밋의 운영 검사 성공 기록 없음 — 닫지 않음' }) : complete(repo, { opsOk: rest.includes('--ops-ok'), runId: opt('run'), sha: opt('sha') ?? '' })
       console.log(r.closed.length ? `전체 완료로 닫은 그룹: ${r.closed.map((n) => '#' + n).join(', ')}` : (r.why ?? '닫을 그룹 없음'))
-    } else { console.error('사용: work-group.mjs stop-gate|pickable|after-merge|complete'); process.exit(64) }
+    } else { console.error('사용: work-group.mjs stop-gate|resume|record-failure|pickable|after-merge|complete'); process.exit(64) }
   } catch (e) {
     // 조회 실패는 위험 판정이 아니다 — 막지 않고(열림 방향) 사유를 남긴다.
     console.error(`::warning::work-group ${cmd}: ${String(e.message).split('\n')[0]}`)
-    process.exit(0)
+    // stop-gate는 조회 실패를 종료 코드 3으로 알린다(막지는 않지만 훅이 '확인 못 한 채 종료'를 알리고 큐 재개를 맡긴다 — 조용히 통과해 방치되지 않게).
+    process.exit(cmd === 'stop-gate' ? 3 : 0)
   }
 }
