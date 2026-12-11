@@ -7,3 +7,4 @@ await p.goto('https://korea-site-psi.vercel.app/auth', { waitUntil: 'networkidle
 await p.getByTestId('tab-signup').click(); await snap('2-join-choose')
 await p.getByTestId('join-personal').click(); await snap('3-join-form')
 await b.close()
+// 1796949471
