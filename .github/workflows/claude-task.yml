@@ -147,9 +147,12 @@ jobs:
           set -euo pipefail
           if [ -n "$OAUTH" ] || [ -n "$APIKEY" ]; then echo "GitHub Secrets의 Claude 열쇠 사용"; exit 0; fi
           [ -n "$VERCEL_TOKEN" ] || { echo "::error::Claude 열쇠가 GitHub Secrets에도 없고 VERCEL_TOKEN도 없어 Vercel에서 가져올 수 없음 — Lee가 열쇠를 넣어야 함"; exit 1; }
-          # 변수 목록 전체를 내려받지 않는다: Vercel API로 이름이 ANTHROPIC_API_KEY인 운영 변수 하나만 복호화해 읽는다.
-          k=$(curl -sS -H "Authorization: Bearer $VERCEL_TOKEN" "https://api.vercel.com/v10/projects/korea-site/env?decrypt=true&teamId=$VERCEL_ORG_ID" \
-            | jq -r '[.envs[]? | select(.key=="ANTHROPIC_API_KEY" and (.target|index("production")))][0].value // empty' | tr -d '[:space:]')
+          # 변수 전체를 복호화하지 않는다: ① 목록은 복호화 없이(이름·id만) 받아 ANTHROPIC_API_KEY(운영)의 id 하나를 찾고 ② 그 id 한 건만 복호화해 읽는다.
+          api="https://api.vercel.com"
+          eid=$(curl -sS -H "Authorization: Bearer $VERCEL_TOKEN" "$api/v10/projects/korea-site/env?teamId=$VERCEL_ORG_ID" \
+            | jq -r '[.envs[]? | select(.key=="ANTHROPIC_API_KEY" and (.target|index("production")))][0].id // empty')
+          [ -n "$eid" ] || { echo "::error::Vercel 운영 변수 ANTHROPIC_API_KEY를 찾지 못함"; exit 1; }
+          k=$(curl -sS -H "Authorization: Bearer $VERCEL_TOKEN" "$api/v1/projects/korea-site/env/$eid?teamId=$VERCEL_ORG_ID" | jq -r '.value // empty' | tr -d '[:space:]')
           [ -n "$k" ] || { echo "::error::Vercel 운영 변수 ANTHROPIC_API_KEY를 읽지 못했거나 비어 있음"; exit 1; }
           echo "::add-mask::$k"
           # GITHUB_ENV가 아니라 이 단계의 출력으로만 넘긴다 — Claude 단계 한 곳만 받는다(다른 단계에는 전달되지 않음).
