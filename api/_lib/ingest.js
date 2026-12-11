@@ -1,0 +1,70 @@
+// 수집 데이터 → 등록물(listings) 변환. 모든 출처(페이스북·공공 API 등)가 같은 모양으로 들어와 한 곳에서 판정한다.
+// 들어오는 항목: { source, source_id, text, title?, kind?, company?, region?, price?, contact?, country? }
+// 원문 주소(URL)는 받지도 저장하지도 않는다(사용자에게 경쟁 사이트 연결 금지). 내부 확인·갱신용으로 출처 이름과 글 번호(링크 아님)는 attrs에 보존한다.
+import { createHash } from 'node:crypto'
+import { readPost } from './read.js'
+
+const KINDS = ['job', 'room', 'used', 'shop']
+const PHONE = /(?:\+?82[\s-]?)?0?1[0-9][\s.-]?\d{3,4}[\s.-]?\d{4}|0\d{1,2}[\s.-]?\d{3,4}[\s.-]?\d{4}|\+?84[\s.-]?\d[\d\s.-]{7,10}/
+const EMAIL = /[\w.+-]+@[\w-]+\.[\w.-]+/
+const ZALO = /zalo|카카오톡|kakao/i
+
+export const sourceKey = (source, sourceId) => createHash('sha256').update(`${source}:${sourceId}`).digest('hex').slice(0, 32)
+
+/** 출처가 달라도 같은 글을 알아보는 내용 열쇠: 대표 연락처 + 회사 + 근무지역 + 제목 앞부분(글자·숫자만).
+ *  같은 담당자가 여러 근무지·직종을 모집할 수 있으므로, 회사와 지역을 둘 다 모르면 열쇠를 만들지 않는다(중복을 놓치는 쪽이 서로 다른 공고를 합치는 쪽보다 안전). */
+export function contentKey(title, text, company = '', region = '') {
+  const m = PHONE.exec(text) ?? EMAIL.exec(text)
+  const norm = (v) => String(v).toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
+  if (!m || !norm(company) || !norm(region)) return ''
+  const c = m[0].toLowerCase().replace(/[^0-9a-z@.]/g, '')
+  const t = title.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '').slice(0, 30)
+  return createHash('sha256').update(`${c}|${norm(company)}|${norm(region)}|${t}`).digest('hex').slice(0, 32)
+}
+
+/** 한 항목을 등록물로 바꾼다. 못 쓰면 { skip: 이유 }. */
+export function normalizeItem(raw) {
+  if (!raw || typeof raw !== 'object') return { skip: 'bad_item' }
+  const source = String(raw.source ?? '').trim().toLowerCase(); const sourceId = String(raw.source_id ?? '').trim()
+  if (!/^[a-z0-9_-]{2,30}$/.test(source) || !sourceId || sourceId.length > 200) return { skip: 'bad_source' }
+  const text = String(raw.text ?? '').replace(/\r/g, '').trim()
+  if (text.length < 10) return { skip: 'too_short' }
+  const kind = raw.kind ?? 'job'
+  if (!KINDS.includes(kind)) return { skip: 'bad_kind' }
+  // 지원 연락처가 없으면 등록하지 않는다(JOBI 공개 기준과 같음: 전화·이메일·메신저 중 하나).
+  const contact = String(raw.contact ?? '').trim()
+  if (!(PHONE.test(`${contact}\n${text}`) || EMAIL.test(`${contact}\n${text}`) || (contact && ZALO.test(contact)))) return { skip: 'no_contact' }
+  const firstLine = text.split('\n').map((s) => s.trim()).find(Boolean) ?? ''
+  const title = String(raw.title ?? firstLine).replace(/\s+/g, ' ').trim().slice(0, 120)
+  if (!title) return { skip: 'no_title' }
+  const description = (contact && !text.includes(contact) ? `${text}\n\n${contact}` : text).slice(0, 4000)
+  const read = readPost(text)
+  const company = String(raw.company ?? '').trim().slice(0, 80) || read.company
+  const address = String(raw.address ?? '').trim().slice(0, 200) || read.address
+  const priceText = String(raw.price ?? '').trim().slice(0, 60) || read.price
+  const regionText = String(raw.region ?? '').trim().slice(0, 60)
+  return {
+    key: sourceKey(source, sourceId),
+    row: {
+      kind, title, description,
+      price: priceText, address,
+      city: regionText,
+      country: String(raw.country ?? 'KR').trim().slice(0, 2).toUpperCase(),
+      // 수집 당시 원문(description)과 추출 결과(extracted)를 따로 남긴다 — 나중에 판독 오류가 났을 때 어느 단계인지 가릴 수 있게.
+      attrs: { source, source_id: sourceId, source_key: sourceKey(source, sourceId), collected_at: new Date().toISOString(), content_key: contentKey(title, `${contact}\n${text}`, company, regionText || address), extracted: { title, company, region: regionText, address, price: priceText, contact: contact.slice(0, 60) }, ...(company ? { company } : {}) },
+    },
+  }
+}
+
+/** 한 번에 받는 묶음 처리: 변환 → 묶음 안 중복 제거. 결과 = { rows, skipped: {이유: 건수} } */
+export function planBatch(items) {
+  const rows = []; const skipped = {}; const seen = new Set()
+  for (const it of items) {
+    const r = normalizeItem(it)
+    if (r.skip) { skipped[r.skip] = (skipped[r.skip] ?? 0) + 1; continue }
+    const ck = r.row.attrs.content_key
+    if (seen.has(r.key) || (ck && seen.has(ck))) { skipped.duplicate_in_batch = (skipped.duplicate_in_batch ?? 0) + 1; continue }
+    seen.add(r.key); if (ck) seen.add(ck); rows.push(r.row)
+  }
+  return { rows, skipped }
+}
