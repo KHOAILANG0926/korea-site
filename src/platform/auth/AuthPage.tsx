@@ -144,15 +144,15 @@ export default function AuthPage() {
 
         {tab === 'signup' && (
           <form className="ab-form ab-join" noValidate onSubmit={(e) => { e.preventDefault(); signup() }}>
-            <h3 className="ab-sec">{t('auth.consentTitle')} <b>*</b></h3>
+            <h3 className="ab-sec">{t('auth.consentTitle')} <i className="req">*</i></h3>
             <div className="ab-consent"><Consents v={f} set={set} withAll /></div>
-            <label>{t('auth.email')} <b>*</b><input data-testid="email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
+            <label><span>{t('auth.email')} <i className="req">*</i></span><input data-testid="email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
             <PasswordField label={`${t('auth.pwHint')} *`} testId="password" autoComplete="new-password" value={pw} onChange={setPw} meter />
             <PasswordField label={`${t('auth.confirmPw')} *`} testId="password2" autoComplete="new-password" value={pw2} onChange={setPw2} />
-            <label>{t('auth.nickname')} <b>*</b><input data-testid="nick" value={f.nickname} maxLength={40} autoComplete="nickname" onChange={(e) => set({ nickname: e.target.value })} /></label>
-            {kind === 'business' && <label>{t('me.bizName')} <b>*</b><input data-testid="biz-name" value={biz} maxLength={80} onChange={(e) => setBiz(e.target.value)} /></label>}
-            <label>{t('auth.country')} <b>*</b><select data-testid="country" value={f.country} onChange={(e) => set({ country: e.target.value })}>{COUNTRIES.map((c) => <option key={c} value={c}>{regionName(language, c)}</option>)}</select></label>
-            <label>{t('auth.language')} <b>*</b><select data-testid="language" value={f.language} onChange={(e) => set({ language: e.target.value as Lang })}>{LANGS.map((l) => <option key={l} value={l}>{languageName(language, l)}</option>)}</select></label>
+            <label><span>{t('auth.nickname')} <i className="req">*</i></span><input data-testid="nick" value={f.nickname} maxLength={40} autoComplete="nickname" onChange={(e) => set({ nickname: e.target.value })} /></label>
+            {kind === 'business' && <label><span>{t('me.bizName')} <i className="req">*</i></span><input data-testid="biz-name" value={biz} maxLength={80} onChange={(e) => setBiz(e.target.value)} /></label>}
+            <label><span>{t('auth.country')} <i className="req">*</i></span><select data-testid="country" value={f.country} onChange={(e) => set({ country: e.target.value })}>{COUNTRIES.map((c) => <option key={c} value={c}>{regionName(language, c)}</option>)}</select></label>
+            <label><span>{t('auth.language')} <i className="req">*</i></span><select data-testid="language" value={f.language} onChange={(e) => set({ language: e.target.value as Lang })}>{LANGS.map((l) => <option key={l} value={l}>{languageName(language, l)}</option>)}</select></label>
             <PhoneField dial={f.dial} local={f.phone} onChange={(x) => set({ dial: x.dial, phone: x.local })} />
             {Msgs}
             <button className="ab-btn ab-btn--center" data-testid="signup-submit" disabled={busy || !valid}>{t('auth.signupDo')}</button>
