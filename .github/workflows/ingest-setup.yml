@@ -1,0 +1,47 @@
+# 수집 입구 서버 설정(1회, 수동 실행): Vercel 운영 환경변수 INGEST_TOKEN(무작위 생성)·INGEST_OWNER_ID(관리자 프로필 id)를 서버에서 직접 넣는다.
+# 값은 어디에도 출력하지 않는다(길이·있음/없음만). 이미 있으면 건드리지 않는다. 열쇠는 기존 Secrets VERCEL_TOKEN 한 곳(vercel-deploy.yml과 같음).
+name: ingest-setup
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  setup:
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/master'
+    env:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: team_48tvt6TTdvSNgfLZLMM3bcRi
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 프로젝트 연결
+        run: |
+          [ -n "$VERCEL_TOKEN" ] || { echo "::error::VERCEL_TOKEN 없음"; exit 1; }
+          pid=$(curl -sS -H "Authorization: Bearer $VERCEL_TOKEN" "https://api.vercel.com/v9/projects/korea-site?teamId=$VERCEL_ORG_ID" | jq -r .id)
+          [ -n "$pid" ] && [ "$pid" != null ] || { echo "::error::Vercel 프로젝트를 못 찾음"; exit 1; }
+          echo "VERCEL_PROJECT_ID=$pid" >> "$GITHUB_ENV"
+          echo "PID=$pid" >> "$GITHUB_ENV"
+      - name: 운영 환경변수 받기
+        run: npx --yes vercel@latest pull --yes --environment=production --token "$VERCEL_TOKEN"
+      - name: INGEST_TOKEN·INGEST_OWNER_ID 설정(값 출력 없음)
+        run: |
+          f=.vercel/.env.production.local
+          has() { grep -qE "^$1=.+" "$f"; }
+          get() { grep -E "^$1=" "$f" | head -1 | cut -d= -f2- | tr -d '"'; }
+          add() { printf '%s' "$2" | npx --yes vercel@latest env add "$1" production --token "$VERCEL_TOKEN" >/dev/null 2>&1; }
+          echo "### 수집 입구 설정" >> "$GITHUB_STEP_SUMMARY"
+          if has INGEST_TOKEN; then echo "- INGEST_TOKEN: 이미 있음(변경 안 함)" >> "$GITHUB_STEP_SUMMARY"
+          else add INGEST_TOKEN "$(openssl rand -hex 32)" && echo "- INGEST_TOKEN: 새로 만들어 넣음(값은 출력하지 않음)" >> "$GITHUB_STEP_SUMMARY" || { echo "::error::INGEST_TOKEN 설정 실패"; exit 1; }; fi
+          if has INGEST_OWNER_ID; then echo "- INGEST_OWNER_ID: 이미 있음(변경 안 함)" >> "$GITHUB_STEP_SUMMARY"
+          else
+            url=$(get VITE_SUPABASE_URL); key=$(get SUPABASE_SERVICE_ROLE_KEY)
+            [ -n "$url" ] && [ -n "$key" ] || { echo "::error::서버 연결 값 없음"; exit 1; }
+            ids=$(curl -sS "$url/rest/v1/profiles?select=id&role=eq.admin&limit=2" -H "apikey: $key" -H "Authorization: Bearer $key" | jq -r '.[]?.id')
+            n=$(printf '%s\n' "$ids" | grep -c .)
+            [ "$n" -eq 1 ] || { echo "::error::관리자 프로필이 정확히 1개여야 합니다(현재 ${n}개) — 자동 선택하지 않음"; exit 1; }
+            add INGEST_OWNER_ID "$ids" && echo "- INGEST_OWNER_ID: 관리자 프로필 1개를 찾아 넣음" >> "$GITHUB_STEP_SUMMARY" || { echo "::error::INGEST_OWNER_ID 설정 실패"; exit 1; }
+          fi
+          echo "- 변수는 다음 배포부터 적용됩니다(vercel-deploy 재실행 필요)." >> "$GITHUB_STEP_SUMMARY"
