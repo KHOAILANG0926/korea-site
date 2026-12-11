@@ -22,10 +22,15 @@ describe('수집 항목 변환', () => {
     expect(rows).toHaveLength(1); expect(skipped).toEqual({ duplicate_in_batch: 1, no_contact: 1 })
   })
   it('출처가 달라도 같은 연락처·제목이면 한 건만 남긴다', () => {
-    const a = { source: 'facebook', source_id: 'a1', text: '인천 공장 직원 모집 010-1234-5678', title: '인천 공장 직원 모집' }
-    const b = { source: 'daangn', source_id: 'z9', text: '인천 공장 직원 모집!! 연락 010 1234 5678', title: '인천 공장 직원 모집' }
+    const a = { source: 'facebook', source_id: 'a1', text: '인천 공장 직원 모집 010-1234-5678', title: '인천 공장 직원 모집', company: '가나다산업', region: '인천' }
+    const b = { source: 'daangn', source_id: 'z9', text: '인천 공장 직원 모집!! 연락 010 1234 5678', title: '인천 공장 직원 모집', company: '가나다산업', region: '인천' }
     const r = planBatch([a, b])
     expect(r.rows.length).toBe(1)
     expect(r.skipped.duplicate_in_batch).toBe(1)
+  })
+  it('같은 연락처라도 근무지역이 다르거나 회사·지역을 모르면 합치지 않는다', () => {
+    const base = { source: 'facebook', text: '공장 직원 모집 010-1234-5678', title: '공장 직원 모집', company: '가나다산업' }
+    expect(planBatch([{ ...base, source_id: '1', region: '인천' }, { ...base, source: 'daangn', source_id: '2', region: '부산' }]).rows.length).toBe(2)
+    expect(planBatch([{ ...base, source_id: '1', company: '', region: '' }, { ...base, source: 'daangn', source_id: '2', company: '', region: '' }]).rows.length).toBe(2)
   })
 })
