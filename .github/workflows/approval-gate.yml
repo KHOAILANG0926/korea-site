@@ -1,0 +1,34 @@
+# 승인 자동 판정 + 자동 병합(scripts/approval-gate.mjs). 판정 코드는 항상 기준 브랜치(master) 사본을 쓴다(PR이 판정기를 바꿔 통과하지 못하게).
+# 열린 PR을 필수 검사(ci·vercel-deploy) 결과·Lee 리뷰가 바뀔 때마다 다시 판정한다. 별도 예약·감시 없음.
+name: approval-gate
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, ready_for_review, edited, labeled, unlabeled]
+  pull_request_review:
+    types: [submitted, dismissed]
+  workflow_run:
+    workflows: [ci, vercel-deploy]
+    types: [completed]
+  workflow_dispatch:
+concurrency:
+  group: approval-gate
+  cancel-in-progress: false
+permissions:
+  contents: write        # 병합
+  pull-requests: write   # 병합·판정 댓글
+  statuses: write        # approval-gate 상태
+  actions: write         # 병합 뒤 배포 호출(workflow_dispatch)
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/approval-gate.mjs all
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
