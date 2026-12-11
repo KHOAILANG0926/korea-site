@@ -1,11 +1,11 @@
-// 노트북(수집기)에서 쓰는 보내기 도구: 수집 결과 파일(JSON 배열 또는 한 줄에 하나인 JSONL)을 등록 입구로 보낸다.
-// 사용: INGEST_TOKEN=... node scripts/crawl/send.mjs 파일경로 [주소]   (열쇠는 파일에 적지 않고 실행할 때 환경변수로만 준다)
+// 수집기가 만든 항목(JSON 배열 또는 한 줄에 하나인 JSONL)을 등록 입구로 보낸다. 파일을 남기지 않도록 표준입력(파이프)을 권장한다.
+// 사용: 수집기 | INGEST_TOKEN=... node scripts/crawl/send.mjs [주소]   또는   INGEST_TOKEN=... node scripts/crawl/send.mjs 파일경로 [주소]
 import { readFileSync } from 'node:fs'
 
-const [file, base = 'https://korea-site-psi.vercel.app'] = process.argv.slice(2)
+const args = process.argv.slice(2); const file = args[0] && !args[0].startsWith('http') ? args.shift() : null; const base = args[0] ?? 'https://korea-site-psi.vercel.app'
 const token = process.env.INGEST_TOKEN
-if (!file || !token) { console.error('사용: INGEST_TOKEN=... node scripts/crawl/send.mjs 파일 [주소]'); process.exit(2) }
-const raw = readFileSync(file, 'utf8').trim()
+if (!token || (!file && process.stdin.isTTY)) { console.error('사용: 수집기 | INGEST_TOKEN=... node scripts/crawl/send.mjs [주소]'); process.exit(2) }
+const raw = readFileSync(file ?? 0, 'utf8').trim()
 const items = raw.startsWith('[') ? JSON.parse(raw) : raw.split('\n').filter(Boolean).map((l) => JSON.parse(l))
 const total = { received: 0, inserted: 0, skipped: {} }
 for (let i = 0; i < items.length; i += 50) {

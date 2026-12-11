@@ -1,6 +1,6 @@
 // 수집 데이터 등록 입구(서버 함수). 수집기(노트북·Actions)가 POST로 보낸다. 모든 수집 경로가 이 입구 하나만 쓴다.
 // 서버 환경변수(Vercel): INGEST_TOKEN(수집 전용 열쇠), INGEST_OWNER_ID(등록자로 쓸 관리자 프로필 id), SUPABASE_SERVICE_ROLE_KEY, VITE_SUPABASE_URL.
-// 하나라도 없으면 503. 열쇠는 '등록'만 가능(읽기·삭제 경로 없음), 막고 싶으면 INGEST_TOKEN만 바꾸면 된다.
+// 들어온 글은 숨김(hidden)으로 등록한다 — 회사·급여·근무지·직무 판독/검증 단계가 붙기 전에는 공개하지 않는다(관리자 화면에서 복구=공개). 하나라도 없으면 503. 열쇠는 '등록'만 가능(읽기·삭제 경로 없음), 막고 싶으면 INGEST_TOKEN만 바꾸면 된다.
 import { timingSafeEqual } from 'node:crypto'
 import { planBatch } from './_lib/ingest.js'
 
@@ -31,7 +31,7 @@ export default async function handler(req, res) {
   if (have.size) skipped.already_registered = have.size
   let inserted = 0
   if (fresh.length) {
-    const ins = await fetch(`${url}/rest/v1/listings`, { method: 'POST', headers: { ...H, Prefer: 'return=minimal' }, body: JSON.stringify(fresh.map((r) => ({ ...r, owner_id: owner, hidden: false }))) }).catch(() => null)
+    const ins = await fetch(`${url}/rest/v1/listings`, { method: 'POST', headers: { ...H, Prefer: 'return=minimal' }, body: JSON.stringify(fresh.map((r) => ({ ...r, owner_id: owner, hidden: true }))) }).catch(() => null)
     if (!ins?.ok) return res.status(502).json({ error: 'insert_failed' })
     inserted = fresh.length
   }

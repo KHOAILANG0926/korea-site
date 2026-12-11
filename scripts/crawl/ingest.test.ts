@@ -8,7 +8,7 @@ describe('수집 항목 변환', () => {
   it('정상 항목은 등록물로 바뀌고 같은 글은 같은 열쇠', () => {
     const r = normalizeItem(ok)
     expect(r.row.kind).toBe('job'); expect(r.row.title).toContain('인천 물류센터'); expect(r.row.city).toBe('인천')
-    expect(r.key).toBe(sourceKey('facebook', 'p1')); expect(r.row.attrs.source_key).toBe(r.key)
+    expect(r.key).toBe(sourceKey('facebook', 'p1')); expect(r.row.attrs.source_key).toBe(r.key); expect(r.row.attrs.source).toBe('facebook'); expect(r.row.attrs.source_id).toBe('p1')
   })
   it('연락처가 없으면 제외', () => { expect(normalizeItem({ ...ok, text: '인천 물류센터 포장 직원 모집 월 250만원' }).skip).toBe('no_contact') })
   it('너무 짧거나 출처가 이상하면 제외', () => {

@@ -1,6 +1,6 @@
 // 수집 데이터 → 등록물(listings) 변환. 모든 출처(페이스북·공공 API 등)가 같은 모양으로 들어와 한 곳에서 판정한다.
 // 들어오는 항목: { source, source_id, text, title?, kind?, company?, region?, price?, contact?, country? }
-// 원문 주소(URL)는 받지도 저장하지도 않는다(경쟁 사이트 연결 금지 규칙).
+// 원문 주소(URL)는 받지도 저장하지도 않는다(사용자에게 경쟁 사이트 연결 금지). 내부 확인·갱신용으로 출처 이름과 글 번호(링크 아님)는 attrs에 보존한다.
 import { createHash } from 'node:crypto'
 
 const KINDS = ['job', 'room', 'used', 'shop']
@@ -34,7 +34,7 @@ export function normalizeItem(raw) {
       price: String(raw.price ?? '').trim().slice(0, 60),
       city: String(raw.region ?? '').trim().slice(0, 60),
       country: String(raw.country ?? 'KR').trim().slice(0, 2).toUpperCase(),
-      attrs: { source, source_key: sourceKey(source, sourceId), ...(company ? { company } : {}) },
+      attrs: { source, source_id: sourceId, source_key: sourceKey(source, sourceId), ...(company ? { company } : {}) },
     },
   }
 }
