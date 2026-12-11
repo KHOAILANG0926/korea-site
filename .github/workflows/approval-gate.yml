@@ -17,6 +17,7 @@ permissions:
   contents: write        # 병합
   pull-requests: write   # 병합·판정 댓글
   statuses: write        # approval-gate 상태
+  checks: read           # 필수 검사(checks·deploy) 결과 조회
   actions: write         # 병합 뒤 배포 호출(workflow_dispatch)
 jobs:
   gate:
