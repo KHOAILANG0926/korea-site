@@ -66,13 +66,15 @@ export function createSupabaseRepo(rawUrl: string, rawKey: string): Repo {
   sb.auth.onAuthStateChange(() => bump())
 
   const zaloAppId = (import.meta.env as Record<string, string | undefined>).VITE_ZALO_APP_ID
-  const PENDING_AVATAR = 'gh_pending_avatar'
+  const PENDING_AVATAR = 'gh_pending_avatar'; const PENDING_BIZ = 'gh_pending_business'
   const uploadAvatarBlob = async (b: Blob): Promise<void> => {
     const me = await uid(); const path = `${me}/avatar-${Date.now()}.jpg`
     const up = await sb.storage.from('media').upload(path, b, { contentType: 'image/jpeg' }); fail(up.error as any)
     await mutate(() => sb.from('profiles').update({ avatar_url: sb.storage.from('media').getPublicUrl(path).data.publicUrl }).eq('id', me))
   }
   const flushPendingAvatar = async () => {
+    const biz = localStorage.getItem(PENDING_BIZ)
+    if (biz) { localStorage.removeItem(PENDING_BIZ); try { const me = await uid(); await mutate(() => sb.from('profiles').update({ business: { name: biz } }).eq('id', me)) } catch (e) { reportError(e) } }
     const d = localStorage.getItem(PENDING_AVATAR); if (!d) return
     localStorage.removeItem(PENDING_AVATAR)
     try { await uploadAvatarBlob(await (await fetch(d)).blob()) } catch (e) { reportError(e) }
@@ -133,6 +135,7 @@ export function createSupabaseRepo(rawUrl: string, rawKey: string): Repo {
         // 메일 확인 전에는 로그인 상태가 아니라 올릴 수 없다 → 줄인 사진을 이 기기에 잠시 두었다가 첫 로그인 때 올린다.
         try { const b = await resizeAvatar(extra.avatar); if (data.session) await uploadAvatarBlob(b); else localStorage.setItem(PENDING_AVATAR, await blobToDataUrl(b)) } catch (e) { reportError(e) }
       }
+      if (extra?.business) { if (data.session) { try { await mutate(() => sb.from('profiles').update({ business: { name: extra.business } }).eq('id', data.session!.user.id)) } catch (e) { reportError(e) } } else localStorage.setItem(PENDING_BIZ, extra.business) }
       return data.session ? 'signed-in' : 'confirm-email'
     },
     async requestPasswordReset(email) { const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: `${window.location.origin}/auth/reset` }); authFail(error) },

@@ -12,7 +12,7 @@ export default function ZaloCallback() {
     repo.zalo.finish(sp.get('code'), sp.get('state')).then((to) => nav(to || '/', { replace: true }), () => setBad(true))
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <AuthShell logo={false}>
+    <AuthShell>
       <div className="auth-center">{bad ? <><p className="auth-msg" role="alert" data-testid="zalo-bad">{t('auth.zaloFail')}</p><button className="btn btn--wide" onClick={() => nav('/auth')}>{t('auth.back')}</button></> : <p className="muted">{t('auth.zaloWait')}</p>}</div>
     </AuthShell>
   )

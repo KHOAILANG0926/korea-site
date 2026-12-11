@@ -23,7 +23,7 @@ export default function AccountPage() {
   return (
     <Gate>
       {me && (
-        <AuthShell title={t('acct.title')} logo={false} wide>
+        <AuthShell title={t('acct.title')} wide>
           <div className="auth-section"><div className="pf-photo"><Avatar member={me} size={56} /><div><b>{me.nickname}</b><div><Link to="/me">{t('me.title')} →</Link></div></div></div></div>
 
           <div className="auth-section"><h3>{t('acct.login')}</h3>

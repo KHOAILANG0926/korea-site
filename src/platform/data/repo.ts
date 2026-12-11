@@ -8,7 +8,7 @@ export interface ThreadSummary { thread: Thread; title: string; otherId: string 
 export interface FriendEntry { member: Member; status: 'pending-in' | 'pending-out' | 'accepted' }
 export type FriendStatus = 'none' | FriendEntry['status']
 /** 가입 때 함께 받는 공통 회원 정보(필수: 사는 나라·사용 언어. 나머지는 선택). */
-export interface SignUpExtra { country: string; language: string; nationality?: string; phone?: string; avatar?: File | null; marketing?: boolean }
+export interface SignUpExtra { country: string; language: string; nationality?: string; phone?: string; avatar?: File | null; marketing?: boolean; /** 기업회원 가입이면 사업체 이름 */ business?: string }
 /** 계정 화면에 보여 줄 로그인 정보(이메일·로그인 방식·메일 확인 여부) */
 export interface AuthInfo { email: string | null; providers: string[]; emailConfirmed: boolean }
 export interface PersonHit { character: Character; online: boolean }

@@ -7,7 +7,7 @@ import { LEGAL } from './content'
 export default function LegalPage({ kind }: { kind: 'terms' | 'privacy' }) {
   const { t, language } = useI18n(); const doc = LEGAL[kind][language]
   return (
-    <AuthShell title={doc.title} logo={false} wide>
+    <AuthShell title={doc.title} wide>
       <div className="legal" data-testid={`legal-${kind}`}>
         <p className="legal-draft">{t('legal.draft')}</p>
         {doc.secs.map((s) => <section key={s.h}><h3>{s.h}</h3><p>{s.p}</p></section>)}
