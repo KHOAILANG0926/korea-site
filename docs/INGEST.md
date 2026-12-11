@@ -5,7 +5,7 @@
 ## 수집기가 만들어 보내는 항목(JSON 배열 또는 한 줄에 하나인 JSONL)
 `{ "source": "facebook", "source_id": "글 번호", "text": "원문", "region": "인천", "price": "월 250만원", "company": "회사", "contact": "010-…", "kind": "job" }`
 - 필수: `source`(영문 소문자), `source_id`(그 출처의 글 번호), `text`(10자 이상). 나머지는 선택, `kind` 기본 `job`.
-- 원문 주소(URL)는 보내지 않는다(받지도 저장하지도 않음). 내부 확인·갱신용으로 출처 이름과 글 번호는 보존한다(`attrs.source`·`attrs.source_id`).
+- 원문 주소(URL)는 보내지 않는다(받지도 저장하지도 않음). 내부 확인·갱신용으로 출처 이름과 글 번호는 보존한다(`attrs.source`·`attrs.source_id`). 수집 당시 원문은 `description`, 추출 결과는 `attrs.extracted`, 수집 시각은 `attrs.collected_at`에 따로 남는다.
 - 연락처(전화·이메일·메신저)가 글이나 `contact`에 없으면 제외한다(JOBI 공개 기준과 같음).
 - 같은 `source`+`source_id`는 한 번만 등록된다(이미 등록된 글은 `already_registered`로 센다).
 

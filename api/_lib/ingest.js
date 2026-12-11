@@ -34,7 +34,8 @@ export function normalizeItem(raw) {
       price: String(raw.price ?? '').trim().slice(0, 60),
       city: String(raw.region ?? '').trim().slice(0, 60),
       country: String(raw.country ?? 'KR').trim().slice(0, 2).toUpperCase(),
-      attrs: { source, source_id: sourceId, source_key: sourceKey(source, sourceId), ...(company ? { company } : {}) },
+      // 수집 당시 원문(description)과 추출 결과(extracted)를 따로 남긴다 — 나중에 판독 오류가 났을 때 어느 단계인지 가릴 수 있게.
+      attrs: { source, source_id: sourceId, source_key: sourceKey(source, sourceId), collected_at: new Date().toISOString(), extracted: { title, company, region: String(raw.region ?? '').trim().slice(0, 60), price: String(raw.price ?? '').trim().slice(0, 60), contact: contact.slice(0, 60) }, ...(company ? { company } : {}) },
     },
   }
 }
