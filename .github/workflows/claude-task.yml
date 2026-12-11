@@ -133,6 +133,7 @@ jobs:
       base: ${{ steps.base.outputs.sha }}
     steps:
       - name: Claude 열쇠 확보(값은 출력하지 않음) — GitHub Secrets에 없으면 Vercel 운영 변수 ANTHROPIC_API_KEY를 이 단계에서만 가져온다
+        id: claudekey
         env:
           OAUTH: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           APIKEY: ${{ secrets.ANTHROPIC_API_KEY }}
@@ -142,16 +143,13 @@ jobs:
           set -euo pipefail
           if [ -n "$OAUTH" ] || [ -n "$APIKEY" ]; then echo "GitHub Secrets의 Claude 열쇠 사용"; exit 0; fi
           [ -n "$VERCEL_TOKEN" ] || { echo "::error::Claude 열쇠가 GitHub Secrets에도 없고 VERCEL_TOKEN도 없어 Vercel에서 가져올 수 없음 — Lee가 열쇠를 넣어야 함"; exit 1; }
-          d=$(mktemp -d); cd "$d"
-          pid=$(curl -sS -H "Authorization: Bearer $VERCEL_TOKEN" "https://api.vercel.com/v9/projects/korea-site?teamId=$VERCEL_ORG_ID" | jq -r .id)
-          [ -n "$pid" ] && [ "$pid" != null ] || { echo "::error::Vercel 프로젝트를 못 찾음"; exit 1; }
-          export VERCEL_PROJECT_ID="$pid"
-          npx --yes vercel@latest pull --yes --environment=production --token "$VERCEL_TOKEN" >/dev/null 2>&1 || { echo "::error::Vercel 변수 가져오기 실패"; exit 1; }
-          k=$(grep -E '^ANTHROPIC_API_KEY=' .vercel/.env.production.local | head -1 | cut -d= -f2- | tr -d '"' | tr -d '[:space:]' || true)
-          cd "$GITHUB_WORKSPACE"; rm -rf "$d"
-          [ -n "$k" ] || { echo "::error::Vercel 운영 변수 ANTHROPIC_API_KEY가 비어 있음"; exit 1; }
+          # 변수 목록 전체를 내려받지 않는다: Vercel API로 이름이 ANTHROPIC_API_KEY인 운영 변수 하나만 복호화해 읽는다.
+          k=$(curl -sS -H "Authorization: Bearer $VERCEL_TOKEN" "https://api.vercel.com/v10/projects/korea-site/env?decrypt=true&teamId=$VERCEL_ORG_ID" \
+            | jq -r '[.envs[]? | select(.key=="ANTHROPIC_API_KEY" and (.target|index("production")))][0].value // empty' | tr -d '[:space:]')
+          [ -n "$k" ] || { echo "::error::Vercel 운영 변수 ANTHROPIC_API_KEY를 읽지 못했거나 비어 있음"; exit 1; }
           echo "::add-mask::$k"
-          echo "VERCEL_SOURCED_ANTHROPIC_KEY=$k" >> "$GITHUB_ENV"
+          # GITHUB_ENV가 아니라 이 단계의 출력으로만 넘긴다 — Claude 단계 한 곳만 받는다(다른 단계에는 전달되지 않음).
+          echo "key=$k" >> "$GITHUB_OUTPUT"
           echo "Vercel 운영 변수 ANTHROPIC_API_KEY를 사용(길이 ${#k})"
       - name: 저장소 체크아웃
         uses: actions/checkout@v4
@@ -176,7 +174,7 @@ jobs:
           # 액션의 뒤쪽 bash 단계(줄 댓글 게시)를 끈다 — 쓰기 토큰도 없고, Claude가 바꿨을지 모를 환경을 따르는 단계를 남기지 않음
           classify_inline_comments: 'false'
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          anthropic_api_key: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN == '' && (secrets.ANTHROPIC_API_KEY || env.VERCEL_SOURCED_ANTHROPIC_KEY) || '' }}
+          anthropic_api_key: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN == '' && (secrets.ANTHROPIC_API_KEY || steps.claudekey.outputs.key) || '' }}
           claude_args: >-
             --permission-mode default --setting-sources user
             --settings '{"disableAllHooks":true,"permissions":{"blockFileToolReadsOutsideWorkingDirectories":true,"blockReadsOutsideWorkingDirectories":true}}'
