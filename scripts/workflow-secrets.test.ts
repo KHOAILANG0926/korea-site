@@ -1,5 +1,7 @@
 // 비밀키 최소 범위 회귀 시험: 이전 지적(변수 전체 복호화 조회·GITHUB_ENV 전달)이 다시 들어오지 않게 워크플로 실제 내용을 검사한다.
 import { describe, expect, it } from 'vitest'
+// @ts-expect-error mjs
+import { REVIEW_JOBS } from './approval-gate.mjs'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -56,6 +58,8 @@ describe('독립 검증 장치가 워크플로·게이트에 실제로 연결', 
     expect(g).not.toMatch(/actions\/checkout|secrets\.|id-token/)
     // 입력값을 실행 줄에 직접 넣지 않는다(표현식은 env로만)
     expect(g.split('\n').filter((l) => /^\s+run:/.test(l)).every((l) => !l.includes('${{'))).toBe(true)
+    // 게이트가 '끝난 검증 실행'으로 세는 잡 이름(REVIEW_JOBS)이 실제 잡 이름이고, 게이트 호출 잡은 그 둘이 끝난 뒤에 돈다
+    for (const n of REVIEW_JOBS as string[]) { expect(t, n).toContain(`\n  ${n}:\n`); expect(g).toContain(n) }
     // 게이트는 workflow_dispatch로 불릴 수 있어야 한다
     expect(readFileSync(join(DIR, 'approval-gate.yml'), 'utf8')).toMatch(/^  workflow_dispatch:/m)
   })

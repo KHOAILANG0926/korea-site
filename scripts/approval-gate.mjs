@@ -250,6 +250,15 @@ export function reviewRequestPlan({ comments = [], runs = [], sha }) {
   if (!finished.length) return { action: 'wait', attempt: marks.length }
   return marks.length < 2 ? { action: 'request', attempt: marks.length + 1 } : { action: 'blocked', attempt: marks.length, cause: finished.at(-1).conclusion ?? 'unknown' }
 }
+/** 검증 실행이 판정에 쓸 만큼 끝났는지. 검증 실행은 마지막 잡(review-gate)이 게이트를 부르므로, 게이트가 볼 때 실행 전체는 아직 진행 중이다 —
+ *  검증(review)·게시(review-publish) 잡이 둘 다 끝났으면 끝난 실행으로 센다(결과 댓글이 없으면 '결과 없이 끝남' → 재요청·보류 판정). jobs = 그 실행의 잡 목록. */
+export const REVIEW_JOBS = ['review', 'review-publish']
+export function settleReviewRun(run, jobs = []) {
+  if (run.status === 'completed') return run
+  const mine = REVIEW_JOBS.map((n) => jobs.find((j) => j.name === n))
+  if (mine.some((j) => !j || j.status !== 'completed')) return run
+  return { ...run, status: 'completed', conclusion: mine.map((j) => j.conclusion ?? 'unknown').join('/') }
+}
 /** 작업 그룹 체크리스트에 독립 검증 지적 수정 항목을 둔다: 지적이 있으면 추가(같은 PR·커밋은 한 번만, 앞 커밋의 미완료 수정 항목은 새 커밋으로 대체 표시),
  *  이미 수정 시도가 2번 있었는데 또 실패하면 새 항목을 `(대기: 외부 · 반복 실패 보류)`로 두어 큐가 더 집지 않고(이 PR만 보류, 다른 항목은 계속), 통과하면 완료 표시. */
 export function syncFixItem(body, pr, sha7, status) {
@@ -326,7 +335,11 @@ async function evaluate(repo, number) {
   let plan = { action: 'none' }
   if (review.status === 'missing' || review.status === 'stale') {
     const wr = await gh(`/repos/${repo}/actions/workflows/claude-task.yml/runs?event=workflow_dispatch&per_page=30`, { okStatus: [404] }).catch(() => null)
-    const runs = (wr?.workflow_runs ?? []).filter((r) => r.display_title === `독립 검증 PR #${number}`)
+    const runs = []
+    for (const r of (wr?.workflow_runs ?? []).filter((x) => x.display_title === `독립 검증 PR #${number}`)) {
+      const jobs = r.status === 'completed' ? [] : (await gh(`/repos/${repo}/actions/runs/${r.id}/jobs?per_page=100`, { okStatus: [404] }).catch(() => null))?.jobs ?? []
+      runs.push(settleReviewRun(r, jobs))
+    }
     plan = reviewRequestPlan({ comments, runs, sha: pr.head.sha })
     if (plan.action === 'blocked') review = { status: 'blocked', why: `검증 실행이 2번 실패(원인: ${plan.cause})` }
   }

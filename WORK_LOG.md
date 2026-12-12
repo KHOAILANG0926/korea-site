@@ -5,6 +5,7 @@
 - 원인 [직접 확인 — 실행 기록 30건 대조]: 게이트가 GITHUB_TOKEN으로 시작한 claude-task 실행은 끝나도 workflow_run을 깨우지 않는다(봇이 시작한 실행 뒤 게이트 0번, 사람 토큰이 시작한 실행 4번은 1~2초 안에 게이트 실행).
 - 변경: `claude-task.yml`에 `review-gate` 잡(검증 실행이 끝나면 결과와 상관없이 approval-gate를 workflow_dispatch로 한 번 부름, 권한 actions: write 하나, 저장소 받지 않음). 시험 `workflow-secrets.test.ts`.
 - 지운 것/합친 것: 없음 — 기존 workflow_run 연결은 사람 토큰이 시작한 실행에서 동작하므로 그대로 둠.
+- 독립 검증 지적 반영: 게이트를 부르는 잡이 같은 실행 안에 있어 실행 전체는 아직 진행 중으로 보임 → 결과 없이 끝난 경우 게이트가 계속 기다림. `approval-gate.mjs` `settleReviewRun`: 검증·게시 잡이 둘 다 끝났으면 끝난 실행으로 센다(시험: 단위 4·실행 2).
 - 검증: vitest·typecheck·build 통과. 실제 동작은 병합 뒤 다음 승인 대상 PR에서 확인.
 - 남은 문제: 없음.
 

@@ -9,9 +9,9 @@ const ROOT = resolve(__dirname, '..')
 const SHA1 = '1'.repeat(40), SHA2 = '2'.repeat(40)
 type Call = { m: string; p: string; b: Record<string, unknown> }
 let srv: Server, port = 0
-const st = { sha: SHA1, comments: [] as { id: number; created_at: string; user: { login: string }; body: string }[], runs: [] as unknown[], group: { number: 41, body: '- [x] 완료', labels: [{ name: 'work-group' }] }, calls: [] as Call[], nextId: 100, files: [] as unknown[], reviews: [] as unknown[] }
+const st = { sha: SHA1, comments: [] as { id: number; created_at: string; user: { login: string }; body: string }[], runs: [] as unknown[], group: { number: 41, body: '- [x] 완료', labels: [{ name: 'work-group' }] }, calls: [] as Call[], nextId: 100, files: [] as unknown[], reviews: [] as unknown[], jobs: [] as unknown[] }
 const DOC = [{ filename: 'CLAUDE.md', status: 'modified', patch: '@@ -1 +1 @@\n-a\n+b' }]
-const reset = () => { st.sha = SHA1; st.comments = []; st.runs = []; st.group.body = '- [x] 완료'; st.group.labels = [{ name: 'work-group' }]; st.calls = []; st.files = DOC; st.reviews = [] }
+const reset = () => { st.sha = SHA1; st.comments = []; st.runs = []; st.group.body = '- [x] 완료'; st.group.labels = [{ name: 'work-group' }]; st.calls = []; st.files = DOC; st.reviews = []; st.jobs = [] }
 
 beforeAll(async () => {
   srv = createServer((req, res) => {
@@ -27,6 +27,7 @@ beforeAll(async () => {
       if (m === 'GET' && p.startsWith('/commits/')) return send({ check_runs: [{ name: 'checks', status: 'completed', conclusion: 'success' }, { name: 'deploy', status: 'completed', conclusion: 'success' }] })
       if (m === 'GET' && p === '/issues/7/comments') return send(st.comments)
       if (m === 'GET' && p.startsWith('/actions/workflows/claude-task.yml/runs')) return send({ workflow_runs: st.runs })
+      if (m === 'GET' && /^\/actions\/runs\/\d+\/jobs$/.test(p)) return send({ jobs: st.jobs })
       if (m === 'GET' && p === '/issues/41') return send({ number: 41, body: st.group.body, labels: st.group.labels })
       if (m === 'PATCH' && p === '/issues/41') { st.group.body = String(b.body); return send({}) }
       if (m === 'POST' && p === '/issues/41/labels') { st.group.labels.push({ name: 'ai-task' }); return send({}) }
@@ -101,5 +102,21 @@ describe('승인 게이트 실행: 병합 뒤 배포·DB 적용 시작', () => {
     reset(); st.files = [...DOC, { filename: 'supabase/migrations/20990101000000_x.sql', status: 'added', patch: '@@ -0,0 +1 @@\n+select 1;' }]; review(SHA1, 0, 'met')
     const a = await gate()
     expect(a.out).not.toContain('병합됨'); expect(started(a.calls)).toEqual([])
+  })
+})
+
+describe('승인 게이트 실행: 검증 실행이 결과 없이 끝났는데 실행 전체는 아직 진행 중(게이트를 부른 잡이 그 실행 안에 있음)', () => {
+  const inRun = () => { st.runs = [{ id: 5, display_title: '독립 검증 PR #7', status: 'in_progress', conclusion: null, created_at: new Date(Date.now() + 5000).toISOString() }] }
+  it('검증·게시 잡이 끝났으면 기다리지 않고 한 번 다시 요청한다', async () => {
+    reset(); await gate(); inRun()
+    st.jobs = [{ name: 'review', status: 'completed', conclusion: 'failure' }, { name: 'review-publish', status: 'completed', conclusion: 'skipped' }, { name: 'review-gate', status: 'in_progress', conclusion: null }]
+    const b = await gate()
+    expect(posted(b.calls, 'review-requested:' + SHA1 + ':2').length).toBe(1); expect(b.calls.some((c) => c.p.endsWith('/claude-task.yml/dispatches'))).toBe(true)
+  })
+  it('검증 잡이 아직 돌고 있으면 다시 요청하지 않는다', async () => {
+    reset(); await gate(); inRun()
+    st.jobs = [{ name: 'review', status: 'in_progress', conclusion: null }, { name: 'review-publish', status: 'queued', conclusion: null }]
+    const b = await gate()
+    expect(posted(b.calls, 'review-requested').length).toBe(0); expect(b.calls.filter((c) => c.p.endsWith('/dispatches')).length).toBe(0)
   })
 })
