@@ -7,10 +7,10 @@
 - 검증 상세·미확인 목록: docs/CHECKLIST.md.
 
 ## ② 다음 할 일 3개
-1. (대기: 대표 Approve) 첫 관리자 지정 PR — `supabase/migrations/20261216000000_first_admin.sql`(대표가 지정한 프로필 1개만 admin, 관리자 작업 기록 1줄). 관리자가 한 명도 없어 `admin_set_role`로는 첫 관리자를 만들 수 없었다.
-2. 위 PR 병합·migrations-apply 성공 뒤: `ingest-setup`을 `owner_id`=같은 프로필 id로 실행 → vercel-deploy 재실행 → 실제 공고 1건을 /api/ingest로 등록해 공개 판정까지 검증(그룹 #41).
-3. (대기: 운영) 전체 완료 뒤 complete가 그룹 #41을 닫는 기록 확인(실증 7).
-- 정리(12-12): 중복 PR #53(=#51 병합분)·큐 시험 PR #54·시험 이슈 #45 닫음. Claude 열쇠는 GitHub Secrets에 들어가 실증 3·5 완료(이슈 #41).
+1. 실제 공고 1건 /api/ingest 등록·공개 판정 검증(그룹 #41) — 첫 관리자 지정(PR #56) 운영 적용 완료(migrations-apply 48960072462), `ingest-setup` 성공(48960209339, owner_id 입력), 재배포 성공(48960286560). 남은 것: 보낼 실제 공고 원문과, 수집 열쇠(INGEST_TOKEN — Vercel에만 있음)로 보내는 실행 경로.
+2. (대기: 운영) 전체 완료 뒤 complete가 그룹 #41을 닫는 기록 확인(실증 7).
+3. 봇 병합 뒤 DB 적용 자동 시작(`approval-gate.mjs` postMergeWorkflows) PR 병합 확인 — PR #56은 병합됐는데 migrations-apply가 돌지 않아 수동 실행했다(GITHUB_TOKEN 병합은 push 트리거를 깨우지 않음).
+- 정리(12-12): 중복 PR #53(=#51 병합분)·큐 시험 PR #54·시험 이슈 #45 닫음.
 
 ## ③ 필수 규칙
 CLAUDE.md 전체. 보고 검증 규정([직접 확인]/[기존 기록]/[추정]), PC에 키·데이터 저장 금지, JOBI 영향 금지.
