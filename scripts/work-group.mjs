@@ -41,13 +41,14 @@ export function parseChecklist(body = '') {
 export const pathsOverlap = (a, b) => { const x = a.replace(/\/+$/, ''), y = b.replace(/\/+$/, ''); return x === y || x.startsWith(`${y}/`) || y.startsWith(`${x}/`) }
 
 /** resolved(ref) = 그 PR이 병합·이슈가 닫힘. busyPaths = 열린 PR이 지금 고치는 파일들 — 범위가 겹치는 실행 가능 항목은 순차(serial)로 미룬다. */
-export function evaluate(items, { resolved = () => false, busyPaths = [] } = {}) {
+export function evaluate(items, { resolved = () => false, busyPaths = [], inFlight = new Set() } = {}) {
   const r = { exec: [], waiting: [], done: [], ongoing: [], ops: [], serial: [] }
   for (const it of items) {
     if (it.ongoing) r.ongoing.push(it)
     else if (it.done) r.done.push(it)
     else if (it.wait?.kind === '운영') r.ops.push(it)  // 운영 검사 성공이 채우는 항목 — 막힌 것도 실행 가능한 것도 아니다(운영 검증 단계 자체)
     else if (it.wait && !(it.wait.ref && resolved(it.wait.ref))) r.waiting.push(it)
+    else if (inFlight.has(itemKey(it.text))) r.serial.push(it)   // 이 항목을 이미 수행 중인 열린 PR(본문 `작업 항목: 키`)이 있음 — 같은 일을 또 시작하지 않는다
     else if (it.scope?.length && it.scope.some((sc) => busyPaths.some((bp) => pathsOverlap(sc, bp)))) r.serial.push(it)
     else r.exec.push(it)
   }
@@ -173,22 +174,22 @@ function failingPrs(repo, groupNumber) {
   return out
 }
 
-/** 열린 PR(병합 직후 mergedNow 제외)이 지금 고치는 파일들. 조회 실패는 열림 방향(없다고 본다). */
-function busyPathsOf(repo, mergedNow) {
+/** 열린 PR(병합 직후 mergedNow 제외) 목록. 조회 실패는 열림 방향(없다고 본다). */
+function openPrList(repo, mergedNow) {
+  try { return get(`repos/${repo}/pulls?state=open&per_page=100`).filter((p) => p.number !== mergedNow) } catch { return [] }
+}
+/** 열린 PR들이 지금 고치는 파일들. */
+function busyPathsOf(repo, prs) {
   const out = []
-  try {
-    for (const p of get(`repos/${repo}/pulls?state=open&per_page=100`)) {
-      if (p.number === mergedNow) continue
-      try { for (const f of get(`repos/${repo}/pulls/${p.number}/files?per_page=100`)) out.push(f.filename) } catch { /* 열림 방향 */ }
-    }
-  } catch { /* 열림 방향 */ }
+  for (const p of prs) { try { for (const f of get(`repos/${repo}/pulls/${p.number}/files?per_page=100`)) out.push(f.filename) } catch { /* 열림 방향 */ } }
   return out
 }
 
 export function groupState(repo, issue, mergedNow = null) {
   const items = parseChecklist(issue.body)
   const hasScope = items.some((i) => !i.done && i.scope?.length)
-  const ev = evaluate(items, { resolved: refResolvedFactory(repo, mergedNow), busyPaths: hasScope ? busyPathsOf(repo, mergedNow) : [] })
+  const prs = openPrList(repo, mergedNow)
+  const ev = evaluate(items, { resolved: refResolvedFactory(repo, mergedNow), busyPaths: hasScope ? busyPathsOf(repo, prs) : [], inFlight: new Set(prs.map((p) => linkedItem(p.body)).filter(Boolean)) })
   const failing = failingPrs(repo, issue.number)
   return { items, ev, failing, execCount: ev.exec.length + failing.length + (items.length === 0 ? 1 : 0) }
 }
@@ -242,6 +243,14 @@ export function resume(repo) {
     out.push(`#${g.number} 실행 가능 ${s.execCount}건 → 큐에 되돌림`)
   }
   return out
+}
+
+/** 큐 실행이 끝났을 때(성공): 작업 그룹 이슈의 시작 표시(`ai-task-running`)를 푼다 — 그룹은 PR이 병합될 때까지 표시가 남으면 다음 항목을 못 집는다. 항목 중복 시작은 `작업 항목: 키`가 막는다. 단순 이슈는 건드리지 않는다. */
+export function releaseRunning(repo, number) {
+  const issue = get(`repos/${repo}/issues/${number}`)
+  if (!names(issue).includes('work-group')) return false
+  try { call('DELETE', `repos/${repo}/issues/${number}/labels/ai-task-running`) } catch { /* 이미 없음 */ }
+  return true
 }
 
 /** 큐 실행이 실패했을 때: 실패 원인을 이슈에 남기고 시작 표시를 풀어 다시 집히게 한다. 같은 원인으로 2번째 실패면 그 항목만 보류하고(그룹이면 첫 실행 가능 항목에 `(대기: 외부 · 반복 실패 보류)` 표시,
@@ -378,6 +387,8 @@ if (isMain) {
       process.exit(r.blocked ? 2 : 0)
     } else if (cmd === 'resume') {
       for (const l of resume(repo)) console.log(l)
+    } else if (cmd === 'release') {
+      console.log(releaseRunning(repo, Number(opt('issue'))) ? '그룹 시작 표시 해제' : '단순 이슈 — 그대로')
     } else if (cmd === 'next-item') {
       const r = nextItem(repo, Number(opt('issue'))); if (r) { console.log(`${r.key}\t${r.text}`) }
     } else if (cmd === 'record-failure') {
@@ -392,7 +403,7 @@ if (isMain) {
       const head = rest.includes('--ops-from-head') ? opsFromHead(repo) : null
       const r = head ? (head.ok ? complete(repo, { opsOk: true, runId: head.runId, sha: head.sha }) : { closed: [], why: '맨 위 커밋의 운영 검사 성공 기록 없음 — 닫지 않음' }) : complete(repo, { opsOk: rest.includes('--ops-ok'), runId: opt('run'), sha: opt('sha') ?? '' })
       console.log(r.closed.length ? `전체 완료로 닫은 그룹: ${r.closed.map((n) => '#' + n).join(', ')}` : (r.why ?? '닫을 그룹 없음'))
-    } else { console.error('사용: work-group.mjs stop-gate|resume|next-item|record-failure|pickable|after-merge|complete'); process.exit(64) }
+    } else { console.error('사용: work-group.mjs stop-gate|resume|release|next-item|record-failure|pickable|after-merge|complete'); process.exit(64) }
   } catch (e) {
     // 조회 실패는 위험 판정이 아니다 — 막지 않고(열림 방향) 사유를 남긴다.
     console.error(`::warning::work-group ${cmd}: ${String(e.message).split('\n')[0]}`)

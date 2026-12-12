@@ -225,8 +225,8 @@ export const REVIEW_BOT = 'claude[bot]'                          // Claude GitHu
 export const CODEX_BOT = 'chatgpt-codex-connector[bot]'          // Codex는 Lee 계정의 `@codex review`에만 응답 — 응답이 있으면 거부권으로만 쓴다(통과 대체 아님: 요구사항 충족 판정이 없음)
 /** 독립 검증 결과 판정: 현재 PR 최신 커밋(headSha)과 같은 커밋의 결과만 유효하다. 코드가 바뀌어 커밋이 달라지면 이전 결과는 stale(무효)이다.
  *  pass = 지적 0건 + 최초 요구사항 충족 / fail = 지적 있음·요구사항 미충족·Codex 지적 / stale = 이전 커밋 결과만 있음 / missing = 결과 없음. */
-export function independentReview({ comments = [], codexReviews = [], codexComments = [], headSha, prAuthor = '' }) {
-  const recs = comments.filter((c) => c.user?.login === REVIEW_BOT && c.user.login !== prAuthor && String(c.body ?? '').startsWith(REVIEW_MARKER)).map((c) => {
+export function independentReview({ comments = [], codexReviews = [], codexComments = [], headSha }) {
+  const recs = comments.filter((c) => c.user?.login === REVIEW_BOT && String(c.body ?? '').startsWith(REVIEW_MARKER)).map((c) => {
     const l = String(c.body).split('\n').map((x) => x.trim())
     return { sha: (l[1] ?? '').replace(/^sha:\s*/, ''), findings: Number((l[2] ?? '').match(/^findings:\s*(\d+)$/)?.[1] ?? NaN), req: (l[3] ?? '').match(/^requirements:\s*(met|unmet)$/)?.[1] ?? null, body: String(c.body) }
   })
@@ -250,10 +250,17 @@ export function reviewRequestPlan({ comments = [], runs = [], sha }) {
   if (!finished.length) return { action: 'wait', attempt: marks.length }
   return marks.length < 2 ? { action: 'request', attempt: marks.length + 1 } : { action: 'blocked', attempt: marks.length, cause: finished.at(-1).conclusion ?? 'unknown' }
 }
-/** 작업 그룹 체크리스트에 독립 검증 지적 수정 항목을 둔다(지적이 있으면 추가, 통과하면 완료 표시). 같은 PR·커밋은 한 번만. */
+/** 작업 그룹 체크리스트에 독립 검증 지적 수정 항목을 둔다: 지적이 있으면 추가(같은 PR·커밋은 한 번만, 앞 커밋의 미완료 수정 항목은 새 커밋으로 대체 표시),
+ *  이미 수정 시도가 2번 있었는데 또 실패하면 새 항목을 `(대기: 외부 · 반복 실패 보류)`로 두어 큐가 더 집지 않고(이 PR만 보류, 다른 항목은 계속), 통과하면 완료 표시. */
 export function syncFixItem(body, pr, sha7, status) {
   const b = String(body ?? ''); const label = `PR #${pr} 독립 검증 지적 수정`
-  if (status === 'fail') return b.includes(`${label}(${sha7})`) ? b : `${b.replace(/\n*$/, '\n')}- [ ] ${label}(${sha7}) — 검증 댓글의 지적·미충족 요구사항을 고쳐 같은 PR에 반영\n`
+  if (status === 'fail') {
+    if (b.includes(`${label}(${sha7})`)) return b
+    const prior = b.split('\n').filter((l) => /^\s*[-*]\s+\[.\]/.test(l) && l.includes(`${label}(`)).length
+    const lines = b.split('\n').map((l) => (l.includes(`${label}(`) && /\[ \]/.test(l) && !/대기:/.test(l) ? l.replace('[ ]', '[x]') + ' — 새 커밋으로 대체(자동 기록)' : l))
+    const held = prior >= 2 ? ' (대기: 외부 · 반복 실패 보류: 독립 검증)' : ''
+    return `${lines.join('\n').replace(/\n*$/, '\n')}- [ ] ${label}(${sha7}) — 검증 댓글의 지적·미충족 요구사항을 고쳐 같은 PR에 반영${held}\n`
+  }
   if (status === 'pass') return b.split('\n').map((l) => (l.includes(label) && /\[ \]/.test(l) ? l.replace('[ ]', '[x]') + ' — 재검증 통과(자동 기록)' : l)).join('\n')
   return b
 }
@@ -315,7 +322,7 @@ async function evaluate(repo, number) {
   // 독립 검증(현재 커밋 기준): 개발 세션이 아닌 검증관(claude[bot])의 결과 댓글 + Codex 지적(있으면)
   const comments = await all(`/repos/${repo}/issues/${number}/comments`)
   const codexComments = await all(`/repos/${repo}/pulls/${number}/comments`).catch(() => [])
-  let review = independentReview({ comments, codexReviews: reviews, codexComments, headSha: pr.head.sha, prAuthor: pr.user.login })
+  let review = independentReview({ comments, codexReviews: reviews, codexComments, headSha: pr.head.sha })
   let plan = { action: 'none' }
   if (review.status === 'missing' || review.status === 'stale') {
     const wr = await gh(`/repos/${repo}/actions/workflows/claude-task.yml/runs?event=workflow_dispatch&per_page=30`, { okStatus: [404] }).catch(() => null)

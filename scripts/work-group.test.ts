@@ -228,3 +228,17 @@ describe('같은 작업 항목 키로 판정·실행·실패·완료가 이어�
     const b = t.st().issues[0].body as string; expect(b).toMatch(/- \[ \] 둘째 일 \(대기: 외부 · 반복 실패 보류/); expect(b).toMatch(/- \[ \] 첫 일$/m)
   })
 })
+
+describe('같은 항목을 두 번 시작하지 않음·그룹 시작 표시 해제', () => {
+  it('열린 PR 본문에 같은 작업 항목 키가 있으면 그 항목은 수행 중(순차) — 독립 항목만 다음으로', () => {
+    const pr = { number: 4, state: 'open', merged: false, body: `- 작업 그룹: #1\n- 작업 항목: ${itemKey('첫 일')}`, labels: [], head: { sha: 'x' } }
+    const t = setup({ issues: [grp(1, '- [ ] 첫 일\n- [ ] 둘째 일')], pulls: [pr] })
+    expect(t.run('next-item', '--issue', '1').stdout.split('\t')[0]).toBe(itemKey('둘째 일'))
+    const only = setup({ issues: [grp(1, '- [ ] 첫 일')], pulls: [pr] }); expect(only.run('pickable', '--issue', '1').status).toBe(5)   // 실행 가능한 독립 항목 없음 → 큐가 같은 일을 또 시작하지 않음
+  })
+  it('release: 그룹의 ai-task-running만 풀고 단순 이슈는 그대로', () => {
+    const t = setup({ issues: [grp(1, '- [ ] 일', ['work-group', 'ai-task-running']), { number: 5, title: '단순', body: '', state: 'open', labels: [{ name: 'ai-task-running' }] }], pulls: [] })
+    t.run('release', '--issue', '1'); t.run('release', '--issue', '5')
+    expect(t.st().issues[0].labels.map((l: { name: string }) => l.name)).not.toContain('ai-task-running'); expect(t.st().issues[1].labels.map((l: { name: string }) => l.name)).toContain('ai-task-running')
+  })
+})

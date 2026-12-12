@@ -24,5 +24,11 @@ describe('독립 검증 장치가 워크플로·게이트에 실제로 연결', 
     expect(t.slice(t.indexOf('\n  review-publish:'))).toContain('id-token: write'); expect(t).toContain('claude-publish.mjs review')
   })
   it('실행 이름이 게이트가 찾는 이름과 같음', () => { expect(t).toContain("format('독립 검증 PR #{0}', inputs.review_pr)") })
+  it('검증 실행이 끝나면 게이트가 바로 다시 판정(workflow_run에 claude-task 포함)', () => expect(readFileSync(join(DIR, 'approval-gate.yml'), 'utf8')).toMatch(/workflows: \[[^\]]*claude-task[^\]]*\]/))
+  it('비공개 저장소: PR 커밋은 인증 있는 checkout으로 받고(인증 없는 git fetch 금지), 검증 기준 규정은 master 사본', () => {
+    const review = t.slice(t.indexOf('\n  review:'), t.indexOf('\n  review-publish:'))
+    expect(review).not.toMatch(/git fetch[^\n]*head_sha/); expect(review).toMatch(/uses: actions\/checkout@v4\n\s+with:\n\s+ref: \$\{\{ steps\.guard\.outputs\.head_sha \}\}/); expect(review).toContain('master-CLAUDE.md')
+  })
+  it('수정은 원래 PR 브랜치에(fix_pr), 큐 PR 본문 항목 키와 그룹 시작 표시 해제가 연결', () => { expect(t).toContain('fix_pr'); expect(t).toContain('--fix-pr'); expect(t).toContain('--item'); expect(t).toContain('work-group.mjs release') })
   it('승인 게이트가 검증을 부르는 워크플로 권한(actions: write)을 가짐', () => expect(readFileSync(join(DIR, 'approval-gate.yml'), 'utf8')).toMatch(/actions: write/))
 })

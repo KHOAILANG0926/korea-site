@@ -176,6 +176,20 @@ async function gh(token, method, path, body) {
   return r.status === 204 ? null : r.json()
 }
 
+/** 큐 PR의 `작업 항목: 키` 보고 줄을 큐가 실제로 고른 항목 키로 맞춘다(Claude가 쓴 줄은 믿지 않고 덮어씀) — 병합 때 그 항목만 완료로 기록된다. */
+export function withItemLine(text, key) {
+  const body = String(text).split('\n').filter((l) => !/^\s*(?:[-*]\s+)?작업 항목[:：]/.test(l)).join('\n').trimEnd()
+  return /^[0-9a-f]{8}$/.test(String(key ?? '')) ? `${body}\n\n- 작업 항목: ${key}` : body
+}
+/** 독립 검증 지적 수정은 원래 PR 브랜치에 이어서 커밋한다: 대상 PR이 열려 있고 같은 저장소의 claude/ 브랜치이며, 검사한 커밋이 지금 PR 끝(head)과 같을 때만(경합·다른 브랜치 방지). */
+export function fixTargetProblem(pr, a) {
+  if (!pr || pr.state !== 'open') return '대상 PR이 열려 있지 않음'
+  if (pr.head?.repo?.full_name !== a.repo) return '같은 저장소의 PR이 아님'
+  if (!/^claude\//.test(pr.head?.ref ?? '') || pr.head.ref !== a.headRef) return '대상 브랜치가 claude/ 브랜치가 아니거나 --head-ref와 다름'
+  if (pr.head.sha !== a.headSha) return 'PR이 검사한 커밋 이후 바뀜(다음 실행에서 다시)'
+  return ''
+}
+
 /** PR 만들기 요청 본문 — Draft 여부는 --draft 표시만으로 정한다(S5 이슈 지시만 Draft, #808). */
 export function prRequest(a, title, text) {
   return { title: String(title ?? '').split('\n')[0].trim(), head: a.headRef, base: 'master', body: text, draft: a.draft === true }
@@ -283,8 +297,15 @@ export async function main(argv) {
   }
   const token = await appToken()
   try {
+    if (a.fixPr) {   // 독립 검증 지적 수정: 새 PR이 아니라 원래 PR 브랜치에 커밋(게이트가 새 커밋을 다시 검증)
+      const target = await gh(token, 'GET', `repos/${a.repo}/pulls/${a.fixPr}`)
+      const bad = fixTargetProblem(target, a); if (bad) { console.log(`::error title=수정 대상 거절::${bad}`); return { ok: false, problems: [bad] } }
+      const pushed = commitAndPush(a, token, meta.message)
+      console.log(`PR #${a.fixPr} 브랜치에 수정 커밋 올림: ${pushed.slice(0, 7)}`)
+      return { ok: true, problems: [], pushed }
+    }
     const pushed = commitAndPush(a, token, meta.message)
-    const pr = await gh(token, 'POST', `repos/${a.repo}/pulls`, prRequest(a, readDraft(a.out, 'pr-title.txt'), text))
+    const pr = await gh(token, 'POST', `repos/${a.repo}/pulls`, prRequest(a, readDraft(a.out, 'pr-title.txt'), withItemLine(text, a.item)))
     console.log(`PR 만듦: #${pr.number}`)
     return { ok: true, problems: [], pushed, pr: pr.number }
   } finally {

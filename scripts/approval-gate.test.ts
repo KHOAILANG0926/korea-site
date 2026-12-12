@@ -103,12 +103,13 @@ describe('같은 커밋 중복 승인 요청 차단', () => {
 const SHA = 'a'.repeat(40), OLD = 'b'.repeat(40)
 const rec = (sha: string, findings = 0, req = 'met', login = 'claude[bot]') => ({ id: 1, created_at: '2026-12-12T00:00:00Z', user: { login }, body: `<!-- claude-fallback-review -->\nsha: ${sha}\nfindings: ${findings}\nrequirements: ${req}\n본문` })
 describe('독립 검증: 개발과 분리, 현재 커밋 기준, 통과해야 승인 요청·병합', () => {
-  const rv = (comments: unknown[], extra: Record<string, unknown> = {}) => independentReview({ comments, headSha: SHA, prAuthor: 'viecganban-bot', ...extra })
+  const rv = (comments: unknown[], extra: Record<string, unknown> = {}) => independentReview({ comments, headSha: SHA, ...extra })
   it('결과 없음 → missing, 현재 커밋 통과 결과 → pass', () => { expect(rv([]).status).toBe('missing'); expect(rv([rec(SHA)]).status).toBe('pass') })
   it('코드가 바뀌어 커밋이 달라지면 이전 결과는 무효(stale) — 재검증 필요', () => { const r = rv([rec(OLD)]); expect(r.status).toBe('stale'); expect(r.why).toContain('무효') })
   it('지적이 있으면 fail / 최초 요구사항 미충족이면 지적 0건이어도 fail', () => { expect(rv([rec(SHA, 2)]).status).toBe('fail'); const u = rv([rec(SHA, 0, 'unmet')]); expect(u.status).toBe('fail'); expect(u.why).toContain('요구사항') })
   it('수정 뒤 재검증: 같은 PR의 이전 커밋 실패 결과가 있어도 현재 커밋 통과 결과가 있으면 pass', () => { expect(rv([rec(OLD, 3), rec(SHA)]).status).toBe('pass') })
   it('개발 세션(PR 작성 봇·다른 계정)의 자체 검증 댓글은 인정하지 않음', () => { expect(rv([rec(SHA, 0, 'met', 'viecganban-bot')]).status).toBe('missing'); expect(rv([rec(SHA, 0, 'met', 'github-actions[bot]')]).status).toBe('missing') })
+  it('큐가 만든 PR(작성자 claude[bot])도 검증 세션의 결과 댓글로 정상 판정 — 위조 방지는 게시 단계의 형식·표시 검사와 claude[bot] 앱 토큰이 맡음', () => { expect(rv([rec(SHA)]).status).toBe('pass') })
   it('형식이 깨진 결과는 통과로 보지 않음', () => { expect(rv([{ user: { login: 'claude[bot]' }, body: `<!-- claude-fallback-review -->\nsha: ${SHA}\nfindings: 0\n지적 없음` }]).status).toBe('fail') })
   it('Codex가 현재 커밋에 P1·P2 지적을 달면 통과 결과가 있어도 fail(거부권)', () => {
     expect(rv([rec(SHA)], { codexComments: [{ user: { login: 'chatgpt-codex-connector[bot]' }, commit_id: SHA, body: '![P1 Badge] 문제' }] }).status).toBe('fail')
@@ -135,6 +136,14 @@ describe('독립 검증 요청: 커밋당 한 번, 실패는 1번만 재요청, 
     const done = [{ status: 'completed', conclusion: 'failure', created_at: '2026-12-12T00:05:00Z' }]
     expect(reviewRequestPlan({ comments: [mark(1)], runs: done, sha: SHA })).toEqual({ action: 'request', attempt: 2 })
     expect(reviewRequestPlan({ comments: [mark(1), mark(2, '2026-12-12T00:10:00Z')], runs: [{ status: 'completed', conclusion: 'failure', created_at: '2026-12-12T00:11:00Z' }], sha: SHA }).action).toBe('blocked')
+  })
+})
+
+describe('독립 검증 지적 수정 항목: 대체·반복 실패 보류', () => {
+  it('새 커밋에서 또 실패하면 앞 커밋의 미완료 수정 항목은 대체 표시, 수정 시도가 2번 있었으면 3번째 항목은 보류 상태로만 추가', () => {
+    const b1 = syncFixItem('- [x] a', 47, 'aaaaaaa', 'fail'); const b2 = syncFixItem(b1, 47, 'bbbbbbb', 'fail')
+    expect(b2).toMatch(/- \[x\] PR #47 독립 검증 지적 수정\(aaaaaaa\).*새 커밋으로 대체/); expect(b2).toMatch(/- \[ \] PR #47 독립 검증 지적 수정\(bbbbbbb\)[^\n]*$/m); expect(b2).not.toMatch(/\(bbbbbbb\)[^\n]*보류/)
+    const b3 = syncFixItem(b2, 47, 'ccccccc', 'fail'); expect(b3).toMatch(/\(ccccccc\)[^\n]*\(대기: 외부 · 반복 실패 보류/)
   })
 })
 

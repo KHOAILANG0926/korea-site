@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 // @ts-expect-error mjs
-import { checkReviewText, forbiddenPath, secretFinding, mentionFinding, markerFinding, stripComments, checkPrText, checkPatchSummary, checkMessage, numstatFiles, logOnlyChange, noPrIssueComment, prRequest, main } from './claude-publish.mjs'
+import { withItemLine, fixTargetProblem, checkReviewText, forbiddenPath, secretFinding, mentionFinding, markerFinding, stripComments, checkPrText, checkPatchSummary, checkMessage, numstatFiles, logOnlyChange, noPrIssueComment, prRequest, main } from './claude-publish.mjs'
 
 describe('금지 경로', () => {
   it.each(['.github/workflows/x.yml', 'scripts/approval-gate.mjs', 'scripts/work-group.mjs', 'scripts/claude-publish.mjs', 'scripts/sandbox-run.sh', 'scripts/deploy-success-pickup.sh', 'supabase/migrations/1.sql', 'docs/decisions/ko/1.md', '.claude/settings.json', 'CLAUDE.md', 'AGENTS.md', '.env.local', 'vercel.json', '.gitattributes', 'a/../b', '/etc/x', '.claude-out/pr.md'])('%s 거절', (p) => expect(forbiddenPath(p)).toBe(true))
@@ -98,5 +98,16 @@ describe('독립 검증 결과 게시 형식(review 모드)', () => {
     expect(checkReviewText(ok.replace('findings: 0', 'findings: x'), sha)).toContain('findings')
     expect(checkReviewText(`${ok}\n@someone 확인`, sha)).toContain('@')
     expect(checkReviewText('지적 없음', sha)).toContain('첫 줄')
+  })
+})
+
+describe('큐 항목 키·수정 대상 PR 검증', () => {
+  it('작업 항목 줄은 큐가 고른 키로 덮어씀(Claude가 쓴 줄 불신)', () => { const t = withItemLine('설명\n- 작업 항목: deadbeef', 'abcdef12'); expect(t).toContain('- 작업 항목: abcdef12'); expect(t).not.toContain('deadbeef'); expect(withItemLine('설명', '')).toBe('설명') })
+  const pr = { state: 'open', head: { repo: { full_name: 'o/r' }, ref: 'claude/task-1', sha: 's1' } }
+  const a = { repo: 'o/r', headRef: 'claude/task-1', headSha: 's1' }
+  it('열린 같은 저장소 claude/ 브랜치이고 검사한 커밋이 PR 끝과 같을 때만 수정 반영', () => {
+    expect(fixTargetProblem(pr, a)).toBe('')
+    expect(fixTargetProblem({ ...pr, state: 'closed' }, a)).toContain('열려'); expect(fixTargetProblem({ ...pr, head: { ...pr.head, repo: { full_name: 'x/y' } } }, a)).toContain('같은 저장소')
+    expect(fixTargetProblem({ ...pr, head: { ...pr.head, ref: 'master' } }, { ...a, headRef: 'master' })).toContain('claude/'); expect(fixTargetProblem(pr, { ...a, headSha: 's0' })).toContain('바뀜')
   })
 })
