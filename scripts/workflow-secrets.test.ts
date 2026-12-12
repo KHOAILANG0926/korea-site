@@ -23,7 +23,11 @@ describe('독립 검증 장치가 워크플로·게이트에 실제로 연결', 
     expect(review).toContain('contents: read'); expect(review).not.toMatch(/id-token|contents: write|pull-requests: write|issues: write/)
     expect(t.slice(t.indexOf('\n  review-publish:'))).toContain('id-token: write'); expect(t).toContain('claude-publish.mjs review')
   })
-  it('실행 이름이 게이트가 찾는 이름과 같음', () => { expect(t).toContain("format('독립 검증 PR #{0}', inputs.review_pr)") })
+  it('실행 이름이 게이트가 찾는 이름과 같음 — 따옴표로 감싸 YAML 주석(" #")으로 잘리지 않음', () => {
+    expect(t).toContain("format('독립 검증 PR #{0}', inputs.review_pr)")
+    const line = t.split('\n').find((l) => l.startsWith('run-name:'))!
+    expect(line.startsWith('run-name: "${{')).toBe(true); expect(line).toMatch(/\}\}"\s/)
+  })
   it('검증 실행이 끝나면 게이트가 바로 다시 판정(workflow_run에 claude-task 포함)', () => expect(readFileSync(join(DIR, 'approval-gate.yml'), 'utf8')).toMatch(/workflows: \[[^\]]*claude-task[^\]]*\]/))
   it('비공개 저장소: PR 커밋은 인증 있는 checkout으로 받고(인증 없는 git fetch 금지), 검증 기준 규정은 master 사본', () => {
     const review = t.slice(t.indexOf('\n  review:'), t.indexOf('\n  review-publish:'))
