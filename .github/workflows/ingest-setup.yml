@@ -3,6 +3,11 @@
 name: ingest-setup
 on:
   workflow_dispatch:
+    inputs:
+      owner_id:
+        description: '수집 공고 소유자(관리자 프로필) id — 비밀이 아닌 UUID. Vercel의 SUPABASE_SERVICE_ROLE_KEY가 Sensitive 변수라 Actions가 값을 읽을 수 없을 때 직접 넣는다(비우면 서버 키로 관리자 프로필을 조회)'
+        required: false
+        type: string
 permissions:
   contents: read
 jobs:
@@ -27,6 +32,8 @@ jobs:
       - name: 운영 환경변수 받기
         run: npx --yes vercel@latest pull --yes --environment=production --token "$VERCEL_TOKEN"
       - name: INGEST_TOKEN·INGEST_OWNER_ID 설정(값 출력 없음)
+        env:
+          OWNER_ID_INPUT: ${{ inputs.owner_id }}
         run: |
           f=.vercel/.env.production.local
           has() { grep -qE "^$1=.+" "$f"; }
@@ -50,7 +57,11 @@ jobs:
               && echo "- SUPABASE_SERVICE_ROLE_KEY: 끝의 불필요한 글자를 정리해 갱신함(값은 출력하지 않음, 다음 배포부터 적용)" >> "$GITHUB_STEP_SUMMARY" || { echo "::error::SUPABASE_SERVICE_ROLE_KEY 갱신 실패 — 기존 값은 그대로 남아 있음"; exit 1; }
           fi
           if has INGEST_OWNER_ID; then echo "- INGEST_OWNER_ID: 이미 있음(변경 안 함)" >> "$GITHUB_STEP_SUMMARY"
+          elif [ -n "$OWNER_ID_INPUT" ]; then
+            printf '%s' "$OWNER_ID_INPUT" | grep -qE '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' || { echo "::error::owner_id가 UUID 모양이 아닙니다"; exit 1; }
+            add INGEST_OWNER_ID "$OWNER_ID_INPUT" && echo "- INGEST_OWNER_ID: 입력받은 id를 넣음" >> "$GITHUB_STEP_SUMMARY" || { echo "::error::INGEST_OWNER_ID 설정 실패"; exit 1; }
           else
+            if [ "$raw" = "[SENSITIVE]" ]; then echo "::error::SUPABASE_SERVICE_ROLE_KEY가 Sensitive 변수라 Vercel이 값을 돌려주지 않습니다(자리표시 [SENSITIVE]). 관리자 프로필 조회 불가 — 실행 입력 owner_id에 관리자 프로필 id(UUID)를 넣어 다시 실행하세요"; exit 1; fi
             key="$clean"
             [ -n "$url" ] && [ -n "$key" ] || { echo "::error::서버 연결 값 없음"; exit 1; }
             if [ "$codeA" = 200 ]; then res=$(curl -sS "$url/rest/v1/profiles?select=id&role=eq.admin&limit=2" -H "apikey: $key" -H "Authorization: Bearer $key")
