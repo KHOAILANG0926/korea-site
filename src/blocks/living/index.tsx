@@ -3,7 +3,11 @@ import { messages } from './messages'
 
 export const livingBlock = listingService({
   id: 'living', path: 'living', labelKey: 'nav.living', icon: '🏠', messages, titleKey: 'living.title', noteKey: 'living.note',
-  kinds: [{ id: 'room', labelKey: 'kind.room' }, { id: 'used', labelKey: 'kind.used' }, { id: 'shop', labelKey: 'kind.shop' }],
+  kinds: [
+    { id: 'room', labelKey: 'kind.room', fields: [{ key: 'deposit', labelKey: 'living.deposit' }, { key: 'roomType', labelKey: 'living.roomType' }, { key: 'from', labelKey: 'living.from' }] },
+    { id: 'used', labelKey: 'kind.used', fields: [{ key: 'condition', labelKey: 'living.condition' }] },
+    { id: 'shop', labelKey: 'kind.shop', fields: [{ key: 'category', labelKey: 'living.category' }] },
+  ],
   shortcuts: [
     { id: 'living', to: '/living', icon: 'home', labelKey: 'nav.living', order: 20 },
     { id: 'used', to: '/living?kind=used', icon: 'bag', labelKey: 'kind.used', order: 30 },
