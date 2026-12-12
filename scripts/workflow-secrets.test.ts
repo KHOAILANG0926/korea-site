@@ -15,3 +15,14 @@ describe('Vercel 변수는 필요한 하나만 복호화', () => {
   })
   it('vercel pull(변수 전체를 파일로 받음)을 큐 워크플로에 쓰지 않음', () => { expect(readFileSync(join(DIR, 'claude-task.yml'), 'utf8')).not.toMatch(/vercel(@\S+)?\s+pull/) })
 })
+
+describe('독립 검증 장치가 워크플로·게이트에 실제로 연결', () => {
+  const t = readFileSync(join(DIR, 'claude-task.yml'), 'utf8')
+  it('검증 잡은 읽기 전용(쓰기 토큰·id-token 없음)이고 게시는 별도 잡(claude 앱 토큰)', () => {
+    const review = t.slice(t.indexOf('\n  review:'), t.indexOf('\n  review-publish:'))
+    expect(review).toContain('contents: read'); expect(review).not.toMatch(/id-token|contents: write|pull-requests: write|issues: write/)
+    expect(t.slice(t.indexOf('\n  review-publish:'))).toContain('id-token: write'); expect(t).toContain('claude-publish.mjs review')
+  })
+  it('실행 이름이 게이트가 찾는 이름과 같음', () => { expect(t).toContain("format('독립 검증 PR #{0}', inputs.review_pr)") })
+  it('승인 게이트가 검증을 부르는 워크플로 권한(actions: write)을 가짐', () => expect(readFileSync(join(DIR, 'approval-gate.yml'), 'utf8')).toMatch(/actions: write/))
+})

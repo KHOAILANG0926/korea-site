@@ -1,0 +1,81 @@
+// 승인 게이트 실행 시험(병합 전 검증): 실제 approval-gate.mjs를 프로세스로 실행하고, GitHub API 자리에 가짜 서버를 둔다(네트워크·열쇠 없음).
+// 요구사항 미충족·검증 없음 → 승인 요청 차단 / 검증 실패 → 수정 항목 생성 / 코드 변경 → 재검증 / 통과 뒤에만 승인 요청 / 같은 커밋 반복 요청 없음을 실행 결과(API 호출 기록)로 확인한다.
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { createServer, type Server } from 'node:http'
+import { execFile } from 'node:child_process'
+import { resolve } from 'node:path'
+
+const ROOT = resolve(__dirname, '..')
+const SHA1 = '1'.repeat(40), SHA2 = '2'.repeat(40)
+type Call = { m: string; p: string; b: Record<string, unknown> }
+let srv: Server, port = 0
+const st = { sha: SHA1, comments: [] as { id: number; created_at: string; user: { login: string }; body: string }[], runs: [] as unknown[], group: { number: 41, body: '- [x] 완료', labels: [{ name: 'work-group' }] }, calls: [] as Call[], nextId: 100 }
+const reset = () => { st.sha = SHA1; st.comments = []; st.runs = []; st.group.body = '- [x] 완료'; st.group.labels = [{ name: 'work-group' }]; st.calls = [] }
+
+beforeAll(async () => {
+  srv = createServer((req, res) => {
+    let raw = ''; req.on('data', (c) => { raw += c }); req.on('end', () => {
+      const u = new URL(req.url ?? '/', 'http://x'); const p = u.pathname.replace('/repos/o/r', ''); const m = req.method ?? 'GET'; const b = raw ? JSON.parse(raw) : {}
+      const send = (o: unknown, code = 200) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(o)) }
+      if (m !== 'GET') st.calls.push({ m, p, b })
+      if (m === 'GET' && p === '/pulls/7') return send({ number: 7, state: 'open', draft: false, user: { login: 'viecganban-bot' }, head: { sha: st.sha }, labels: [], body: '- 작업 그룹: #41', title: 't' })
+      if (m === 'GET' && p === '/pulls/7/files') return send([{ filename: 'CLAUDE.md', status: 'modified', patch: '@@ -1 +1 @@\n-a\n+b' }])
+      if (m === 'GET' && p === '/pulls/7/reviews') return send([])
+      if (m === 'GET' && p === '/pulls/7/comments') return send([])
+      if (m === 'GET' && p.startsWith('/commits/')) return send({ check_runs: [{ name: 'checks', status: 'completed', conclusion: 'success' }, { name: 'deploy', status: 'completed', conclusion: 'success' }] })
+      if (m === 'GET' && p === '/issues/7/comments') return send(st.comments)
+      if (m === 'GET' && p.startsWith('/actions/workflows/claude-task.yml/runs')) return send({ workflow_runs: st.runs })
+      if (m === 'GET' && p === '/issues/41') return send({ number: 41, body: st.group.body, labels: st.group.labels })
+      if (m === 'PATCH' && p === '/issues/41') { st.group.body = String(b.body); return send({}) }
+      if (m === 'POST' && p === '/issues/41/labels') { st.group.labels.push({ name: 'ai-task' }); return send({}) }
+      if (m === 'POST' && p === '/issues/7/comments') { const c = { id: st.nextId++, created_at: new Date().toISOString(), user: { login: 'github-actions[bot]' }, body: String(b.body) }; st.comments.push(c); return send(c) }
+      if (m === 'PATCH' && p.startsWith('/issues/comments/')) { const c = st.comments.find((x) => `/issues/comments/${x.id}` === p); if (c) c.body = String(b.body); return send({}) }
+      return send({}, m === 'GET' ? 404 : 200)
+    })
+  })
+  await new Promise<void>((r) => srv.listen(0, '127.0.0.1', () => { port = (srv.address() as { port: number }).port; r() }))
+})
+afterAll(() => { srv.close() })
+
+const gate = () => new Promise<{ out: string; calls: Call[] }>((done) => { st.calls = []; execFile(process.execPath, ['scripts/approval-gate.mjs', '7'], { cwd: ROOT, env: { ...process.env, GH_API: `http://127.0.0.1:${port}`, GITHUB_REPOSITORY: 'o/r', GITHUB_TOKEN: 't' } }, (_e, so, se) => done({ out: so + se, calls: [...st.calls] })) })   // 비동기 실행(같은 프로세스의 가짜 서버가 응답해야 함)
+const review = (sha: string, findings: number, req: string) => st.comments.push({ id: st.nextId++, created_at: new Date().toISOString(), user: { login: 'claude[bot]' }, body: `<!-- claude-fallback-review -->\nsha: ${sha}\nfindings: ${findings}\nrequirements: ${req}\n본문` })
+const posted = (calls: Call[], needle: string) => calls.filter((c) => c.m === 'POST' && c.p === '/issues/7/comments' && JSON.stringify(c.b).includes(needle))
+
+describe('승인 게이트 실행: 독립 검증 → 승인 요청 순서', () => {
+  it('필수 검사가 모두 통과해도 검증 결과가 없으면 승인 요청 없이 검증만 요청한다(같은 커밋에 한 번)', async () => {
+    reset()
+    const a = await gate()
+    expect(a.out).toContain('독립 검증 대기'); expect(posted(a.calls, 'Lee Approve 필요').length).toBe(0)
+    expect(posted(a.calls, 'review-requested:' + SHA1 + ':1').length).toBe(1); expect(a.calls.some((c) => c.p.endsWith('/claude-task.yml/dispatches') && JSON.stringify(c.b).includes('"review_pr":"7"'))).toBe(true)
+    const b = await gate()   // 같은 커밋 다시 판정(다른 이벤트로 게이트가 또 돎)
+    expect(posted(b.calls, 'review-requested').length).toBe(0); expect(b.calls.filter((c) => c.p.endsWith('/dispatches')).length).toBe(0)
+  })
+  it('요구사항 미충족·지적 → 승인 요청 차단 + 같은 작업 그룹에 수정 항목(큐가 이어받음)', async () => {
+    reset(); review(SHA1, 0, 'unmet')
+    const a = await gate()
+    expect(a.out).toContain('독립 검증 실패'); expect(a.out).toContain('요구사항'); expect(posted(a.calls, 'Lee Approve 필요').length).toBe(0)
+    expect(st.group.body).toContain('PR #7 독립 검증 지적 수정(1111111)'); expect(st.group.labels.map((l) => l.name)).toContain('ai-task')
+    await gate(); expect(st.group.body.match(/독립 검증 지적 수정\(1111111\)/g)?.length).toBe(1)   // 같은 커밋에 항목 중복 없음
+  })
+  it('코드를 고쳐 새 커밋이 되면 이전 검증은 무효 → 재검증 요청 → 통과 뒤에만 승인 요청, 반복 요청 없음, 수정 항목 완료 표시', async () => {
+    reset(); review(SHA1, 2, 'met'); await gate()
+    st.sha = SHA2   // 수정 커밋
+    const a = await gate()
+    expect(a.out).toContain('무효'); expect(posted(a.calls, 'Lee Approve 필요').length).toBe(0); expect(posted(a.calls, 'review-requested:' + SHA2 + ':1').length).toBe(1)
+    review(SHA2, 0, 'met')
+    const b = await gate()
+    expect(posted(b.calls, 'Lee Approve 필요').length).toBe(1); expect(b.out).toContain('Lee Approve 필요')
+    expect(st.group.body).toMatch(/- \[x\] PR #7 독립 검증 지적 수정\(1111111\).*재검증 통과/)
+    const c = await gate()
+    expect(posted(c.calls, 'Lee Approve 필요').length).toBe(0); expect(c.calls.filter((x) => x.m === 'PATCH' && x.p.startsWith('/issues/comments/')).length).toBe(0)   // 같은 커밋 승인 요청 반복 없음
+  })
+  it('검증 실행이 2번 실패하면 그 PR만 보류(승인 요청·추가 요청 없음)', async () => {
+    reset()
+    await gate()
+    st.runs = [{ display_title: '독립 검증 PR #7', status: 'completed', conclusion: 'failure', created_at: new Date(Date.now() + 5000).toISOString() }]
+    const a = await gate(); expect(posted(a.calls, 'review-requested:' + SHA1 + ':2').length).toBe(1)
+    st.comments[st.comments.length - 1].created_at = new Date(Date.now() - 1000).toISOString()
+    st.runs = [{ display_title: '독립 검증 PR #7', status: 'completed', conclusion: 'failure', created_at: new Date(Date.now() + 9000).toISOString() }]
+    const b = await gate(); expect(b.out).toContain('2번'); expect(posted(b.calls, 'Lee Approve 필요').length).toBe(0); expect(posted(b.calls, 'review-requested').length).toBe(0)
+  })
+})

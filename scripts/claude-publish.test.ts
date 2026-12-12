@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 // @ts-expect-error mjs
-import { forbiddenPath, secretFinding, mentionFinding, markerFinding, stripComments, checkPrText, checkPatchSummary, checkMessage, numstatFiles, logOnlyChange, noPrIssueComment, prRequest, main } from './claude-publish.mjs'
+import { checkReviewText, forbiddenPath, secretFinding, mentionFinding, markerFinding, stripComments, checkPrText, checkPatchSummary, checkMessage, numstatFiles, logOnlyChange, noPrIssueComment, prRequest, main } from './claude-publish.mjs'
 
 describe('금지 경로', () => {
   it.each(['.github/workflows/x.yml', 'scripts/approval-gate.mjs', 'scripts/work-group.mjs', 'scripts/claude-publish.mjs', 'scripts/sandbox-run.sh', 'scripts/deploy-success-pickup.sh', 'supabase/migrations/1.sql', 'docs/decisions/ko/1.md', '.claude/settings.json', 'CLAUDE.md', 'AGENTS.md', '.env.local', 'vercel.json', '.gitattributes', 'a/../b', '/etc/x', '.claude-out/pr.md'])('%s 거절', (p) => expect(forbiddenPath(p)).toBe(true))
@@ -87,3 +87,16 @@ describe('게시 단계 전체 흐름(dry-run)', () => {
   })
 })
 
+
+describe('독립 검증 결과 게시 형식(review 모드)', () => {
+  const sha = 'c'.repeat(40)
+  const ok = `<!-- claude-fallback-review -->\nsha: ${sha}\nfindings: 0\nrequirements: met\n지적 없음`
+  it('정상 형식 통과', () => expect(checkReviewText(ok, sha)).toBe(''))
+  it('다른 커밋·형식 오류·@언급·표시 없음은 거절', () => {
+    expect(checkReviewText(ok, 'd'.repeat(40))).toContain('sha')
+    expect(checkReviewText(ok.replace('requirements: met\n', ''), sha)).toContain('requirements')
+    expect(checkReviewText(ok.replace('findings: 0', 'findings: x'), sha)).toContain('findings')
+    expect(checkReviewText(`${ok}\n@someone 확인`, sha)).toContain('@')
+    expect(checkReviewText('지적 없음', sha)).toContain('첫 줄')
+  })
+})

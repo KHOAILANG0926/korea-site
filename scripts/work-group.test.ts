@@ -6,7 +6,7 @@ import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 // @ts-expect-error mjs
-import { parseChecklist, evaluate, verdict, linkedIssues, tickMergedPr, tickOps, splitDecision, groupLinkProblems, pathsOverlap } from './work-group.mjs'
+import { parseChecklist, evaluate, verdict, linkedIssues, tickMergedPr, tickOps, splitDecision, groupLinkProblems, pathsOverlap, itemKey, tickItem, linkedItem } from './work-group.mjs'
 // @ts-expect-error mjs
 import { endsWithPermissionAsk } from './ask-permission.mjs'
 
@@ -209,5 +209,22 @@ describe('작업 연속성: 순차·독립 진행(범위), 자동 재개, 반복
     const u = setup({ issues: [{ number: 5, title: '단순', body: '지시', state: 'open', labels: [{ name: 'ai-task' }, { name: 'ai-task-running' }] }], pulls: [] })
     u.run('record-failure', '--issue', '5', '--cause', 'x'); u.run('record-failure', '--issue', '5', '--cause', 'x')
     const names = u.st().issues[0].labels.map((l: { name: string }) => l.name); expect(names).toContain('ai-task-hold'); expect(names).not.toContain('ai-task'); expect(names).not.toContain('ai-task-running')
+  })
+})
+
+describe('같은 작업 항목 키로 판정·실행·실패·완료가 이어짐', () => {
+  it('키는 상태 표시(대기·범위·병합 기록)와 무관하고 항목마다 다름', () => {
+    expect(itemKey('해야 할 일')).toBe(itemKey('해야 할 일 (범위: a/b) (대기: 외부 · 반복 실패 보류: x) — 병합됨(자동 기록)')); expect(itemKey('해야 할 일')).not.toBe(itemKey('다른 일'))
+  })
+  it('next-item이 고른 항목의 키로 PR 본문 연결 → 병합 때 그 항목만 완료', () => {
+    const t = setup({ issues: [grp(1, '- [ ] 첫 일\n- [ ] 둘째 일')], pulls: [{ number: 8, state: 'closed', merged: true, title: 't', body: `- 작업 그룹: #1\n- 작업 항목: ${itemKey('둘째 일')}` }] })
+    expect(t.run('next-item', '--issue', '1').stdout.split('\t')[0]).toBe(itemKey('첫 일'))
+    t.run('after-merge', '--pr', '8'); const b = t.st().issues[0].body as string
+    expect(b).toMatch(/- \[ \] 첫 일$/m); expect(b).toMatch(/- \[x\] 둘째 일 — PR #8 병합됨/); expect(linkedItem(`- 작업 항목: ${itemKey('x')}`)).toBe(itemKey('x'))
+  })
+  it('실패 보류는 큐가 실제로 고른 항목(키)을 보류하고 첫 항목이 아니어도 그 항목이 대상', () => {
+    const t = setup({ issues: [grp(1, '- [ ] 첫 일\n- [ ] 둘째 일')], pulls: [] })
+    const k = itemKey('둘째 일'); t.run('record-failure', '--issue', '1', '--cause', 'c', '--item', k); t.run('record-failure', '--issue', '1', '--cause', 'c', '--item', k)
+    const b = t.st().issues[0].body as string; expect(b).toMatch(/- \[ \] 둘째 일 \(대기: 외부 · 반복 실패 보류/); expect(b).toMatch(/- \[ \] 첫 일$/m)
   })
 })

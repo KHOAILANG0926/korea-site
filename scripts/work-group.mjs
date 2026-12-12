@@ -13,6 +13,7 @@
 //   (대기: 외부 · 반복 실패 보류: 원인)       같은 원인으로 큐 실행이 2번 실패한 항목 — 그 항목만 보류하고 다음 항목을 진행한다(record-failure가 표시).
 //   (지속)                                   데이터 확보 같은 지속 업무 — 시스템 개발 완료 조건에 세지 않는다(E).
 // 조회 실패는 위험 판정이 아니다: 종료를 막지 않고(열림 방향) 사유만 남긴다(CLAUDE.md 「승인 대상 판정」과 같은 원칙).
+import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { realpathSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
@@ -63,6 +64,15 @@ export function verdict(ev, { total, opsOk = false } = {}) {
 /** PR 본문이 가리키는 그룹·이슈 번호들(Closes #N / Refs #N / 작업 그룹: #N). */
 export function linkedIssues(body = '') {
   return [...new Set([...String(body).matchAll(LINK)].map((m) => Number(m[1])))]
+}
+
+/** 작업 항목의 고정 키: 판정(큐가 고른 항목)·실행(PR 본문 `작업 항목: 키`)·실패(보류)·완료(병합 때 완료 표시)가 모두 같은 항목을 가리키게 한다. 대기·범위·병합 기록 같은 상태 표시는 키에 넣지 않는다. */
+export const itemKey = (text = '') => createHash('sha1').update(String(text).replace(/\((?:대기|범위)[^)]*\)/g, '').replace(/\s*—\s*병합됨\(자동 기록\)/, '').replace(/\s+/g, ' ').trim()).digest('hex').slice(0, 8)
+/** PR 본문의 `작업 항목: 키`. */
+export const linkedItem = (body = '') => String(body).match(/(?:^|\n)\s*(?:[-*]\s+)?작업 항목[:：]?\s*([0-9a-f]{8})\b/)?.[1] ?? null
+/** 키가 가리키는 미완료 항목만 완료로 표시(병합된 PR이 실제로 한 항목). */
+export function tickItem(body = '', key, pr) {
+  return String(body).split('\n').map((l) => { const m = l.match(ITEM); return m && m[1] === ' ' && itemKey(m[2]) === key ? l.replace('[ ]', '[x]') + ` — PR #${pr} 병합됨(자동 기록)` : l }).join('\n')
 }
 
 /** PR 자신을 가리키는 미완료 항목은 병합되면 완료로 표시한다(작업 상태 기록). 대기 표시가 없는 항목 + `(대기: 대표 #PR)`(그 PR의 대표 승인 대기 — 병합이 곧 승인 완료)만.
@@ -236,7 +246,7 @@ export function resume(repo) {
 
 /** 큐 실행이 실패했을 때: 실패 원인을 이슈에 남기고 시작 표시를 풀어 다시 집히게 한다. 같은 원인으로 2번째 실패면 그 항목만 보류하고(그룹이면 첫 실행 가능 항목에 `(대기: 외부 · 반복 실패 보류)` 표시,
  *  단순 이슈면 `ai-task` 라벨을 떼고 `ai-task-hold`) 큐가 다음 작업으로 넘어가게 한다. 무한 반복·불필요한 비용 방지. */
-export function recordFailure(repo, number, cause) {
+export function recordFailure(repo, number, cause, item = '') {
   const key = String(cause).replace(/[^\w가-힣-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40) || 'unknown'
   const mark = `<!-- queue-fail:${key} -->`
   let prior = []
@@ -250,7 +260,8 @@ export function recordFailure(repo, number, cause) {
   const issue = get(`repos/${repo}/issues/${number}`)
   const items = parseChecklist(issue.body)
   if (items.length) {
-    const first = items.find((i) => !i.done && !i.wait && !i.ongoing)
+    // 실제로 실패한 항목(큐가 고른 항목 키)을 보류한다 — 키가 없거나 못 찾을 때만 첫 실행 가능 항목.
+    const first = (item && items.find((i) => !i.done && !i.wait && !i.ongoing && itemKey(i.text) === item)) || items.find((i) => !i.done && !i.wait && !i.ongoing)
     if (first) {
       const body = String(issue.body).split('\n').map((l) => (l.includes(first.text) && /\[ \]/.test(l) ? `${l} (대기: 외부 · 반복 실패 보류: ${key})` : l)).join('\n')
       call('PATCH', `repos/${repo}/issues/${number}`, { body })
@@ -261,6 +272,15 @@ export function recordFailure(repo, number, cause) {
   }
   call('POST', `repos/${repo}/issues/${number}/comments`, { body: `${mark}\n같은 원인(${key})으로 2번 실패해 이 항목만 보류했습니다(다른 항목은 계속 진행). 원인이 풀리면 보류 표시를 지우거나 \`ai-task-hold\` 라벨을 떼면 다시 집힙니다.` })
   return { held: true, key }
+}
+
+/** 큐가 이번에 수행할 항목(그룹의 첫 실행 가능 항목) — 판정(pickable)·실행·실패·완료가 같은 키로 이어진다. 그룹이 아니면 null. */
+export function nextItem(repo, number) {
+  const issue = get(`repos/${repo}/issues/${number}`)
+  if (!names(issue).includes('work-group')) return null
+  const s = groupState(repo, issue)
+  const it = s.ev.exec[0]
+  return it ? { key: itemKey(it.text), text: it.text } : null
 }
 
 /** 큐가 이 이슈를 시작해도 되는지: 0 가능 / 3 기존 그룹에 통합함 / 4 같은 목적 그룹이 있어 보류 / 5 실행 가능 항목 없음. */
@@ -313,7 +333,8 @@ export function afterMerge(repo, pr) {
       if (labels.includes('ai-task-running')) { call('PATCH', `repos/${repo}/issues/${n}`, { state: 'closed', state_reason: 'completed' }); report.push(`#${n} 큐 이슈 종료`) }
       continue
     }
-    const newBody = tickMergedPr(issue.body, pr)
+    const ik = linkedItem(p.body)
+    const newBody = ik ? tickItem(tickMergedPr(issue.body, pr), ik, pr) : tickMergedPr(issue.body, pr)
     if (newBody !== issue.body) call('PATCH', `repos/${repo}/issues/${n}`, { body: newBody })
     const s = groupState(repo, { ...issue, body: newBody }, pr)
     const v = verdict(s.ev, { total: s.items.length, opsOk: false })
@@ -357,8 +378,10 @@ if (isMain) {
       process.exit(r.blocked ? 2 : 0)
     } else if (cmd === 'resume') {
       for (const l of resume(repo)) console.log(l)
+    } else if (cmd === 'next-item') {
+      const r = nextItem(repo, Number(opt('issue'))); if (r) { console.log(`${r.key}\t${r.text}`) }
     } else if (cmd === 'record-failure') {
-      const r = recordFailure(repo, Number(opt('issue')), opt('cause') ?? 'unknown'); console.log(r.held ? `같은 원인(${r.key}) 2회 실패 — 보류` : `실패 기록(${r.key})`)
+      const r = recordFailure(repo, Number(opt('issue')), opt('cause') ?? 'unknown', opt('item') ?? ''); console.log(r.held ? `같은 원인(${r.key}) 2회 실패 — 보류` : `실패 기록(${r.key})`)
     } else if (cmd === 'pickable') {
       const r = pickable(repo, Number(opt('issue')))
       console.log(r.why); process.exit(r.code)
@@ -369,7 +392,7 @@ if (isMain) {
       const head = rest.includes('--ops-from-head') ? opsFromHead(repo) : null
       const r = head ? (head.ok ? complete(repo, { opsOk: true, runId: head.runId, sha: head.sha }) : { closed: [], why: '맨 위 커밋의 운영 검사 성공 기록 없음 — 닫지 않음' }) : complete(repo, { opsOk: rest.includes('--ops-ok'), runId: opt('run'), sha: opt('sha') ?? '' })
       console.log(r.closed.length ? `전체 완료로 닫은 그룹: ${r.closed.map((n) => '#' + n).join(', ')}` : (r.why ?? '닫을 그룹 없음'))
-    } else { console.error('사용: work-group.mjs stop-gate|resume|record-failure|pickable|after-merge|complete'); process.exit(64) }
+    } else { console.error('사용: work-group.mjs stop-gate|resume|next-item|record-failure|pickable|after-merge|complete'); process.exit(64) }
   } catch (e) {
     // 조회 실패는 위험 판정이 아니다 — 막지 않고(열림 방향) 사유를 남긴다.
     console.error(`::warning::work-group ${cmd}: ${String(e.message).split('\n')[0]}`)
