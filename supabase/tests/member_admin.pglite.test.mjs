@@ -109,3 +109,22 @@ console.log('member_admin pglite test passed')
   assert.equal(await ins(37.5, 127), true, '좌표 둘 다 있으면 저장'); assert.equal(await ins(null, null), true, '좌표 없이도 저장')
   assert.equal(await ins(37.5, null), false, '위도만 있으면 거절'); assert.equal(await ins(91, 127), false, '범위 밖 위도 거절'); assert.equal(await ins(10, 181), false, '범위 밖 경도 거절')
 }
+
+// 첫 관리자 지정(20261216): 지정한 프로필이 없으면 전체 취소, 있으면 그 프로필만 관리자로 올리고 기록을 남긴다
+{
+  const first = sql('../migrations/20261216000000_first_admin.sql')
+  const FIRST = first.match(/uuid := '([0-9a-f-]{36})'/)[1]
+  const roles = async () => (await db.query(`select id, role from public.profiles where id <> $1 order by id`, [FIRST])).rows
+  const before = await roles()
+  await assert.rejects(db.exec(first), /first_admin/, '지정한 프로필이 없으면 실패')
+  assert.equal((await db.query(`select count(*)::int n from public.admin_actions where detail ->> 'by' like 'migration%'`)).rows[0].n, 0, '실패하면 기록도 남지 않음')
+  await db.exec(`insert into auth.users(id,email) values ('${FIRST}','first@x.com')`)
+  assert.equal(await role(FIRST), 'user', '가입 직후는 일반 회원')
+  await db.exec(first)
+  assert.equal(await role(FIRST), 'admin', '지정한 프로필이 관리자가 됨')
+  assert.deepEqual(await roles(), before, '다른 회원의 권한은 그대로')
+  assert.deepEqual((await db.query(`select admin_id, action, detail ->> 'role' as role from public.admin_actions where target_id = $1`, [FIRST])).rows, [{ admin_id: null, action: 'set_role', role: 'admin' }], '관리자 작업 기록 1줄')
+  await db.exec(sql('./member_admin_production_check.sql'))
+  ok(await run(FIRST, `select public.admin_set_role($1,'admin')`, [A]), '첫 관리자가 다음 관리자를 지정할 수 있음'); assert.equal(await role(A), 'admin')
+  console.log('first_admin pglite test passed')
+}

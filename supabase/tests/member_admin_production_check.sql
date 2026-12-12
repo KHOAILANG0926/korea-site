@@ -49,3 +49,8 @@ do $$ begin
   if (select count(*) from information_schema.columns where table_schema='public' and table_name='listings' and column_name in ('address','lat','lng')) <> 3 then raise exception 'listings location columns missing'; end if;
   if not exists (select 1 from pg_constraint where conname='listings_latlng_pair') then raise exception 'listings_latlng_pair missing'; end if;
 end $$;
+
+-- 첫 관리자 지정(20261216) 확인: 관리자가 한 명도 없으면 권한 변경·숨긴 글 복구·수집 소유자 지정을 아무도 못 한다
+do $$ begin
+  if not exists (select 1 from public.profiles where role = 'admin') then raise exception '운영 확인 실패(관리자): 관리자 프로필이 한 명도 없음'; end if;
+end $$;
