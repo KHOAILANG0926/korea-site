@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 // @ts-expect-error mjs
-import { classify, decide as rawDecide, leeApprovedAt, forbiddenFindings, approvalCommentAction, independentReview, reviewRequestPlan, syncFixItem } from './approval-gate.mjs'
+import { classify, decide as rawDecide, leeApprovedAt, forbiddenFindings, approvalCommentAction, independentReview, reviewRequestPlan, syncFixItem, postMergeWorkflows, MIGRATION_PATHS } from './approval-gate.mjs'
+import { readFileSync } from 'node:fs'
 
 // 기존 시험은 독립 검증이 통과한 상태를 기본으로 둔다(독립 검증 자체는 아래 별도 시험이 단독으로 다룬다).
 const PASS = { status: 'pass', why: '독립 검증 통과(지적 0건·요구사항 충족)' }
@@ -152,5 +153,22 @@ describe('독립 검증 지적 수정 항목이 같은 작업 그룹 체크리�
     const b1 = syncFixItem('- [x] a', 47, 'abc1234', 'fail'); expect(b1).toContain('- [ ] PR #47 독립 검증 지적 수정(abc1234)')
     expect(syncFixItem(b1, 47, 'abc1234', 'fail')).toBe(b1)
     expect(syncFixItem(b1, 47, 'def5678', 'pass')).toMatch(/- \[x\] PR #47 독립 검증 지적 수정\(abc1234\).*재검증 통과/)
+  })
+})
+
+describe('병합 뒤 부를 워크플로(GITHUB_TOKEN 병합은 push 트리거를 깨우지 않음)', () => {
+  const wf = (names: string[]) => postMergeWorkflows(names.map((filename) => ({ filename })))
+  it('DB 적용 경로를 바꾼 PR만 migrations-apply를 부른다', () => {
+    expect(wf(['docs/INGEST.md', 'src/a.ts'])).toEqual(['vercel-deploy.yml'])
+    expect(wf(['supabase/tests/member_admin.pglite.test.mjs'])).toEqual(['vercel-deploy.yml'])
+    for (const f of ['supabase/migrations/20261216000000_first_admin.sql', 'supabase/tests/member_admin_production_check.sql', 'scripts/ops/apply-migrations.mjs', 'scripts/ops/live-check.mjs']) expect(wf(['docs/a.md', f])).toEqual(['vercel-deploy.yml', 'migrations-apply.yml'])
+    expect(postMergeWorkflows([{ filename: 'docs/old.sql', previous_filename: 'supabase/migrations/1_a.sql' }])).toContain('migrations-apply.yml')
+  })
+  it('경로 목록은 migrations-apply.yml의 push 경로와 같다(워크플로 경로가 바뀌면 이 시험이 알린다)', () => {
+    const line = readFileSync('.github/workflows/migrations-apply.yml', 'utf8').split('\n').find((l) => /^\s+paths:/.test(l)) ?? ''
+    const paths = [...line.matchAll(/'([^']+)'/g)].map((m) => m[1])
+    expect(paths.length).toBe(MIGRATION_PATHS.length)
+    const sample = (g: string) => g.replace('**', 'x.sql').replace('*', 'x')
+    for (const g of paths) expect(MIGRATION_PATHS.some((re: RegExp) => re.test(sample(g))), g).toBe(true)
   })
 })

@@ -331,12 +331,20 @@ async function evaluate(repo, number) {
     if (plan.action === 'blocked') review = { status: 'blocked', why: `검증 실행이 2번 실패(원인: ${plan.cause})` }
   }
   const d = decide({ files, labels: pr.labels.map((l) => l.name), draft: pr.draft, approvedAtHead, checks, ctx: baseCtx(repo, pr.head.sha), review })
-  return { pr, d, comments, plan }
+  return { pr, d, comments, plan, files }
+}
+
+/** 병합 뒤 직접 불러야 하는 워크플로. GITHUB_TOKEN 병합은 push 트리거를 깨우지 않는다 — 배포는 항상,
+ * DB 적용(migrations-apply)은 그 워크플로의 push 경로(paths)와 같은 파일이 바뀐 PR일 때만 부른다(경로 목록은 시험이 워크플로와 대조). */
+export const MIGRATION_PATHS = [/^supabase\/migrations\//, /^supabase\/tests\/[^/]*_production_check\.sql$/, /^scripts\/ops\/apply-migrations\.mjs$/, /^scripts\/ops\/live-check\.mjs$/]
+export function postMergeWorkflows(files = []) {
+  const db = files.some((f) => MIGRATION_PATHS.some((re) => re.test(f.filename) || (f.previous_filename && re.test(f.previous_filename))))
+  return ['vercel-deploy.yml', ...(db ? ['migrations-apply.yml'] : [])]
 }
 
 export async function runPr(repo, number) {
   const e = await evaluate(repo, number); if (!e) return
-  const { pr, d, comments: cmts, plan } = e
+  const { pr, d, comments: cmts, plan, files } = e
   const sha7 = pr.head.sha.slice(0, 7)
   // 승인 요청 전에 독립 검증을 시작한다(필수 검사가 모두 통과하고 금지 패턴·판정 대기가 없을 때, 커밋당 한 번 — 결과가 없을 때만).
   if (d.needsLee && !d.failed.length && !d.waiting.length && !d.forbidden.length && !d.pending.length && plan.action === 'request') {
@@ -374,8 +382,11 @@ export async function runPr(repo, number) {
   const m = await gh(`/repos/${repo}/pulls/${number}/merge`, { method: 'PUT', body: JSON.stringify({ merge_method: 'merge', sha: pr.head.sha }), okStatus: [405, 409] })
   if (m?.merged) {
     console.log(`PR #${number}: 병합됨 ${m.sha.slice(0, 7)}`)
-    // GITHUB_TOKEN 병합은 push 트리거 배포를 깨우지 않으므로 배포를 직접 부른다(workflow_dispatch는 허용됨).
-    await gh(`/repos/${repo}/actions/workflows/vercel-deploy.yml/dispatches`, { method: 'POST', body: JSON.stringify({ ref: 'master' }) })
+    // GITHUB_TOKEN 병합은 push 트리거(배포·DB 적용)를 깨우지 않으므로 직접 부른다(workflow_dispatch는 허용됨). 하나가 실패해도 나머지는 부르고 사유를 남긴다.
+    for (const wf of postMergeWorkflows(files)) {
+      try { await gh(`/repos/${repo}/actions/workflows/${wf}/dispatches`, { method: 'POST', body: JSON.stringify({ ref: 'master' }) }) }
+      catch (err) { console.log(`::error::PR #${number}: 병합 뒤 ${wf} 시작 실패 — ${err.message}(수동 실행 필요)`) }
+    }
     // 작업 그룹(JOBI와 같은 방식): 병합은 그룹 완료가 아니다 — 승인·병합 기록을 남기고 풀린 다음 항목을 실행 가능으로 둔다. 실패해도 병합 결과는 그대로.
     const wg = spawnSync(process.execPath, [new URL('./work-group.mjs', import.meta.url).pathname, 'after-merge', '--repo', repo, '--pr', String(number)], { encoding: 'utf8', env: { ...process.env, GH_TOKEN: process.env.GITHUB_TOKEN } })
     console.log(String(wg.stdout || '').trim() || String(wg.stderr || '').trim())

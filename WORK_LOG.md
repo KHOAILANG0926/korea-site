@@ -1,5 +1,13 @@
 # WORK_LOG (최근 10개만, 장기 이력은 git)
 
+## 2026-12-12 — 봇 병합 뒤 DB 적용 자동 시작 (그룹 #41)
+- 요청: 첫 관리자 지정 PR #56 진행 중 발견 — 병합됐는데 migrations-apply가 시작되지 않음.
+- 원인: approval-gate가 GITHUB_TOKEN으로 병합하면 push 트리거가 돌지 않는다. 배포(vercel-deploy)만 직접 부르고 DB 적용은 부르지 않았다.
+- 변경: `scripts/approval-gate.mjs` — 병합 뒤 부를 워크플로를 `postMergeWorkflows` 한 곳에서 정함(배포는 항상, migrations-apply는 그 워크플로 push 경로의 파일이 바뀐 PR만). 시작 실패는 사유를 남기고 나머지를 계속.
+- 지운 것/합친 것: 배포 호출 한 줄을 같은 반복문으로 합침.
+- 검증: 단위 시험(경로 목록을 워크플로 paths와 대조)·실행 시험(가짜 GitHub API로 병합 → 호출 기록) 추가, vitest 288·typecheck·build 통과. PR #56은 수동 실행으로 적용 완료(48960072462).
+- 남은 문제: 없음(병합 뒤 다음 migration PR에서 실제 동작 확인).
+
 ## 2026-12-12 — 첫 관리자 지정 migration (그룹 #41)
 - 요청: 대표가 지정한 계정(Google 로그인) 프로필을 관리자로 올리는 PR.
 - 변경: `20261216000000_first_admin.sql`(그 프로필 1개만 role=admin + admin_actions 기록 1줄, 프로필 없으면 전체 취소), 운영 확인 SQL에 '관리자 1명 이상' 추가, PGlite 시험 추가.

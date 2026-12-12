@@ -9,8 +9,9 @@ const ROOT = resolve(__dirname, '..')
 const SHA1 = '1'.repeat(40), SHA2 = '2'.repeat(40)
 type Call = { m: string; p: string; b: Record<string, unknown> }
 let srv: Server, port = 0
-const st = { sha: SHA1, comments: [] as { id: number; created_at: string; user: { login: string }; body: string }[], runs: [] as unknown[], group: { number: 41, body: '- [x] 완료', labels: [{ name: 'work-group' }] }, calls: [] as Call[], nextId: 100 }
-const reset = () => { st.sha = SHA1; st.comments = []; st.runs = []; st.group.body = '- [x] 완료'; st.group.labels = [{ name: 'work-group' }]; st.calls = [] }
+const st = { sha: SHA1, comments: [] as { id: number; created_at: string; user: { login: string }; body: string }[], runs: [] as unknown[], group: { number: 41, body: '- [x] 완료', labels: [{ name: 'work-group' }] }, calls: [] as Call[], nextId: 100, files: [] as unknown[], reviews: [] as unknown[] }
+const DOC = [{ filename: 'CLAUDE.md', status: 'modified', patch: '@@ -1 +1 @@\n-a\n+b' }]
+const reset = () => { st.sha = SHA1; st.comments = []; st.runs = []; st.group.body = '- [x] 완료'; st.group.labels = [{ name: 'work-group' }]; st.calls = []; st.files = DOC; st.reviews = [] }
 
 beforeAll(async () => {
   srv = createServer((req, res) => {
@@ -19,8 +20,9 @@ beforeAll(async () => {
       const send = (o: unknown, code = 200) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(o)) }
       if (m !== 'GET') st.calls.push({ m, p, b })
       if (m === 'GET' && p === '/pulls/7') return send({ number: 7, state: 'open', draft: false, user: { login: 'viecganban-bot' }, head: { sha: st.sha }, labels: [], body: '- 작업 그룹: #41', title: 't' })
-      if (m === 'GET' && p === '/pulls/7/files') return send([{ filename: 'CLAUDE.md', status: 'modified', patch: '@@ -1 +1 @@\n-a\n+b' }])
-      if (m === 'GET' && p === '/pulls/7/reviews') return send([])
+      if (m === 'GET' && p === '/pulls/7/files') return send(st.files)
+      if (m === 'GET' && p === '/pulls/7/reviews') return send(st.reviews)
+      if (m === 'PUT' && p === '/pulls/7/merge') return send({ merged: true, sha: st.sha })
       if (m === 'GET' && p === '/pulls/7/comments') return send([])
       if (m === 'GET' && p.startsWith('/commits/')) return send({ check_runs: [{ name: 'checks', status: 'completed', conclusion: 'success' }, { name: 'deploy', status: 'completed', conclusion: 'success' }] })
       if (m === 'GET' && p === '/issues/7/comments') return send(st.comments)
@@ -37,7 +39,7 @@ beforeAll(async () => {
 })
 afterAll(() => { srv.close() })
 
-const gate = () => new Promise<{ out: string; calls: Call[] }>((done) => { st.calls = []; execFile(process.execPath, ['scripts/approval-gate.mjs', '7'], { cwd: ROOT, env: { ...process.env, GH_API: `http://127.0.0.1:${port}`, GITHUB_REPOSITORY: 'o/r', GITHUB_TOKEN: 't' } }, (_e, so, se) => done({ out: so + se, calls: [...st.calls] })) })   // 비동기 실행(같은 프로세스의 가짜 서버가 응답해야 함)
+const gate = () => new Promise<{ out: string; calls: Call[] }>((done) => { st.calls = []; execFile(process.execPath, ['scripts/approval-gate.mjs', '7'], { cwd: ROOT, env: { ...process.env, GH_API: `http://127.0.0.1:${port}`, GITHUB_REPOSITORY: 'o/r', GITHUB_TOKEN: 't', WG_GH: 'false' } }, (_e, so, se) => done({ out: so + se, calls: [...st.calls] })) })   // 비동기 실행(같은 프로세스의 가짜 서버가 응답해야 함)
 const review = (sha: string, findings: number, req: string) => st.comments.push({ id: st.nextId++, created_at: new Date().toISOString(), user: { login: 'claude[bot]' }, body: `<!-- claude-fallback-review -->\nsha: ${sha}\nfindings: ${findings}\nrequirements: ${req}\n본문` })
 const posted = (calls: Call[], needle: string) => calls.filter((c) => c.m === 'POST' && c.p === '/issues/7/comments' && JSON.stringify(c.b).includes(needle))
 
@@ -77,5 +79,27 @@ describe('승인 게이트 실행: 독립 검증 → 승인 요청 순서', () =
     st.comments[st.comments.length - 1].created_at = new Date(Date.now() - 1000).toISOString()
     st.runs = [{ display_title: '독립 검증 PR #7', status: 'completed', conclusion: 'failure', created_at: new Date(Date.now() + 9000).toISOString() }]
     const b = await gate(); expect(b.out).toContain('2번'); expect(posted(b.calls, 'Lee Approve 필요').length).toBe(0); expect(posted(b.calls, 'review-requested').length).toBe(0)
+  })
+})
+
+describe('승인 게이트 실행: 병합 뒤 배포·DB 적용 시작', () => {
+  // GITHUB_TOKEN 병합은 push 트리거를 깨우지 않는다 — 2026-12-12 PR #56(첫 관리자 지정 migration)이 병합됐는데 migrations-apply가 돌지 않았다.
+  const started = (calls: Call[]) => calls.filter((c) => c.m === 'POST' && c.p.endsWith('/dispatches') && !c.p.includes('claude-task')).map((c) => c.p.replace('/actions/workflows/', '').replace('/dispatches', ''))
+  const approve = () => { st.reviews = [{ user: { login: 'KHOAILANG0926' }, state: 'APPROVED', commit_id: st.sha, submitted_at: new Date().toISOString() }] }
+  it('migration을 바꾼 PR이 병합되면 배포와 DB 적용을 둘 다 부른다', async () => {
+    reset(); st.files = [{ filename: 'supabase/migrations/20990101000000_x.sql', status: 'added', patch: '@@ -0,0 +1 @@\n+select 1;' }]; review(SHA1, 0, 'met'); approve()
+    const a = await gate()
+    expect(a.out).toContain('병합됨'); expect(started(a.calls)).toEqual(['vercel-deploy.yml', 'migrations-apply.yml'])
+    expect(a.calls.filter((c) => c.p.endsWith('/dispatches')).every((c) => (c.b as { ref?: string }).ref === 'master')).toBe(true)
+  })
+  it('migration과 무관한 PR이 병합되면 배포만 부른다', async () => {
+    reset(); review(SHA1, 0, 'met'); approve()
+    const a = await gate()
+    expect(a.out).toContain('병합됨'); expect(started(a.calls)).toEqual(['vercel-deploy.yml'])
+  })
+  it('승인 대기로 병합되지 않으면 아무것도 부르지 않는다', async () => {
+    reset(); st.files = [...DOC, { filename: 'supabase/migrations/20990101000000_x.sql', status: 'added', patch: '@@ -0,0 +1 @@\n+select 1;' }]; review(SHA1, 0, 'met')
+    const a = await gate()
+    expect(a.out).not.toContain('병합됨'); expect(started(a.calls)).toEqual([])
   })
 })
