@@ -7,3 +7,7 @@
 @keyframes papop { 0% { opacity:0; margin-bottom:0 } 12%,80% { opacity:1; margin-bottom:.5em } 100% { opacity:0 } }
 .pstage-tip { position:absolute; left:0; right:0; bottom:6px; margin:0; text-align:center; font-size:12px; color:#fff; text-shadow:0 1px 3px rgba(0,0,0,.6); pointer-events:none; z-index:2000 }
 @media (prefers-reduced-motion:reduce) { .pa-bub { animation:none } }
+/* 접속자 캐릭터가 자리에서 천천히 오가는 가벼운 움직임(각자 화면에서만, 위치 동기화 없음) */
+.pa-drift { pointer-events:auto; animation:padrift 9s ease-in-out infinite alternate }
+@keyframes padrift { 0% { transform:translate(0,0) } 33% { transform:translate(18px,-6px) } 66% { transform:translate(-12px,8px) } 100% { transform:translate(10px,4px) } }
+@media (prefers-reduced-motion:reduce) { .pa-drift { animation:none } }

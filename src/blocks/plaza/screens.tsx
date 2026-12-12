@@ -40,7 +40,7 @@ export function PlazaHome() {
         {mine.loading ? <p className="muted">{t('common.loading')}</p> : !mine.data ? <><p className="muted">{t('plaza.needChar')}</p><CharacterForm /></> : (
           <>
             <PlazaStage name={mine.data.name}>
-              {(online.data ?? []).map((p, i) => <button key={p.character.memberId} className="avatar" style={{ left: `${12 + ((i * 23) % 70)}%`, top: `${20 + ((i * 31) % 55)}%`, zIndex: 3000 }} title={p.character.name} onClick={(e) => { e.stopPropagation(); setPick(p.character.memberId) }} data-testid="avatar">{p.character.name.slice(0, 1)}</button>)}
+              {(online.data ?? []).map((p, i) => <button key={p.character.memberId} className="avatar pa-drift" style={{ left: `${12 + ((i * 23) % 70)}%`, top: `${20 + ((i * 31) % 55)}%`, zIndex: 3000, animationDelay: `${-(i * 2.3) % 9}s`, animationDuration: `${8 + (i % 4)}s` }} title={p.character.name} onClick={(e) => { e.stopPropagation(); setPick(p.character.memberId) }} data-testid="avatar">{p.character.name.slice(0, 1)}</button>)}
             </PlazaStage>
             {(() => { const c = (online.data ?? []).find((p) => p.character.memberId === pick)?.character; return c && (
               <div className="card" data-testid="profile-card">
