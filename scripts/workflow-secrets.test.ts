@@ -1,10 +1,34 @@
 // 비밀키 최소 범위 회귀 시험: 이전 지적(변수 전체 복호화 조회·GITHUB_ENV 전달)이 다시 들어오지 않게 워크플로 실제 내용을 검사한다.
 import { describe, expect, it } from 'vitest'
-import { readdirSync, readFileSync } from 'node:fs'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
 const DIR = resolve(__dirname, '../.github/workflows')
 const files = readdirSync(DIR).filter((f) => /\.ya?ml$/.test(f)).map((f) => [f, readFileSync(join(DIR, f), 'utf8')] as const)
+
+// 들여쓰기 기준으로 `KEY: 값` 묶음을 읽는다(값 뒤 # 주석 제거). 최상위 env는 0칸 `env:` 아래 2칸, 잡 env는 4칸 `env:` 아래 6칸.
+const envBlock = (text: string, indent: number) => {
+  const lines = text.split('\n'), head = lines.findIndex((l) => l === `${' '.repeat(indent)}env:`), out: Record<string, string> = {}
+  if (head < 0) return out
+  for (const l of lines.slice(head + 1)) {
+    const m = l.match(/^(\s*)([A-Za-z_][A-Za-z0-9_]*):\s*(.*)$/)
+    if (!l.trim()) continue
+    if (!m || m[1].length <= indent) break
+    if (m[1].length === indent + 2) out[m[2]] = m[3].replace(/\s+#.*$/, '').trim()
+  }
+  return out
+}
+// 이름이 prefix로 시작하는 단계의 `run: |` 본문(들여쓰기 제거)을 그대로 꺼낸다 — 시험이 워크플로 사본이 아니라 실제 스크립트를 실행하게.
+const stepRun = (jobText: string, namePrefix: string) => {
+  const lines = jobText.split('\n'), s = lines.findIndex((l) => l.trimStart().startsWith(`- name: ${namePrefix}`))
+  expect(s, namePrefix).toBeGreaterThan(-1)
+  const r = lines.findIndex((l, i) => i > s && /^\s+run: \|\s*$/.test(l)), ind = lines[r].search(/\S/), body: string[] = []
+  for (const l of lines.slice(r + 1)) { if (l.trim() && l.search(/\S/) <= ind) break; body.push(l) }
+  const cut = Math.min(...body.filter((l) => l.trim()).map((l) => l.search(/\S/)))
+  return body.map((l) => l.slice(cut)).join('\n')
+}
 
 describe('Vercel 변수는 필요한 하나만 복호화', () => {
   it('어떤 워크플로도 변수 목록 조회에 decrypt=true를 쓰지 않음', () => { for (const [f, t] of files) expect(t, f).not.toMatch(/\/env\?[^"\s]*decrypt=true/) })
@@ -69,6 +93,93 @@ describe('독립 검증 장치가 워크플로·게이트에 실제로 연결', 
     })
     it('필수 검사 이름 deploy 유지, 순서 prepare → build → deploy → pickup', () => {
       expect(job('deploy')).toContain('needs: [prepare, build]'); expect(job('build')).toContain('needs: prepare'); expect(job('pickup')).toContain('needs: deploy')
+    })
+
+    describe('최상위 env 상속: 모든 잡(브랜치 코드가 도는 build 포함)이 물려받으므로 공개 고정값만', () => {
+      const top = envBlock(v.slice(0, v.indexOf('\njobs:')), 0)
+      const SECRETY = /TOKEN|SECRET|PASSWORD|_KEY$/
+      it('어떤 워크플로도 최상위 env에 secrets·표현식을 두지 않음', () => {
+        for (const [f, t] of files) for (const [k, val] of Object.entries(envBlock(t.slice(0, t.indexOf('\njobs:')), 0))) {
+          expect(val, `${f} ${k}`).not.toMatch(/secrets\.|\$\{\{/); expect(k, f).not.toMatch(SECRETY)
+        }
+      })
+      it('vercel-deploy 최상위 env를 실제로 읽음(빈 결과로 시험이 헛통과하지 않음)', () => {
+        expect(Object.keys(top).sort()).toEqual(['PROJECT_NAME', 'VERCEL_CLI', 'VERCEL_ORG_ID'])
+      })
+      it('build 잡의 실제 env(최상위 + 잡)는 비밀값이 없고, 단계가 쓰는 변수는 모두 그 안에서 채워짐', () => {
+        const b = job('build'), eff = { ...top, ...envBlock(b, 4) }
+        for (const [k, val] of Object.entries(eff)) { expect(val, k).not.toMatch(/secrets\./); expect(k).not.toMatch(SECRETY) }
+        expect(eff.VERCEL_CLI).toMatch(/^vercel@\d+\.\d+\.\d+$/); expect(eff.VERCEL_ORG_ID).toBeTruthy(); expect(eff.VERCEL_PROJECT_ID).toContain('needs.prepare.outputs.project_id')
+        const used = [...b.matchAll(/\$\{?([A-Z_][A-Z0-9_]*)/g)].map((m) => m[1]).filter((n) => !/^(GITHUB|RUNNER)_/.test(n))
+        expect(used.length).toBeGreaterThan(0); for (const n of used) expect(Object.keys(eff), n).toContain(n)
+      })
+    })
+
+    describe('deploy 결과물 검증 단계를 실제로 실행(가짜 결과물로 거절·통과 확인)', () => {
+      const script = stepRun(job('deploy'), '빌드 결과물 검증')
+      it('꺼낸 단계가 실제 검증 스크립트(표현식 치환 없이 그대로 실행 가능)', () => { expect(script).toContain('tar -xf'); expect(script).not.toContain('${{') })
+      const run = (make: (dir: string) => void) => {
+        const dir = mkdtempSync(join(tmpdir(), 'vtar-')); mkdirSync(join(dir, 'incoming')); make(dir)
+        const r = spawnSync('bash', ['-c', script], { cwd: dir, encoding: 'utf8' })
+        return { code: r.status, out: `${r.stdout}${r.stderr}` }
+      }
+      // src 폴더의 output/ 를 묶는다. extra = tar에 그대로 넘길 추가 인자(이름 바꾸기 등).
+      const put = (dir: string, files: Record<string, string>) => { for (const [p, c] of Object.entries(files)) { mkdirSync(join(dir, 'src', p, '..'), { recursive: true }); writeFileSync(join(dir, 'src', p), c) } }
+      const tarUp = (dir: string, extra: string[] = [], what = ['output']) => {
+        execFileSync('tar', ['-C', join(dir, 'src'), '-cf', join(dir, 'incoming/output.tar'), ...extra, ...what])
+        return execFileSync('tar', ['-tvf', join(dir, 'incoming/output.tar')], { encoding: 'utf8' })
+      }
+      const pack = (dir: string, files: Record<string, string>, extra: string[] = [], what = ['output']) => { put(dir, files); return tarUp(dir, extra, what) }
+      const ok = { 'output/config.json': '{"version":3}', 'output/static/index.html': '<div id="root"></div>' }
+      it('정상 결과물은 통과하고 site/.vercel/output에 풀림', () => {
+        const r = run((d) => pack(d, ok)); expect(r.out).toContain('결과물 검증 통과: 2개 파일'); expect(r.code).toBe(0)
+      })
+      it('심볼릭 링크가 있으면 거절', () => {
+        const r = run((d) => { put(d, ok); symlinkSync('/etc/passwd', join(d, 'src/output/leak')); expect(tarUp(d)).toMatch(/^l/m) })
+        expect(r.code).not.toBe(0); expect(r.out).toContain('링크·특수 파일')
+      })
+      it('하드 링크가 있으면 거절', () => {
+        const r = run((d) => { put(d, ok); linkSync(join(d, 'src/output/config.json'), join(d, 'src/output/hard')); expect(tarUp(d)).toMatch(/^h/m) })
+        expect(r.code).not.toBe(0); expect(r.out).toContain('링크·특수 파일')
+      })
+      it('../ 로 밖을 가리키는 경로는 거절(풀기 전에)', () => {
+        // -P: GNU tar는 묶을 때 ../ 앞부분을 지우므로, 공격 결과물처럼 이름을 그대로 남긴다.
+        const r = run((d) => expect(pack(d, ok, ['-P', '--transform', 's,^output/static/index.html,output/../evil,'])).toContain('output/../evil'))
+        expect(r.code).not.toBe(0); expect(r.out).toContain('output 밖 경로')
+      })
+      it('절대 경로는 거절', () => {
+        const r = run((d) => expect(pack(d, ok, ['-P', '--transform', 's,^output/static/index.html,/tmp/evil,'])).toContain('/tmp/evil'))
+        expect(r.code).not.toBe(0); expect(r.out).toContain('output 밖 경로')
+      })
+      it('output 폴더 밖의 파일은 거절', () => {
+        const r = run((d) => pack(d, { ...ok, 'other/x.js': 'x' }, [], ['output', 'other']))
+        expect(r.code).not.toBe(0); expect(r.out).toContain('output 밖 경로')
+      })
+      it('config.json이 없으면 거절', () => {
+        const r = run((d) => pack(d, { 'output/static/index.html': 'x' })); expect(r.code).not.toBe(0); expect(r.out).toContain('config.json 없음')
+      })
+      it('400MB를 넘으면 내용을 보기 전에 거절', () => {
+        const r = run((d) => { const t = join(d, 'incoming/output.tar'); writeFileSync(t, ''); truncateSync(t, 419430401) })
+        expect(r.code).not.toBe(0); expect(r.out).toContain('400MB')
+      })
+    })
+
+    describe('Preview 변수 최소화: prepare가 build로 넘기는 파일에는 공개 값(VITE_)만 남음(실제 단계 실행)', () => {
+      const p = job('prepare')
+      const script = stepRun(p, '빌드에 넘길 값은 공개 값(VITE_)만').split('${{ steps.kind.outputs.env }}').join('preview')
+      it('서버용 비밀값·주석·비슷한 이름은 지우고, 출력에는 이름만(값 없음)', () => {
+        expect(script).not.toContain('${{')
+        const dir = mkdtempSync(join(tmpdir(), 'vpull-')), f = join(dir, 'work/.vercel/.env.preview.local'); mkdirSync(join(dir, 'work/.vercel'), { recursive: true })
+        writeFileSync(f, ['# Created by Vercel CLI', 'VITE_SUPABASE_URL="https://x.supabase.co"', 'VITE_SUPABASE_ANON_KEY="pubVALUE1"', 'ANTHROPIC_API_KEY="SECRETVALUE2"',
+          'SUPABASE_SERVICE_ROLE_KEY="SECRETVALUE3"', 'VERCEL_OIDC_TOKEN="SECRETVALUE4"', 'XVITE_A="SECRETVALUE5"', ' VITE_B="SECRETVALUE6"', ''].join('\n'))
+        const out = execFileSync('bash', ['-c', script], { cwd: dir, encoding: 'utf8' })
+        expect(readFileSync(f, 'utf8').trim().split('\n')).toEqual(['VITE_SUPABASE_URL="https://x.supabase.co"', 'VITE_SUPABASE_ANON_KEY="pubVALUE1"'])
+        expect(out).toContain('VITE_SUPABASE_URL'); expect(out).not.toMatch(/VALUE\d/)
+      })
+      it('VITE_ 거르기 → 아티팩트 올리기 순서, 올리는 것은 work/.vercel 하나', () => {
+        const a = p.indexOf("grep -E '^VITE_'"), u = p.indexOf('actions/upload-artifact')
+        expect(a).toBeGreaterThan(0); expect(u).toBeGreaterThan(a); expect(p.slice(u)).toMatch(/path: work\/\.vercel\n/)
+      })
     })
   })
   it('승인 게이트가 검증을 부르는 워크플로 권한(actions: write)을 가짐', () => expect(readFileSync(join(DIR, 'approval-gate.yml'), 'utf8')).toMatch(/actions: write/))
