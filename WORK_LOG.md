@@ -1,5 +1,12 @@
 # WORK_LOG (최근 10개만, 장기 이력은 git)
 
+## 2026-12-12 — 첫 관리자 지정 migration (그룹 #41)
+- 요청: 대표가 지정한 계정(Google 로그인) 프로필을 관리자로 올리는 PR.
+- 변경: `20261216000000_first_admin.sql`(그 프로필 1개만 role=admin + admin_actions 기록 1줄, 프로필 없으면 전체 취소), 운영 확인 SQL에 '관리자 1명 이상' 추가, PGlite 시험 추가.
+- 지운 것/합친 것: 새 운영 확인 파일을 만들지 않고 `member_admin_production_check.sql`·`member_admin.pglite.test.mjs`에 합침.
+- 검증: typecheck·경계·vitest 283·test:db·build 통과(로컬). 운영 적용은 병합 뒤 migrations-apply.
+- 남은 문제: 병합 뒤 ingest-setup(owner_id)·실제 공고 1건 등록 검증.
+
 ## 2026-12-07 기본 플랫폼 뼈대
 - 요청: B01~B10 시험 앱 위에 블록 구조·공통 시스템·실제 DB 연결 구조 완성.
 - 변경: platform/blocks 분리, Repo 추상화(Local/Supabase), 핵심 스키마·RLS 마이그레이션, 경계 검사, e2e flows, migrations-apply·배포 env 연결.
