@@ -37,5 +37,9 @@ describe('독립 검증 장치가 워크플로·게이트에 실제로 연결', 
     const pub = t.slice(t.indexOf('\n  task-publish:'), t.indexOf('\n  review:'))
     expect(pub).toMatch(/path: pr/); expect(pub).not.toMatch(/git fetch|git worktree/)
   })
+  it('실패 이중 기록 방지(task-done은 Claude 단계가 성공했을 때만) · review 작업 폴더 CLAUDE.md는 master 사본', () => {
+    expect(t).toContain('CLAUDE_RESULT: ${{ needs.claude-task.result }}'); expect(t).toContain('[ "$CLAUDE_RESULT" != success ]')
+    expect(t).toContain('cp "$RUNNER_TEMP/master-CLAUDE.md" CLAUDE.md')
+  })
   it('승인 게이트가 검증을 부르는 워크플로 권한(actions: write)을 가짐', () => expect(readFileSync(join(DIR, 'approval-gate.yml'), 'utf8')).toMatch(/actions: write/))
 })

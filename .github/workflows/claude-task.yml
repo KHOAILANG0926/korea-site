@@ -298,6 +298,7 @@ jobs:
       ISSUE: ${{ inputs.issue }}
       ITEM: ${{ inputs.item }}
       PUSHED: ${{ needs.task-publish.outputs.pushed }}
+      CLAUDE_RESULT: ${{ needs.claude-task.result }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -308,7 +309,7 @@ jobs:
           node-version: 22
       - run: |
           node scripts/work-group.mjs release --repo "$REPO" --issue "$ISSUE"
-          [ "$PUSHED" = true ] || node scripts/work-group.mjs record-failure --repo "$REPO" --issue "$ISSUE" --cause "no-change" --item "$ITEM"
+          [ "$PUSHED" = true ] || [ "$CLAUDE_RESULT" != success ] || node scripts/work-group.mjs record-failure --repo "$REPO" --issue "$ISSUE" --cause "no-change" --item "$ITEM"
 
   task-publish:
     needs: claude-task
@@ -430,6 +431,7 @@ jobs:
         run: |
           rm -rf .claude-out .claude/settings.local.json && mkdir .claude-out
           cp "$RUNNER_TEMP/master-CLAUDE.md" .claude-out/master-CLAUDE.md
+          cp "$RUNNER_TEMP/master-CLAUDE.md" CLAUDE.md   # 작업 폴더의 CLAUDE.md도 master 사본(PR 변경은 gh pr diff로 그대로 보임)
       - name: Claude 검토관 (읽기 전용 — 개발 세션과 다른 세션)
         id: claude
         if: steps.guard.outputs.stop != 'true'

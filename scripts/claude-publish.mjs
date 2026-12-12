@@ -22,7 +22,7 @@ export const BOT = { name: 'claude[bot]', email: '209825114+claude[bot]@users.no
 export const FORBIDDEN_FILES = /^scripts\/(approval-gate|work-group|claude-publish|claude-collect|sandbox-run|deploy-success-pickup|ask-permission)[.\w-]*$/
 export function forbiddenPath(path) {
   return /^\.github\//.test(path) || FORBIDDEN_FILES.test(path) || /^supabase\/migrations\//.test(path) || /^docs\/decisions\//.test(path) || /^\.claude(\/|$)/.test(path)
-    || /(^|\/)(CLAUDE|AGENTS)\.md$/.test(path) || /(^|\/)\.env(\.|$)/.test(path) || /(^|\/)\.mcp\.json$/.test(path) || /^vercel\.json$/.test(path)
+    || /(^|\/)(CLAUDE|AGENTS)\.md$/.test(path) || /(^|\/)\.env(\.|$)/.test(path) || /(^|\/)\.mcp\.json$/.test(path) || /^vercel\.json$/.test(path) || /(^|\/)(vite|vitest|postcss|tailwind|eslint)\.config\.[cm]?[jt]s$/.test(path) || /(^|\/)package(-lock)?\.json$/.test(path)
     || /(^|\/)\.git(attributes|modules|ignore)?$/.test(path) || /^\.husky(\/|$)/.test(path) || /(^|\/)(\.ripgreprc|\.claude\.json|CLAUDE\.local\.md)$/.test(path) || /(^|\/)\.git\//.test(path) || path.startsWith('.claude-out')
     || path.startsWith('/') || path.split('/').includes('..')
 }
