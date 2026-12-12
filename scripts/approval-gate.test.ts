@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 // @ts-expect-error mjs
-import { classify, decide, leeApprovedAt } from './approval-gate.mjs'
+import { classify, decide as rawDecide, leeApprovedAt, forbiddenFindings, approvalCommentAction, independentReview, reviewRequestPlan, syncFixItem } from './approval-gate.mjs'
+
+// 기존 시험은 독립 검증이 통과한 상태를 기본으로 둔다(독립 검증 자체는 아래 별도 시험이 단독으로 다룬다).
+const PASS = { status: 'pass', why: '독립 검증 통과(지적 0건·요구사항 충족)' }
+const decide = (o: Record<string, unknown>) => rawDecide({ review: PASS, ...o })
 
 const patch = (add: string[], rem: string[] = []) => ['@@ -1,1 +1,1 @@', ...rem.map((l) => `-${l}`), ...add.map((l) => `+${l}`)].join('\n')
 const file = (filename: string, add: string[], rem: string[] = [], status = 'modified') => ({ filename, status, patch: patch(add, rem) })
@@ -67,4 +71,86 @@ describe('Lee 승인 판정(JOBI leeApprovedAt 그대로)', () => {
   const r = (state: string, sha: string, t = '2026-12-11T00:00:00Z') => ({ user: { login: 'KHOAILANG0926' }, state, commit_id: sha, submitted_at: t })
   it('현재 커밋 승인만 인정', () => { expect(leeApprovedAt([r('APPROVED', 'a1')], 'a1', 'bot')).toBe(true); expect(leeApprovedAt([r('APPROVED', 'a0')], 'a1', 'bot')).toBe(false) })
   it('승인 뒤 철회·작성자가 Lee면 무효', () => { expect(leeApprovedAt([r('APPROVED', 'a1'), r('DISMISSED', 'a1', '2026-12-11T01:00:00Z')], 'a1', 'bot')).toBe(false); expect(leeApprovedAt([r('APPROVED', 'a1')], 'a1', 'KHOAILANG0926')).toBe(false) })
+})
+
+describe('핵심 금지 패턴이 추가되면 승인 요청·병합 차단(필수 검사 통과와 별도 판정)', () => {
+  const bad = (line: string) => [file('.github/workflows/claude-task.yml', [line])]
+  it('환경변수 전체 복호화 조회', () => expect(forbiddenFindings(bad('curl "https://api.vercel.com/v10/projects/p/env?decrypt=true&teamId=t"'))[0]).toContain('전체 복호화'))
+  it('키를 GITHUB_ENV로 전달', () => expect(forbiddenFindings(bad('echo "KEY=$k" >> "$GITHUB_ENV"'))[0]).toContain('GITHUB_ENV'))
+  it('기존 Vercel 변수 삭제', () => expect(forbiddenFindings(bad('vercel env rm SUPABASE_SERVICE_ROLE_KEY production --yes'))[0]).toContain('삭제'))
+  it('안전한 형태(id 한 건 조회·단계 출력·env update)와 주석 줄·삭제된 줄은 걸리지 않음', () => {
+    for (const l of ['curl "$api/v1/projects/p/env/$eid?teamId=t"', 'echo "key=$k" >> "$GITHUB_OUTPUT"', 'vercel env update X --environment production --yes', '# decrypt=true 는 쓰지 않음 /env?decrypt=true']) expect(forbiddenFindings(bad(l))).toEqual([])
+    expect(forbiddenFindings([file('a.yml', [], ['curl /env?decrypt=true'])])).toEqual([])
+  })
+  it('검사가 모두 통과해도 금지 패턴이면 승인 요청을 하지 않고 실패 상태', () => {
+    const d = decide({ files: bad('curl "https://x/env?decrypt=true"'), checks: green, ctx: ctx() })
+    expect(d.askLee).toBe(false); expect(d.state).toBe('failure'); expect(d.mergeable).toBe(false); expect(d.text).toContain('금지 패턴')
+  })
+  it('Lee가 승인했어도 금지 패턴이면 병합하지 않음', () => { expect(decide({ files: bad('x >> "$GITHUB_ENV" # key'), checks: green, approvedAtHead: true, ctx: ctx() }).mergeable).toBe(false) })
+  it('일반 변경은 영향 없음', () => { expect(decide({ files: [file('docs/INGEST.md', ['a'])], checks: green, ctx: ctx() }).mergeable).toBe(true) })
+})
+
+describe('같은 커밋 중복 승인 요청 차단', () => {
+  const m = '<!-- approval-gate -->'
+  it('댓글이 없으면 만들고, 같은 내용(같은 커밋)이면 건너뜀', () => {
+    expect(approvalCommentAction([], `${m}\nA`).op).toBe('create')
+    expect(approvalCommentAction([{ id: 1, body: `${m}\nA` }], `${m}\nA`).op).toBe('skip')
+  })
+  it('다른 커밋이면 기존 댓글을 고침(새 요청 아님)', () => { const a = approvalCommentAction([{ id: 1, body: `${m}\nA(커밋 aaa)` }], `${m}\nA(커밋 bbb)`); expect([a.op, a.id]).toEqual(['update', 1]) })
+  it('경합으로 중복 댓글이 생겼으면 하나만 남기고 지움', () => { const a = approvalCommentAction([{ id: 1, body: `${m}\nA` }, { id: 2, body: `${m}\nA` }], `${m}\nA`); expect(a.op).toBe('skip'); expect(a.remove).toEqual([2]) })
+})
+
+const SHA = 'a'.repeat(40), OLD = 'b'.repeat(40)
+const rec = (sha: string, findings = 0, req = 'met', login = 'claude[bot]') => ({ id: 1, created_at: '2026-12-12T00:00:00Z', user: { login }, body: `<!-- claude-fallback-review -->\nsha: ${sha}\nfindings: ${findings}\nrequirements: ${req}\n본문` })
+describe('독립 검증: 개발과 분리, 현재 커밋 기준, 통과해야 승인 요청·병합', () => {
+  const rv = (comments: unknown[], extra: Record<string, unknown> = {}) => independentReview({ comments, headSha: SHA, ...extra })
+  it('결과 없음 → missing, 현재 커밋 통과 결과 → pass', () => { expect(rv([]).status).toBe('missing'); expect(rv([rec(SHA)]).status).toBe('pass') })
+  it('코드가 바뀌어 커밋이 달라지면 이전 결과는 무효(stale) — 재검증 필요', () => { const r = rv([rec(OLD)]); expect(r.status).toBe('stale'); expect(r.why).toContain('무효') })
+  it('지적이 있으면 fail / 최초 요구사항 미충족이면 지적 0건이어도 fail', () => { expect(rv([rec(SHA, 2)]).status).toBe('fail'); const u = rv([rec(SHA, 0, 'unmet')]); expect(u.status).toBe('fail'); expect(u.why).toContain('요구사항') })
+  it('수정 뒤 재검증: 같은 PR의 이전 커밋 실패 결과가 있어도 현재 커밋 통과 결과가 있으면 pass', () => { expect(rv([rec(OLD, 3), rec(SHA)]).status).toBe('pass') })
+  it('개발 세션(PR 작성 봇·다른 계정)의 자체 검증 댓글은 인정하지 않음', () => { expect(rv([rec(SHA, 0, 'met', 'viecganban-bot')]).status).toBe('missing'); expect(rv([rec(SHA, 0, 'met', 'github-actions[bot]')]).status).toBe('missing') })
+  it('큐가 만든 PR(작성자 claude[bot])도 검증 세션의 결과 댓글로 정상 판정 — 위조 방지는 게시 단계의 형식·표시 검사와 claude[bot] 앱 토큰이 맡음', () => { expect(rv([rec(SHA)]).status).toBe('pass') })
+  it('형식이 깨진 결과는 통과로 보지 않음', () => { expect(rv([{ user: { login: 'claude[bot]' }, body: `<!-- claude-fallback-review -->\nsha: ${SHA}\nfindings: 0\n지적 없음` }]).status).toBe('fail') })
+  it('Codex가 현재 커밋에 P1·P2 지적을 달면 통과 결과가 있어도 fail(거부권)', () => {
+    expect(rv([rec(SHA)], { codexComments: [{ user: { login: 'chatgpt-codex-connector[bot]' }, commit_id: SHA, body: '![P1 Badge] 문제' }] }).status).toBe('fail')
+    expect(rv([rec(SHA)], { codexComments: [{ user: { login: 'chatgpt-codex-connector[bot]' }, commit_id: OLD, body: 'P1' }] }).status).toBe('pass')
+  })
+  const files = [file('CLAUDE.md', ['규칙'])]
+  const d = (review: unknown, extra: Record<string, unknown> = {}) => rawDecide({ files, checks: green, ctx: ctx(), review, ...extra })
+  it('필수 검사가 통과해도 독립 검증이 없으면 승인 요청·병합 금지(대기)', () => { const x = d({ status: 'missing', why: '독립 검증 결과 없음' }); expect(x.askLee).toBe(false); expect(x.mergeable).toBe(false); expect(x.state).toBe('pending'); expect(x.text).toContain('독립 검증 대기') })
+  it('코드 변경으로 stale이면 다시 승인 요청 금지', () => { expect(d({ status: 'stale', why: 'x' }).askLee).toBe(false) })
+  it('독립 검증 실패(요구사항 미충족 포함)는 failure — 승인 요청·병합 금지', () => { const x = d({ status: 'fail', why: '최초 요구사항 미충족(독립 검증 판정)' }); expect([x.askLee, x.mergeable, x.state]).toEqual([false, false, 'failure']); expect(x.text).toContain('요구사항') })
+  it('2번 실행 실패로 blocked면 그 PR만 보류(failure)', () => expect(d({ status: 'blocked', why: '2번' }).state).toBe('failure'))
+  it('Lee가 승인했어도 독립 검증이 통과가 아니면 병합 금지', () => { expect(d({ status: 'missing', why: 'x' }, { approvedAtHead: true }).mergeable).toBe(false) })
+  it('독립 검증 통과 뒤에만 승인 절차 진입(승인 요청 → Lee 승인 → 병합)', () => { expect(d(PASS).askLee).toBe(true); expect(d(PASS, { approvedAtHead: true }).mergeable).toBe(true) })
+  it('금지 패턴·검사 실패는 독립 검증 통과와 무관하게 막음(대신하지 않음)', () => { expect(rawDecide({ files: [file('.github/workflows/x.yml', ['curl /env?decrypt=true'])], checks: green, ctx: ctx(), review: PASS }).askLee).toBe(false); expect(d(PASS, { checks: { checks: 'failure', deploy: 'success' } }).askLee).toBe(false) })
+  it('승인 불필요 일반 변경은 독립 검증 없이 기존대로 자동 병합', () => expect(rawDecide({ files: [file('docs/INGEST.md', ['a'])], checks: green, ctx: ctx(), review: { status: 'missing', why: 'x' } }).mergeable).toBe(true))
+})
+
+describe('독립 검증 요청: 커밋당 한 번, 실패는 1번만 재요청, 2번 실패하면 보류', () => {
+  const mark = (n: number, t = '2026-12-12T00:00:00Z') => ({ body: `<!-- review-requested:${SHA}:${n} -->`, created_at: t })
+  it('표시가 없으면 1번째 요청', () => expect(reviewRequestPlan({ comments: [], runs: [], sha: SHA })).toEqual({ action: 'request', attempt: 1 }))
+  it('같은 커밋에 이미 요청했고 실행이 진행 중이면 반복 요청하지 않음', () => { expect(reviewRequestPlan({ comments: [mark(1)], runs: [], sha: SHA }).action).toBe('wait'); expect(reviewRequestPlan({ comments: [mark(1)], runs: [{ status: 'in_progress', created_at: '2026-12-12T00:01:00Z' }], sha: SHA }).action).toBe('wait') })
+  it('다른 커밋의 요청 표시는 현재 커밋에 영향 없음(코드 변경 시 재검증 요청)', () => expect(reviewRequestPlan({ comments: [{ body: `<!-- review-requested:${OLD}:1 -->`, created_at: 'x' }], runs: [], sha: SHA }).action).toBe('request'))
+  it('실행이 끝났는데 결과가 없으면 1번 재요청, 2번째도 실패하면 blocked', () => {
+    const done = [{ status: 'completed', conclusion: 'failure', created_at: '2026-12-12T00:05:00Z' }]
+    expect(reviewRequestPlan({ comments: [mark(1)], runs: done, sha: SHA })).toEqual({ action: 'request', attempt: 2 })
+    expect(reviewRequestPlan({ comments: [mark(1), mark(2, '2026-12-12T00:10:00Z')], runs: [{ status: 'completed', conclusion: 'failure', created_at: '2026-12-12T00:11:00Z' }], sha: SHA }).action).toBe('blocked')
+  })
+})
+
+describe('독립 검증 지적 수정 항목: 대체·반복 실패 보류', () => {
+  it('새 커밋에서 또 실패하면 앞 커밋의 미완료 수정 항목은 대체 표시, 수정 시도가 2번 있었으면 3번째 항목은 보류 상태로만 추가', () => {
+    const b1 = syncFixItem('- [x] a', 47, 'aaaaaaa', 'fail'); const b2 = syncFixItem(b1, 47, 'bbbbbbb', 'fail')
+    expect(b2).toMatch(/- \[x\] PR #47 독립 검증 지적 수정\(aaaaaaa\).*새 커밋으로 대체/); expect(b2).toMatch(/- \[ \] PR #47 독립 검증 지적 수정\(bbbbbbb\)[^\n]*$/m); expect(b2).not.toMatch(/\(bbbbbbb\)[^\n]*보류/)
+    const b3 = syncFixItem(b2, 47, 'ccccccc', 'fail'); expect(b3).toMatch(/\(ccccccc\)[^\n]*\(대기: 외부 · 반복 실패 보류/)
+  })
+})
+
+describe('독립 검증 지적 수정 항목이 같은 작업 그룹 체크리스트로 연결', () => {
+  it('지적이 있으면 항목을 한 번만 추가하고 재검증 통과하면 완료 표시', () => {
+    const b1 = syncFixItem('- [x] a', 47, 'abc1234', 'fail'); expect(b1).toContain('- [ ] PR #47 독립 검증 지적 수정(abc1234)')
+    expect(syncFixItem(b1, 47, 'abc1234', 'fail')).toBe(b1)
+    expect(syncFixItem(b1, 47, 'def5678', 'pass')).toMatch(/- \[x\] PR #47 독립 검증 지적 수정\(abc1234\).*재검증 통과/)
+  })
 })

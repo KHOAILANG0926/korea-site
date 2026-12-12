@@ -3,13 +3,13 @@
 #   - 초안 글(.claude-out/reply.md·review.md·issues.json, 커밋 메시지 commit-message.txt)은 일반 파일만 복사(링크 거절).
 #   - codex: 작업 폴더 변경을 patch로 만든다. Claude 설정 경로·액션이 기준 브랜치로 되돌린 경로·초안 폴더는 넣지 않는다(액션의 복원이 PR 쪽 파일을 되돌린 것을 커밋하지 않게).
 #     같은 변경을 열쇠 없는 상자에서 tsc·시험·빌드하고, 그 결과와 트리 번호(write-tree)를 meta.json에 적는다 → 게시 잡이 같은 트리인지 대조.
-# 사용: claude-collect.sh pr <내보낼 폴더> [기준 사본 폴더] [상자 검사 …(기본 "tsc" "test" "build")]
+# 사용: claude-collect.sh pr|review <내보낼 폴더> [기준 사본 폴더] [상자 검사 …(기본 "tsc" "test" "build")]
 set -uo pipefail
 mode=$1; dest=$2; T=${3:-"$RUNNER_TEMP/trusted"}; shift $(( $# < 3 ? $# : 3 ))
 checks=("$@"); [ ${#checks[@]} -gt 0 ] || checks=(tsc test build)
 mkdir -p "$dest"
 src=.claude-out
-for f in commit-message.txt pr-title.txt pr.md; do
+for f in commit-message.txt pr-title.txt pr.md review.md; do
   [ -e "$src/$f" ] || continue
   if [ -L "$src/$f" ] || [ ! -f "$src/$f" ]; then echo "::error::초안 $f가 일반 파일이 아님 — 버림"; continue; fi
   head -c 200000 "$src/$f" > "$dest/$f"
@@ -27,7 +27,7 @@ result=실패
 if [ -s "$dest/patch.diff" ]; then
   result=통과
   # 의존성 파일을 Claude가 바꿨으면 상자의 설치 결과(바꾸기 전 원본)와 맞지 않고, 바뀐 설치 스크립트를 자동으로 돌리지도 않는다 → 실패(사람 세션 몫)
-  if g diff --cached --name-only HEAD | grep -qE '(^|/)(package(-lock)?\.json|\.npmrc)$'; then result=실패; echo "의존성 파일이 바뀌어 상자 검사를 하지 않음(실패로 기록)"; checks=(); fi
+  if g diff --cached --name-only HEAD | grep -qE '(^|/)(package(-lock)?\.json|npm-shrinkwrap\.json|\.npmrc)$'; then result=실패; echo "의존성 파일이 바뀌어 상자 검사를 하지 않음(실패로 기록)"; checks=(); fi
   # 상자 검사는 게시할 트리 그대로(write-tree 결과를 꺼낸 사본)로 한다 — 작업 폴더에는 patch에서 뺀 파일·무시 목록 파일도 있어
   # 올리는 내용과 다른 묶음으로 '통과'가 될 수 있다(독립 검토 6회 지적 2)
   exp="${RUNNER_TEMP:-/tmp}/claude-tree"; rm -rf "$exp"; mkdir -p "$exp"

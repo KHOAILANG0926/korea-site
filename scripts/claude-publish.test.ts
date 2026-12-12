@@ -6,11 +6,11 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 // @ts-expect-error mjs
-import { forbiddenPath, secretFinding, mentionFinding, markerFinding, stripComments, checkPrText, checkPatchSummary, checkMessage, numstatFiles, logOnlyChange, noPrIssueComment, prRequest, main } from './claude-publish.mjs'
+import { withItemLine, fixTargetProblem, checkReviewText, forbiddenPath, secretFinding, mentionFinding, markerFinding, stripComments, checkPrText, checkPatchSummary, checkMessage, numstatFiles, logOnlyChange, noPrIssueComment, prRequest, main } from './claude-publish.mjs'
 
 describe('금지 경로', () => {
-  it.each(['.github/workflows/x.yml', 'scripts/approval-gate.mjs', 'scripts/work-group.mjs', 'scripts/claude-publish.mjs', 'scripts/sandbox-run.sh', 'scripts/deploy-success-pickup.sh', 'supabase/migrations/1.sql', 'docs/decisions/ko/1.md', '.claude/settings.json', 'CLAUDE.md', 'AGENTS.md', '.env.local', 'vercel.json', '.gitattributes', 'a/../b', '/etc/x', '.claude-out/pr.md'])('%s 거절', (p) => expect(forbiddenPath(p)).toBe(true))
-  it.each(['src/platform/Home.tsx', 'api/geocode.js', 'docs/INGEST.md', 'scripts/crawl/send.mjs', 'HANDOFF.md', 'package.json'])('%s 허용', (p) => expect(forbiddenPath(p)).toBe(false))
+  it.each(['.github/workflows/x.yml', 'scripts/approval-gate.mjs', 'scripts/work-group.mjs', 'scripts/claude-publish.mjs', 'scripts/sandbox-run.sh', 'scripts/deploy-success-pickup.sh', 'supabase/migrations/1.sql', 'docs/decisions/ko/1.md', '.claude/settings.json', 'CLAUDE.md', 'AGENTS.md', '.env.local', 'vercel.json', '.gitattributes', 'a/../b', '/etc/x', '.claude-out/pr.md', 'vite.config.ts', 'vitest.config.mjs', 'package.json', '.postcssrc.cjs', 'postcss.config.json', 'pnpm-lock.yaml', '.pnpmfile.cjs', 'yarn.lock', '.yarnrc.yml', 'bun.lockb', '.npmrc', 'a/.babelrc', 'npm-shrinkwrap.json', 'vercel.ts', 'vercel.toml', 'Vite.Config.ts', 'Package.json'])('%s 거절', (p) => expect(forbiddenPath(p)).toBe(true))
+  it.each(['src/platform/Home.tsx', 'api/geocode.js', 'docs/INGEST.md', 'scripts/crawl/send.mjs', 'HANDOFF.md'])('%s 허용', (p) => expect(forbiddenPath(p)).toBe(false))
 })
 
 describe('글 검증', () => {
@@ -84,5 +84,30 @@ describe('게시 단계 전체 흐름(dry-run)', () => {
   it('올릴 수 없는 브랜치(master) 거절', async () => {
     const t = repoWith((d) => writeFileSync(join(d, 'src/a.ts'), 'export const a = 5\n'))
     const r = await main(['pr', '--repo', 'o/r', '--out', t.out, '--head-sha', t.head, '--head-ref', 'master', '--workdir', t.dir, '--dry-run']); expect(r.ok).toBe(false)
+  })
+})
+
+
+describe('독립 검증 결과 게시 형식(review 모드)', () => {
+  const sha = 'c'.repeat(40)
+  const ok = `<!-- claude-fallback-review -->\nsha: ${sha}\nfindings: 0\nrequirements: met\n지적 없음`
+  it('정상 형식 통과', () => expect(checkReviewText(ok, sha)).toBe(''))
+  it('다른 커밋·형식 오류·@언급·표시 없음은 거절', () => {
+    expect(checkReviewText(ok, 'd'.repeat(40))).toContain('sha')
+    expect(checkReviewText(ok.replace('requirements: met\n', ''), sha)).toContain('requirements')
+    expect(checkReviewText(ok.replace('findings: 0', 'findings: x'), sha)).toContain('findings')
+    expect(checkReviewText(`${ok}\n@someone 확인`, sha)).toContain('@')
+    expect(checkReviewText('지적 없음', sha)).toContain('첫 줄')
+  })
+})
+
+describe('큐 항목 키·수정 대상 PR 검증', () => {
+  it('작업 항목 줄은 큐가 고른 키로 덮어씀(Claude가 쓴 줄 불신)', () => { const t = withItemLine('설명\n- 작업 항목: deadbeef', 'abcdef12'); expect(t).toContain('- 작업 항목: abcdef12'); expect(t).not.toContain('deadbeef'); expect(withItemLine('설명', '')).toBe('설명') })
+  const pr = { state: 'open', head: { repo: { full_name: 'o/r' }, ref: 'claude/task-1', sha: 's1' } }
+  const a = { repo: 'o/r', headRef: 'claude/task-1', headSha: 's1' }
+  it('열린 같은 저장소 claude/ 브랜치이고 검사한 커밋이 PR 끝과 같을 때만 수정 반영', () => {
+    expect(fixTargetProblem(pr, a)).toBe('')
+    expect(fixTargetProblem({ ...pr, state: 'closed' }, a)).toContain('열려'); expect(fixTargetProblem({ ...pr, head: { ...pr.head, repo: { full_name: 'x/y' } } }, a)).toContain('같은 저장소')
+    expect(fixTargetProblem({ ...pr, head: { ...pr.head, ref: 'master' } }, { ...a, headRef: 'master' })).toContain('claude/'); expect(fixTargetProblem(pr, { ...a, headSha: 's0' })).toContain('바뀜')
   })
 })

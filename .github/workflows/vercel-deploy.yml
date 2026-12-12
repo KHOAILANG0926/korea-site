@@ -1,5 +1,7 @@
-# 데모(브랜치)·운영(master) 배포 — jobi-app vercel-deploy.yml과 같은 방식:
-# GitHub Actions에서 빌드(vercel build)하고 결과만 올린다(vercel deploy --prebuilt). 열쇠는 Secrets의 VERCEL_TOKEN 한 곳.
+# 데모(브랜치)·운영(master) 배포 — jobi-app vercel-deploy.yml과 같은 방식(빌드는 GitHub Actions, 결과만 올림).
+# 격리 구조(Lee 2026-12-12, 독립 검증 #47): 검증되지 않은 브랜치 코드(설치·빌드 훅 포함)가 실행되는 잡(build)에는 배포 열쇠도 쓰기 토큰도 없고,
+# 열쇠를 쓰는 잡(prepare·deploy)은 브랜치 코드를 체크아웃·실행하지 않는다. 둘 사이는 파일(아티팩트)만 오가며 deploy가 검증 뒤 올리기만 한다.
+#   prepare(열쇠, 코드 없음) → build(코드, 열쇠 없음) → deploy(열쇠, 코드 없음; 필수 검사 이름 `deploy`) → pickup(master만, 쓰기 토큰, master 코드)
 name: vercel-deploy
 on:
   push:
@@ -7,29 +9,37 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
-  issues: write   # 작업 그룹 이슈 종료 기록(운영 배포 성공 뒤)
-  actions: write  # 작업 큐(claude-task) 시작 호출(workflow_dispatch)
 concurrency:
   group: vercel-${{ github.ref }}
   cancel-in-progress: true
 env:
   VERCEL_ORG_ID: team_48tvt6TTdvSNgfLZLMM3bcRi
   PROJECT_NAME: korea-site
+  VERCEL_CLI: vercel@69.1.0   # 버전 고정(공급망) — 올릴 때는 이 줄만 바꾼다
 jobs:
-  deploy:
+  prepare:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      env: ${{ steps.kind.outputs.env }}
+      prod: ${{ steps.kind.outputs.prod }}
+      project_id: ${{ steps.project.outputs.project_id }}
     env:
-      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
       SUPABASE_PROJECT_REF: wuorkrreiryqrfhajgwz
     steps:
-      - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       - name: 열쇠 확인
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
         run: |
           if [ -z "$VERCEL_TOKEN" ]; then echo "::error::VERCEL_TOKEN 이 없습니다 (Settings → Secrets → Actions)"; exit 1; fi
       - name: Vercel 프로젝트 찾기(없으면 만들기)
+        id: project
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
         run: |
           api="https://api.vercel.com"
           code=$(curl -sS -o p.json -w '%{http_code}' -H "Authorization: Bearer $VERCEL_TOKEN" "$api/v9/projects/$PROJECT_NAME?teamId=$VERCEL_ORG_ID")
@@ -38,8 +48,10 @@ jobs:
               -d "{\"name\":\"$PROJECT_NAME\",\"framework\":\"vite\"}" "$api/v11/projects?teamId=$VERCEL_ORG_ID")
           fi
           if [ "${code:0:1}" != "2" ]; then echo "::error::프로젝트 조회/생성 실패 $code"; cat p.json; exit 1; fi
-          echo "VERCEL_PROJECT_ID=$(jq -r .id p.json)" >> "$GITHUB_ENV"
+          echo "VERCEL_PROJECT_ID=$(jq -r .id p.json)" >> "$GITHUB_ENV"; echo "project_id=$(jq -r .id p.json)" >> "$GITHUB_OUTPUT"
       - name: 시험 사이트 외부 접속 허용(이 프로젝트의 Vercel 로그인 보호만 해제 — 대표 승인 2026-12-07)
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
         run: |
           code=$(curl -sS -o prot.json -w '%{http_code}' -X PATCH -H "Authorization: Bearer $VERCEL_TOKEN" -H "Content-Type: application/json" \
             -d '{"ssoProtection":null}' "https://api.vercel.com/v9/projects/$VERCEL_PROJECT_ID?teamId=$VERCEL_ORG_ID")
@@ -47,6 +59,8 @@ jobs:
           if [ "${code:0:1}" != "2" ]; then echo "::error::보호 해제 실패 $code"; head -c 400 prot.json; exit 1; fi
           echo "sso=$(jq -c .ssoProtection prot.json)" 
       - name: 고정 운영 주소 표시(Supabase Site URL·Google OAuth에 쓸 주소)
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
         run: |
           curl -sS -H "Authorization: Bearer $VERCEL_TOKEN" "https://api.vercel.com/v9/projects/$VERCEL_PROJECT_ID/domains?teamId=$VERCEL_ORG_ID" | jq -r '.domains[]?.name' | sed 's/^/- https:\/\//' | { echo "### 프로젝트 고정 도메인"; cat; } >> "$GITHUB_STEP_SUMMARY"
       - name: 종류
@@ -54,10 +68,17 @@ jobs:
         run: |
           if [ "${GITHUB_REF_NAME}" = "master" ]; then echo "env=production" >> "$GITHUB_OUTPUT"; echo "prod=--prod" >> "$GITHUB_OUTPUT";
           else echo "env=preview" >> "$GITHUB_OUTPUT"; echo "prod=" >> "$GITHUB_OUTPUT"; fi
-      - run: npx --yes vercel@latest pull --yes --environment=${{ steps.kind.outputs.env }} --token "$VERCEL_TOKEN"
-      - name: 서버 연결 값 확인(이름·길이만 출력, 값은 출력하지 않음 — 없으면 시험 모드로 빌드되므로 운영은 여기서 중단)
+      - name: 환경 변수 받기(vercel pull — 저장소 코드가 없는 빈 폴더에서)
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
         run: |
-          f=.vercel/.env.${{ steps.kind.outputs.env }}.local; miss=""
+          mkdir work && cd work
+          npx --yes "$VERCEL_CLI" pull --yes --environment=${{ steps.kind.outputs.env }} --token "$VERCEL_TOKEN"
+      - name: 서버 연결 값 확인(이름·길이만 출력, 값은 출력하지 않음 — 없으면 시험 모드로 빌드되므로 운영은 여기서 중단)
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          f=work/.vercel/.env.${{ steps.kind.outputs.env }}.local; miss=""
           # 공개 주소(URL)는 비밀이 아니고 이미 있는 SUPABASE_PROJECT_REF로 만들어진다. Vercel에 URL 변수가 없으면 여기서 채운다(없어서 시험 모드로 빌드되던 원인, 2026-12-10).
           if ! grep -qE '^VITE_SUPABASE_URL=.+' "$f" 2>/dev/null && [ -n "$SUPABASE_PROJECT_REF" ]; then
             echo "VITE_SUPABASE_URL=\"https://$SUPABASE_PROJECT_REF.supabase.co\"" >> "$f"; echo "VITE_SUPABASE_URL: Vercel에 없어 SUPABASE_PROJECT_REF로 채움"
@@ -68,17 +89,89 @@ jobs:
             if [ -z "$v" ]; then miss="$miss $k"; echo "- $k: 없음 또는 비어 있음" >> "$GITHUB_STEP_SUMMARY"; else echo "- $k: 있음(${#v}자)" >> "$GITHUB_STEP_SUMMARY"; fi
           done
           echo "pull로 받은 변수 이름: $(cut -d= -f1 "$f" | grep -v '^#' | grep -v '^$' | tr '\n' ' ')"
-          npx --yes vercel@latest env ls --token "$VERCEL_TOKEN" 2>&1 | grep -E "VITE_|name|Production|Preview" | sed 's/^/vercel env: /' || true
+          (cd work && npx --yes "$VERCEL_CLI" env ls --token "$VERCEL_TOKEN") 2>&1 | grep -E "VITE_|name|Production|Preview" | sed 's/^/vercel env: /' || true
           if [ -n "$miss" ]; then
             echo "::warning::서버 연결 값이 없습니다:$miss — 이 빌드는 시험 모드입니다"
             if [ "${{ steps.kind.outputs.env }}" = "production" ]; then echo "::error::운영 빌드에 서버 연결 값이 없어 중단합니다:$miss"; exit 1; fi
           fi
-      - name: 빌드 (Supabase 공개 주소·공개 키는 Vercel 프로젝트 환경변수에서 vercel pull로 들어옴, 없으면 시험 모드)
-        run: npx --yes vercel@latest build ${{ steps.kind.outputs.prod }} --token "$VERCEL_TOKEN"
-      - name: 배포
+      - name: 빌드에 넘길 값은 공개 값(VITE_)만 — 서버 함수용 비밀값은 브랜치 코드가 실행되는 build 잡으로 보내지 않는다(서버 함수의 값은 배포 때 Vercel이 따로 주입)
         run: |
-          npx --yes vercel@latest deploy --prebuilt ${{ steps.kind.outputs.prod }} --token "$VERCEL_TOKEN" >url.txt 2>err.txt || { tail -5 err.txt | sed 's/^/::error::/'; exit 1; }
-          URL=$(tail -1 url.txt)
+          f=work/.vercel/.env.${{ steps.kind.outputs.env }}.local
+          grep -E '^VITE_' "$f" > "$f.pub" || true; mv "$f.pub" "$f"
+          echo "build로 넘기는 변수 이름: $(cut -d= -f1 "$f" | tr '\n' ' ')"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vercel-pulled
+          path: work/.vercel
+          include-hidden-files: true
+          retention-days: 1
+
+  build:
+    needs: prepare
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      VERCEL_ORG_ID: team_48tvt6TTdvSNgfLZLMM3bcRi
+      VERCEL_PROJECT_ID: ${{ needs.prepare.outputs.project_id }}
+    steps:
+      # 이 잡에는 배포 열쇠도 쓰기 토큰도 비밀값도 두지 않는다(워크플로 시험이 강제). 브랜치 코드가 여기서 실행된다.
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: vercel-pulled
+          path: .vercel
+      - name: 빌드
+        run: npx --yes "$VERCEL_CLI" build ${{ needs.prepare.outputs.prod }}
+      - name: 빌드 결과물 묶기(.vercel/output 하나만)
+        run: tar -C .vercel -cf output.tar output
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vercel-output
+          path: output.tar
+          retention-days: 1
+
+  deploy:
+    needs: [prepare, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      SUPABASE_PROJECT_REF: wuorkrreiryqrfhajgwz
+      VERCEL_PROJECT_ID: ${{ needs.prepare.outputs.project_id }}
+    steps:
+      # 이 잡은 저장소(브랜치 코드)를 체크아웃하지 않는다. 빌드 결과물은 검증 뒤 파일로만 풀고 CLI는 올리기만 한다(결과물 안의 파일을 실행하지 않음).
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: vercel-output
+          path: incoming
+      - name: 빌드 결과물 검증(링크·바깥 경로·크기·필수 파일) 뒤 풀기
+        run: |
+          set -euo pipefail
+          t=incoming/output.tar
+          [ "$(stat -c%s "$t")" -le 419430400 ] || { echo "::error::빌드 결과물이 400MB를 넘음"; exit 1; }
+          bad=$(tar -tvf "$t" | awk '{c=substr($1,1,1); if (c!="-" && c!="d") print}' | head -3)
+          [ -z "$bad" ] || { echo "::error::링크·특수 파일이 있어 거절: $bad"; exit 1; }
+          tar -tf "$t" | awk '$0 ~ /^\// || $0 ~ /(^|\/)\.\.(\/|$)/ || $0 !~ /^output(\/|$)/ {print; bad=1} END {exit bad}' || { echo "::error::output 밖 경로가 있어 거절"; exit 1; }
+          mkdir -p site/.vercel && tar -xf "$t" -C site/.vercel --no-same-owner --no-same-permissions
+          [ -f site/.vercel/output/config.json ] || { echo "::error::output/config.json 없음"; exit 1; }
+          find site/.vercel -type l | grep -q . && { echo "::error::풀린 결과에 링크가 있음"; exit 1; }
+          echo "결과물 검증 통과: $(find site/.vercel/output -type f | wc -l)개 파일"
+      - name: 배포
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          cd site
+          npx --yes "$VERCEL_CLI" deploy --prebuilt ${{ needs.prepare.outputs.prod }} --token "$VERCEL_TOKEN" >../url.txt 2>../err.txt || { tail -5 ../err.txt | sed 's/^/::error::/'; exit 1; }
+          URL=$(tail -1 ../url.txt)
           echo "DEPLOY_URL=$URL"
           echo "### 배포 주소: $URL" >> "$GITHUB_STEP_SUMMARY"
       - name: 접속 확인(배포 주소 + 화면 파일)
@@ -112,8 +205,20 @@ jobs:
           { echo "### 운영 연결 확인"; echo "- 화면 파일의 Supabase 주소: $S1"; echo "- Google 로그인 시작: HTTP $code $loc"; echo "- 서버 함수 응답:$fn"; } >> "$GITHUB_STEP_SUMMARY"
           echo "$fn" | grep -q HTML && { echo "::error::서버 함수가 배포되지 않았습니다:$fn"; exit 1; }
           [ "$S1" = ok ] && [ "$code" = "302" ] && echo "$loc" | grep -q "accounts.google.com" || { echo "::error::운영 연결 확인 실패(Supabase 주소 $S1, Google HTTP $code $loc)"; exit 1; }
+
+  pickup:
+    needs: deploy
+    if: ${{ github.ref_name == 'master' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write   # 작업 그룹 이슈 종료 기록(운영 배포 성공 뒤)
+      actions: write  # 작업 큐(claude-task) 시작 호출(workflow_dispatch)
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: 작업 그룹 종료 판정 + 다음 작업 1건 착수(운영 배포 성공 뒤 — JOBI deploy-success-pickup과 같은 방식, 판정은 scripts/work-group.mjs 한 곳)
-        if: ${{ github.ref_name == 'master' }}
         run: bash scripts/deploy-success-pickup.sh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

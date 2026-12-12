@@ -20,9 +20,12 @@ export const BOT = { name: 'claude[bot]', email: '209825114+claude[bot]@users.no
 
 // Claude가 고치면 안 되는 곳: 승인·작업 그룹·게시·상자 장치, 워크플로, Claude 설정, 규정 문서, DB migration(운영 DB 열쇠로 실행됨), 환경 파일, git 동작을 바꾸는 파일.
 export const FORBIDDEN_FILES = /^scripts\/(approval-gate|work-group|claude-publish|claude-collect|sandbox-run|deploy-success-pickup|ask-permission)[.\w-]*$/
+// 빌드·설치가 코드를 실행하는 곳(설정 파일·패키지 관리자 파일·루트의 점 파일). 이름을 하나씩 늘리지 않고 모양으로 막는다 —
+// 어느 폴더의 *.config.*·*rc*(.postcssrc 등)·package.json·lock 파일·.npmrc·.pnpmfile·.yarn*·bun*, 그리고 루트 점 파일 전부, 루트의 설정·스크립트 파일(.json·.yml·.toml·.js·.ts·.lock·.sh — npm-shrinkwrap.json·vercel.ts 같은 이름 목록의 빈틈을 모양으로 막음). 대소문자 무시.
+export const BUILD_ENTRY = /(^|\/)([\w.-]*\.config\.[\w.]+|\.?[\w-]*rc(\.[\w.]+)?|package(-lock)?\.json|npm-shrinkwrap\.json|pnpm-[\w.-]+|yarn\.lock|bun\.lockb?|\.pnpmfile\.[cm]?js|\.yarn(rc.*)?|\.npmrc)$|^\.[^/]+$|^[^/]+\.(json|ya?ml|toml|[cm]?[jt]s|lock|lockb|sh)$/i
 export function forbiddenPath(path) {
   return /^\.github\//.test(path) || FORBIDDEN_FILES.test(path) || /^supabase\/migrations\//.test(path) || /^docs\/decisions\//.test(path) || /^\.claude(\/|$)/.test(path)
-    || /(^|\/)(CLAUDE|AGENTS)\.md$/.test(path) || /(^|\/)\.env(\.|$)/.test(path) || /(^|\/)\.mcp\.json$/.test(path) || /^vercel\.json$/.test(path)
+    || /(^|\/)(CLAUDE|AGENTS)\.md$/.test(path) || /(^|\/)\.env(\.|$)/.test(path) || /(^|\/)\.mcp\.json$/.test(path) || /^vercel\.json$/.test(path) || BUILD_ENTRY.test(path)
     || /(^|\/)\.git(attributes|modules|ignore)?$/.test(path) || /^\.husky(\/|$)/.test(path) || /(^|\/)(\.ripgreprc|\.claude\.json|CLAUDE\.local\.md)$/.test(path) || /(^|\/)\.git\//.test(path) || path.startsWith('.claude-out')
     || path.startsWith('/') || path.split('/').includes('..')
 }
@@ -176,6 +179,20 @@ async function gh(token, method, path, body) {
   return r.status === 204 ? null : r.json()
 }
 
+/** 큐 PR의 `작업 항목: 키` 보고 줄을 큐가 실제로 고른 항목 키로 맞춘다(Claude가 쓴 줄은 믿지 않고 덮어씀) — 병합 때 그 항목만 완료로 기록된다. */
+export function withItemLine(text, key) {
+  const body = String(text).split('\n').filter((l) => !/^\s*(?:[-*]\s+)?작업 항목[:：]/.test(l)).join('\n').trimEnd()
+  return /^[0-9a-f]{8}$/.test(String(key ?? '')) ? `${body}\n\n- 작업 항목: ${key}` : body
+}
+/** 독립 검증 지적 수정은 원래 PR 브랜치에 이어서 커밋한다: 대상 PR이 열려 있고 같은 저장소의 claude/ 브랜치이며, 검사한 커밋이 지금 PR 끝(head)과 같을 때만(경합·다른 브랜치 방지). */
+export function fixTargetProblem(pr, a) {
+  if (!pr || pr.state !== 'open') return '대상 PR이 열려 있지 않음'
+  if (pr.head?.repo?.full_name !== a.repo) return '같은 저장소의 PR이 아님'
+  if (!/^claude\//.test(pr.head?.ref ?? '') || pr.head.ref !== a.headRef) return '대상 브랜치가 claude/ 브랜치가 아니거나 --head-ref와 다름'
+  if (pr.head.sha !== a.headSha) return 'PR이 검사한 커밋 이후 바뀜(다음 실행에서 다시)'
+  return ''
+}
+
 /** PR 만들기 요청 본문 — Draft 여부는 --draft 표시만으로 정한다(S5 이슈 지시만 Draft, #808). */
 export function prRequest(a, title, text) {
   return { title: String(title ?? '').split('\n')[0].trim(), head: a.headRef, base: 'master', body: text, draft: a.draft === true }
@@ -206,9 +223,39 @@ export function parseArgs(argv) {
   return a
 }
 
+export const REVIEW_MARKER = '<!-- claude-fallback-review -->'
+/** 독립 검증 결과 글 형식(승인 게이트가 같은 형식을 읽는다): 1줄 표시, 2줄 `sha: 검증한 커밋`, 3줄 `findings: 수`, 4줄 `requirements: met|unmet`. */
+export function checkReviewText(text, headSha, known = []) {
+  const t = String(text ?? '').replace(/\r\n/g, '\n').trim(); const lines = t.split('\n')
+  if (!t) return '글이 비어 있음'
+  if (t.length > LIMITS.text) return `글이 너무 김(${t.length}자)`
+  if (lines[0].trim() !== REVIEW_MARKER) return `첫 줄이 ${REVIEW_MARKER}가 아님`
+  if (lines[1]?.trim() !== `sha: ${headSha}`) return '둘째 줄이 검증한 커밋(sha)과 다름'
+  if (!/^findings: \d{1,3}$/.test(lines[2]?.trim() ?? '')) return '셋째 줄 findings 형식 아님'
+  if (!/^requirements: (met|unmet)$/.test(lines[3]?.trim() ?? '')) return '넷째 줄 requirements: met|unmet 형식 아님'
+  const men = mentionFinding(t); if (men) return `@언급 금지: ${men}`
+  const mk = markerFinding(lines.slice(1).join('\n')); if (mk) return mk
+  const sec = secretFinding(t, known); return sec ? `비밀값 의심: ${sec}` : ''
+}
+
+async function publishReview(a, known) {
+  if (!/^\d+$/.test(a.number ?? '')) throw new Error('--number 형식 오류')
+  const text = readDraft(a.out, 'review.md')
+  const e = text === null ? 'review.md 없음' : checkReviewText(text, a.headSha, known)
+  if (e) { console.log(`::error title=검증 결과 거절::${e}`); return { ok: false, problems: [e] } }
+  if (a.dryRun) { console.log('검증 통과(시험 실행 — 게시 안 함): review'); return { ok: true, problems: [], dryRun: true } }
+  const token = await appToken()
+  try { await gh(token, 'POST', `repos/${a.repo}/issues/${a.number}/comments`, { body: String(text).replace(/\r\n/g, '\n').trim() }); return { ok: true, problems: [] } }
+  finally { await fetch('https://api.github.com/installation/token', { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } }).catch(() => {}) }
+}
+
 export async function main(argv) {
   const a = parseArgs(argv)
-  if (a.mode !== 'pr') throw new Error('모드는 pr만 지원')
+  if (!['pr', 'review'].includes(a.mode)) throw new Error('모드는 pr|review')
+  if (a.mode === 'review') {
+    if (!/^[\w.-]+\/[\w.-]+$/.test(a.repo ?? '') || !/^[0-9a-f]{40}$/.test(a.headSha ?? '')) throw new Error('--repo·--head-sha 형식 오류')
+    return publishReview(a, String(process.env.KNOWN_SECRETS ?? '').split('\n').map((x) => x.trim()).filter(Boolean))
+  }
   if (!/^[\w.-]+\/[\w.-]+$/.test(a.repo ?? '')) throw new Error('--repo 형식 오류')
   if (!/^[0-9a-f]{40}$/.test(a.headSha ?? '')) throw new Error('--head-sha 형식 오류')
   const known = String(process.env.KNOWN_SECRETS ?? '').split('\n').map((s) => s.trim()).filter(Boolean)
@@ -253,8 +300,15 @@ export async function main(argv) {
   }
   const token = await appToken()
   try {
+    if (a.fixPr) {   // 독립 검증 지적 수정: 새 PR이 아니라 원래 PR 브랜치에 커밋(게이트가 새 커밋을 다시 검증)
+      const target = await gh(token, 'GET', `repos/${a.repo}/pulls/${a.fixPr}`)
+      const bad = fixTargetProblem(target, a); if (bad) { console.log(`::error title=수정 대상 거절::${bad}`); return { ok: false, problems: [bad] } }
+      const pushed = commitAndPush(a, token, meta.message)
+      console.log(`PR #${a.fixPr} 브랜치에 수정 커밋 올림: ${pushed.slice(0, 7)}`)
+      return { ok: true, problems: [], pushed }
+    }
     const pushed = commitAndPush(a, token, meta.message)
-    const pr = await gh(token, 'POST', `repos/${a.repo}/pulls`, prRequest(a, readDraft(a.out, 'pr-title.txt'), text))
+    const pr = await gh(token, 'POST', `repos/${a.repo}/pulls`, prRequest(a, readDraft(a.out, 'pr-title.txt'), withItemLine(text, a.item)))
     console.log(`PR 만듦: #${pr.number}`)
     return { ok: true, problems: [], pushed, pr: pr.number }
   } finally {

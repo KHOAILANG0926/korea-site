@@ -7,7 +7,7 @@ on:
   pull_request_review:
     types: [submitted, dismissed]
   workflow_run:
-    workflows: [ci, vercel-deploy]
+    workflows: [ci, vercel-deploy, claude-task]   # claude-task = 독립 검증 실행 완료(통과 뒤 승인 요청·실패 뒤 재요청·보류를 바로 판정)
     types: [completed]
   workflow_dispatch:
 concurrency:

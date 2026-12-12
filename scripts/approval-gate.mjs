@@ -5,6 +5,7 @@
 // 승인 요청은 필수 검사가 모두 통과한 뒤에만 한다. 변경 내용을 못 받은 것은 위험이 아니라 대기다(승인 요청 아님). 새 승인 시스템은 없다(기존 GitHub Approve·ci·deploy).
 import { spawnSync } from 'node:child_process'
 import { readFileSync, existsSync } from 'node:fs'
+import { linkedIssues, itemKey } from './work-group.mjs'
 
 export const OWNER = 'KHOAILANG0926'
 const STATUS_WORKFLOW_PATH = /^\.github\/workflows\/status-[^/]*\.ya?ml$/
@@ -192,23 +193,103 @@ export function classify(files, ctx) {
   return { manual, pending }
 }
 
+/** 핵심 금지 패턴(추가된 줄만): 이전 검토에서 지적된 비밀키 취급 결함의 재유입을 막는다. 파일 이름 대조가 아니라 실제 코드 내용 검사다.
+ *  ① 환경변수 전체 복호화 조회 ② 키·토큰을 GITHUB_ENV로 모든 이후 단계에 전달 ③ 기존 Vercel 변수 삭제. 걸리면 승인 요청·병합을 막는다. */
+export const FORBIDDEN_PATTERNS = [
+  { re: /\/env\?[^"'\s]*decrypt=true/, why: '환경변수 전체 복호화 조회(decrypt=true) — 필요한 변수 한 건만 id로 조회' },
+  { re: /(key|token|secret)[^\n]*>>\s*"?\$\{?GITHUB_ENV|>>\s*"?\$\{?GITHUB_ENV[^\n]*(key|token|secret)/i, why: '키·토큰을 GITHUB_ENV로 전달(이후 모든 단계에 노출) — 단계 출력으로 필요한 단계에만' },
+  { re: /vercel(@\S+)?\s+env\s+(rm|remove)\b/, why: '기존 Vercel 변수 삭제 — 갱신은 env update' },
+]
+export function forbiddenFindings(files = []) {
+  const out = []
+  for (const f of files) {
+    if (/\.test\.[mc]?[jt]sx?$/.test(f.filename)) continue  // 시험 파일의 예시 문자열은 대상 아님(실제 코드·워크플로만)
+    for (const line of String(f.patch ?? '').split('\n')) {
+      if (!line.startsWith('+') || line.startsWith('+++') || /^\+\s*(#|\/\/)/.test(line)) continue
+      for (const p of FORBIDDEN_PATTERNS) if (p.re.test(line)) out.push(`${f.filename}: ${p.why}`)
+    }
+  }
+  return [...new Set(out)]
+}
+/** 같은 커밋에 승인 요청을 한 번만: 같은 내용(커밋 포함)이면 건너뜀, 다른 커밋이면 기존 댓글을 고침(새 알림 없음), 경합으로 생긴 중복 댓글은 지움. */
+export function approvalCommentAction(comments, body, marker = '<!-- approval-gate -->') {
+  const mine = comments.filter((c) => c.body?.startsWith(marker))
+  if (!mine.length) return { op: 'create', remove: [] }
+  const [first, ...dups] = mine
+  return { op: first.body === body ? 'skip' : 'update', id: first.id, remove: dups.map((d) => d.id) }
+}
+
+// ───── 독립 검증(개발과 분리): 개발 세션이 아닌 별도 검증관의 결과만 인정한다 ─────
+export const REVIEW_MARKER = '<!-- claude-fallback-review -->'   // JOBI claude-auto.yml 검토관과 같은 표시
+export const REVIEW_BOT = 'claude[bot]'                          // Claude GitHub App만(개발 세션·PR 작성 봇의 댓글은 인정하지 않음)
+export const CODEX_BOT = 'chatgpt-codex-connector[bot]'          // Codex는 Lee 계정의 `@codex review`에만 응답 — 응답이 있으면 거부권으로만 쓴다(통과 대체 아님: 요구사항 충족 판정이 없음)
+/** 독립 검증 결과 판정: 현재 PR 최신 커밋(headSha)과 같은 커밋의 결과만 유효하다. 코드가 바뀌어 커밋이 달라지면 이전 결과는 stale(무효)이다.
+ *  pass = 지적 0건 + 최초 요구사항 충족 / fail = 지적 있음·요구사항 미충족·Codex 지적 / stale = 이전 커밋 결과만 있음 / missing = 결과 없음. */
+export function independentReview({ comments = [], codexReviews = [], codexComments = [], headSha }) {
+  const recs = comments.filter((c) => c.user?.login === REVIEW_BOT && String(c.body ?? '').startsWith(REVIEW_MARKER)).map((c) => {
+    const l = String(c.body).split('\n').map((x) => x.trim())
+    return { sha: (l[1] ?? '').replace(/^sha:\s*/, ''), findings: Number((l[2] ?? '').match(/^findings:\s*(\d+)$/)?.[1] ?? NaN), req: (l[3] ?? '').match(/^requirements:\s*(met|unmet)$/)?.[1] ?? null, body: String(c.body) }
+  })
+  const codexVeto = codexComments.some((c) => c.user?.login === CODEX_BOT && c.commit_id === headSha && /\bP[12]\b/.test(String(c.body ?? ''))) || codexReviews.some((r) => r.user?.login === CODEX_BOT && r.commit_id === headSha && r.state === 'CHANGES_REQUESTED')
+  const mine = recs.filter((r) => r.sha === headSha).pop()
+  if (codexVeto) return { status: 'fail', why: 'Codex 지적(P1·P2)이 현재 커밋에 있음' }
+  if (!mine) return recs.length ? { status: 'stale', why: '코드가 바뀌어 이전 커밋의 독립 검증 결과가 무효 — 현재 커밋 재검증 필요' } : { status: 'missing', why: '독립 검증 결과 없음' }
+  if (!Number.isFinite(mine.findings) || !mine.req) return { status: 'fail', why: '독립 검증 결과 형식 오류' }
+  if (mine.req === 'unmet') return { status: 'fail', why: '최초 요구사항 미충족(독립 검증 판정)' }
+  if (mine.findings > 0) return { status: 'fail', why: `독립 검증 지적 ${mine.findings}건` }
+  return { status: 'pass', why: '독립 검증 통과(지적 0건·요구사항 충족)' }
+}
+/** 독립 검증 실행 요청 계획(커밋당): 결과가 없을 때만. 요청마다 표시 댓글 `<!-- review-requested:커밋:n -->`을 남겨 같은 커밋을 반복 요청하지 않고,
+ *  요청한 검증 실행이 끝났는데 결과가 없으면(실패) 한 번만 다시 요청하며, 2번 실패하면 이 PR만 보류(blocked)한다. runs = 이름 `독립 검증 PR #N`의 실행들. */
+export function reviewRequestPlan({ comments = [], runs = [], sha }) {
+  const marks = comments.filter((c) => String(c.body ?? '').startsWith(`<!-- review-requested:${sha}:`))
+  if (!marks.length) return { action: 'request', attempt: 1 }
+  const last = marks[marks.length - 1]
+  const since = runs.filter((r) => String(r.created_at ?? '') >= String(last.created_at ?? ''))
+  const finished = since.filter((r) => r.status === 'completed')
+  if (!finished.length) return { action: 'wait', attempt: marks.length }
+  return marks.length < 2 ? { action: 'request', attempt: marks.length + 1 } : { action: 'blocked', attempt: marks.length, cause: finished.at(-1).conclusion ?? 'unknown' }
+}
+/** 작업 그룹 체크리스트에 독립 검증 지적 수정 항목을 둔다: 지적이 있으면 추가(같은 PR·커밋은 한 번만, 앞 커밋의 미완료 수정 항목은 새 커밋으로 대체 표시),
+ *  이미 수정 시도가 2번 있었는데 또 실패하면 새 항목을 `(대기: 외부 · 반복 실패 보류)`로 두어 큐가 더 집지 않고(이 PR만 보류, 다른 항목은 계속), 통과하면 완료 표시. */
+export function syncFixItem(body, pr, sha7, status) {
+  const b = String(body ?? ''); const label = `PR #${pr} 독립 검증 지적 수정`
+  if (status === 'fail') {
+    if (b.includes(`${label}(${sha7})`)) return b
+    const prior = b.split('\n').filter((l) => /^\s*[-*]\s+\[.\]/.test(l) && l.includes(`${label}(`)).length
+    const lines = b.split('\n').map((l) => (l.includes(`${label}(`) && /\[ \]/.test(l) && !/대기:/.test(l) ? l.replace('[ ]', '[x]') + ' — 새 커밋으로 대체(자동 기록)' : l))
+    const held = prior >= 2 ? ' (대기: 외부 · 반복 실패 보류: 독립 검증)' : ''
+    return `${lines.join('\n').replace(/\n*$/, '\n')}- [ ] ${label}(${sha7}) — 검증 댓글의 지적·미충족 요구사항을 고쳐 같은 PR에 반영${held}\n`
+  }
+  if (status === 'pass') return b.split('\n').map((l) => (l.includes(label) && /\[ \]/.test(l) ? l.replace('[ ]', '[x]') + ' — 재검증 통과(자동 기록)' : l)).join('\n')
+  return b
+}
+
 /** 판정. checks = 이름 → 결론. 승인 요청(askLee)은 필수 검사가 모두 통과한 뒤에만. */
-export function decide({ files, labels = [], draft = false, approvedAtHead = false, checks = {}, required = ['checks', 'deploy'], ctx }) {
+export function decide({ files, labels = [], draft = false, approvedAtHead = false, checks = {}, required = ['checks', 'deploy'], ctx, review = { status: 'missing', why: '독립 검증 결과 없음' } }) {
   const { manual, pending } = classify(files, ctx)
   if (labels.includes('needs-lee')) manual.push({ n: 0, why: '`needs-lee` 라벨(Lee 결정 대기)' })
   const needsLee = manual.length > 0
   const failed = required.filter((r) => checks[r] && checks[r] !== 'success' && checks[r] !== 'pending')
   const waiting = required.filter((r) => !checks[r] || checks[r] === 'pending')
   const checksGreen = !failed.length && !waiting.length
-  const askLee = needsLee && !approvedAtHead && checksGreen && !pending.length
+  // 핵심 금지 패턴이 추가된 PR은 승인 요청·병합을 모두 막는다(필수 검사 통과와 별도 판정).
+  const forbidden = forbiddenFindings(files)
+  // 승인 대상 PR은 독립 검증 통과가 있어야만 승인 요청·병합한다(필수 검사 통과와 별도 판정, 현재 커밋 기준).
+  const reviewOk = !needsLee || review.status === 'pass'
+  const askLee = needsLee && !approvedAtHead && checksGreen && !pending.length && !forbidden.length && reviewOk
   let state; let text
-  if (pending.length) { state = 'pending'; text = `판정 대기(승인 요청 아님): ${pending[0]}` }
+  if (forbidden.length) { state = 'failure'; text = `금지 패턴 — 승인 요청 차단: ${forbidden[0]}` }
+  else if (pending.length) { state = 'pending'; text = `판정 대기(승인 요청 아님): ${pending[0]}` }
   else if (failed.length) { state = 'failure'; text = `필수 검사 실패: ${failed.join(', ')} — 승인 요청 전에 고침` }
   else if (waiting.length) { state = 'pending'; text = `필수 검사 대기(통과 뒤 ${needsLee ? 'Lee Approve 요청' : '자동 병합'}): ${waiting.join(', ')}` }
+  else if (needsLee && review.status === 'fail') { state = 'failure'; text = `독립 검증 실패 — 승인 요청 차단·수정 후 재검증: ${review.why}` }
+  else if (needsLee && review.status === 'blocked') { state = 'failure'; text = `독립 검증 2회 실행 실패 — 이 PR만 보류(원인 확인 필요): ${review.why}` }
+  else if (needsLee && review.status !== 'pass') { state = 'pending'; text = `독립 검증 대기(승인 요청 전 필수): ${review.why}` }
   else if (needsLee && !approvedAtHead) { state = 'pending'; text = `Lee Approve 필요(${[...new Set(manual.map((m) => m.n))].join('·')}): ${manual[0].why}` }
   else { state = 'success'; text = needsLee ? 'Lee Approve 확인됨' : '승인 불필요(일반 변경) — 필수 검사 통과, 자동 병합' }
   const mergeable = state === 'success' && !draft
-  return { needsLee, askLee, manual, pending, state, text, mergeable, failed, waiting }
+  return { needsLee, askLee, manual, pending, state, text, mergeable, failed, waiting, forbidden, review }
 }
 
 // ---- 실행(워크플로) ----
@@ -217,7 +298,7 @@ const baseCtx = (repo, headSha) => ({
   readHead: (p) => headFiles.get(p) ?? null,
 })
 const headFiles = new Map()
-const API = 'https://api.github.com'
+const API = process.env.GH_API || 'https://api.github.com'
 async function gh(path, init = {}) {
   const r = await fetch(`${API}${path}`, { ...init, headers: { authorization: `Bearer ${process.env.GITHUB_TOKEN}`, accept: 'application/vnd.github+json', 'content-type': 'application/json', ...(init.headers ?? {}) } })
   if (!r.ok && !init.okStatus?.includes(r.status)) throw new Error(`${init.method ?? 'GET'} ${path} -> ${r.status}`)
@@ -238,24 +319,55 @@ async function evaluate(repo, number) {
   const approvedAtHead = leeApprovedAt(reviews, pr.head.sha, pr.user.login)
   const runs = (await gh(`/repos/${repo}/commits/${pr.head.sha}/check-runs?per_page=100`)).check_runs
   const checks = {}; for (const r of runs) checks[r.name] = r.status === 'completed' ? r.conclusion : 'pending'
-  const d = decide({ files, labels: pr.labels.map((l) => l.name), draft: pr.draft, approvedAtHead, checks, ctx: baseCtx(repo, pr.head.sha) })
-  return { pr, d }
+  // 독립 검증(현재 커밋 기준): 개발 세션이 아닌 검증관(claude[bot])의 결과 댓글 + Codex 지적(있으면)
+  const comments = await all(`/repos/${repo}/issues/${number}/comments`)
+  const codexComments = await all(`/repos/${repo}/pulls/${number}/comments`).catch(() => [])
+  let review = independentReview({ comments, codexReviews: reviews, codexComments, headSha: pr.head.sha })
+  let plan = { action: 'none' }
+  if (review.status === 'missing' || review.status === 'stale') {
+    const wr = await gh(`/repos/${repo}/actions/workflows/claude-task.yml/runs?event=workflow_dispatch&per_page=30`, { okStatus: [404] }).catch(() => null)
+    const runs = (wr?.workflow_runs ?? []).filter((r) => r.display_title === `독립 검증 PR #${number}`)
+    plan = reviewRequestPlan({ comments, runs, sha: pr.head.sha })
+    if (plan.action === 'blocked') review = { status: 'blocked', why: `검증 실행이 2번 실패(원인: ${plan.cause})` }
+  }
+  const d = decide({ files, labels: pr.labels.map((l) => l.name), draft: pr.draft, approvedAtHead, checks, ctx: baseCtx(repo, pr.head.sha), review })
+  return { pr, d, comments, plan }
 }
 
 export async function runPr(repo, number) {
   const e = await evaluate(repo, number); if (!e) return
-  const { pr, d } = e
+  const { pr, d, comments: cmts, plan } = e
+  const sha7 = pr.head.sha.slice(0, 7)
+  // 승인 요청 전에 독립 검증을 시작한다(필수 검사가 모두 통과하고 금지 패턴·판정 대기가 없을 때, 커밋당 한 번 — 결과가 없을 때만).
+  if (d.needsLee && !d.failed.length && !d.waiting.length && !d.forbidden.length && !d.pending.length && plan.action === 'request') {
+    const mk = await gh(`/repos/${repo}/issues/${number}/comments`, { method: 'POST', body: JSON.stringify({ body: `<!-- review-requested:${pr.head.sha}:${plan.attempt} -->\n독립 검증 요청(커밋 ${sha7}, ${plan.attempt}번째) — 개발 세션과 다른 검증관이 최초 요구사항과 실제 코드를 대조합니다. 통과해야 승인 요청이 나갑니다.` }) })
+    try { await gh(`/repos/${repo}/actions/workflows/claude-task.yml/dispatches`, { method: 'POST', body: JSON.stringify({ ref: 'master', inputs: { review_pr: String(number) } }) }) }
+    catch (err) { await gh(`/repos/${repo}/issues/comments/${mk.id}`, { method: 'DELETE', okStatus: [404] }); console.log(`PR #${number}: 독립 검증 시작 실패 — ${err.message}(다음 판정에서 다시)`) }
+  }
+  // 작업 그룹 연결: 독립 검증 지적이 있으면 같은 그룹 체크리스트에 수정 항목을 두고(큐가 이어받음), 재검증 통과하면 완료 표시.
+  if (d.needsLee && (d.review.status === 'fail' || d.review.status === 'pass')) {
+    for (const n of linkedIssues(pr.body)) {
+      const g = await gh(`/repos/${repo}/issues/${n}`, { okStatus: [404] }).catch(() => null)
+      if (!g || g.pull_request || !(g.labels ?? []).some((l) => l.name === 'work-group')) continue
+      const nb = syncFixItem(g.body, number, sha7, d.review.status)
+      if (nb !== g.body) {
+        await gh(`/repos/${repo}/issues/${n}`, { method: 'PATCH', body: JSON.stringify({ body: nb }) })
+        if (d.review.status === 'fail' && !(g.labels ?? []).some((l) => l.name === 'ai-task')) await gh(`/repos/${repo}/issues/${n}/labels`, { method: 'POST', body: JSON.stringify({ labels: ['ai-task'] }) })
+      }
+    }
+  }
   await gh(`/repos/${repo}/statuses/${pr.head.sha}`, { method: 'POST', body: JSON.stringify({ state: d.state, context: 'approval-gate', description: d.text.slice(0, 140) }) })
   // 승인 요청 댓글은 필수 검사가 모두 통과한 뒤에만(JOBI와 같은 순서). 그 전에는 요청하지 않는다.
   const marker = '<!-- approval-gate -->'
   let body = null
-  if (d.askLee) body = `${marker}\n**Lee Approve 필요** (현재 커밋 ${pr.head.sha.slice(0, 7)}, 필수 검사 통과)\n${d.manual.map((m) => `- ${m.n ? `${'①②③④⑤'[m.n - 1]} ` : ''}${m.why}`).join('\n')}\n\n_자동 판정(scripts/approval-gate.mjs, JOBI 승인 판정 방식)._`
+  if (d.askLee) body = `${marker}\n**Lee Approve 필요** (현재 커밋 ${pr.head.sha.slice(0, 7)}, 필수 검사 통과 + ${d.review.why})\n${d.manual.map((m) => `- ${m.n ? `${'①②③④⑤'[m.n - 1]} ` : ''}${m.why}`).join('\n')}\n\n_자동 판정(scripts/approval-gate.mjs, JOBI 승인 판정 방식)._`
+  else if (d.forbidden.length) body = `${marker}\n**승인 요청 차단 — 금지 패턴** (커밋 ${pr.head.sha.slice(0, 7)})\n${d.forbidden.map((m) => `- ${m}`).join('\n')}\n\n해당 줄을 고치면 다시 판정합니다.`
   else if (d.mergeable && !d.needsLee) body = `${marker}\n승인 불필요(일반 변경) — 필수 검사 통과, 자동 병합합니다.`
   if (body) {
-    const comments = await all(`/repos/${repo}/issues/${number}/comments`)
-    const mine = comments.find((c) => c.body?.startsWith(marker))
-    if (!mine) await gh(`/repos/${repo}/issues/${number}/comments`, { method: 'POST', body: JSON.stringify({ body }) })
-    else if (mine.body !== body) await gh(`/repos/${repo}/issues/comments/${mine.id}`, { method: 'PATCH', body: JSON.stringify({ body }) })
+    const act = approvalCommentAction(cmts, body, marker)
+    if (act.op === 'create') await gh(`/repos/${repo}/issues/${number}/comments`, { method: 'POST', body: JSON.stringify({ body }) })
+    else if (act.op === 'update') await gh(`/repos/${repo}/issues/comments/${act.id}`, { method: 'PATCH', body: JSON.stringify({ body }) })
+    for (const id of act.remove) await gh(`/repos/${repo}/issues/comments/${id}`, { method: 'DELETE', okStatus: [404] })
   }
   console.log(`PR #${number}: ${d.state} needsLee=${d.needsLee} askLee=${d.askLee} mergeable=${d.mergeable} failed=[${d.failed}] waiting=[${d.waiting}] — ${d.text}`)
   if (!d.mergeable) return
