@@ -17,10 +17,19 @@ const ago = (ms: number, lang: string) => { const m = Math.max(1, Math.round((Da
 export default function ListingBoard({ kinds, basePath, titleKey, variant }: { kinds: ListingKind[]; basePath: string; titleKey: TextKey; variant?: 'job' }) {
   const { t, language } = useI18n(); const nav = useNavigate(); const [searching, setSearching] = useState(false); const fav = useFavorites(); const kindOf = useKindDef(); const kindName = (k: string) => t(kindOf(k)?.labelKey ?? k)
   const [sp] = useSearchParams(); const k0 = sp.get('kind') as ListingKind | null
-  const [kind, setKind] = useState<ListingKind | ''>(k0 && kinds.includes(k0) ? k0 : ''); const [q, setQ] = useState(''); const [msg, setMsg] = useState(''); const [here, setHere] = useState<Coord | null>(null); const [city, setCity] = useState('')
+  const [kind, setKind] = useState<ListingKind | ''>(k0 && kinds.includes(k0) ? k0 : ''); const [q, setQ] = useState(''); const [msg, setMsg] = useState(''); const [here, setHere] = useState<Coord | null>(null); const [city, setCity] = useState(''); const [af, setAf] = useState<Record<string, string>>({})
   const items = useAsync((r) => r.listings({ kinds: kind ? [kind] : kinds, query: q }), [kind, q, kinds.join()])
   const all = items.data ?? []; const cities = [...new Set(all.map((l) => l.city).filter(Boolean))]
-  const inCity = city ? all.filter((l) => l.city === city) : all
+  const fields = kinds.length === 1 ? (kindOf(kinds[0])?.fields ?? []) : []
+  const optsOf = (key: string) => [...new Set(all.map((l) => String(l.attrs[key] ?? '')).filter(Boolean))]
+  const byAttr = all.filter((l) => fields.every((f) => !af[f.key] || String(l.attrs[f.key] ?? '') === af[f.key]))
+  const inCity = city ? byAttr.filter((l) => l.city === city) : byAttr
+  // 서비스별 칸(비자·기숙사 등)으로 거르는 선택 칸: 등록된 값이 있는 칸만 보인다.
+  const attrChips = fields.filter((f) => optsOf(f.key).length > 0).map((f) => (
+    <select key={f.key} className={`chip${af[f.key] ? ' on' : ''}`} value={af[f.key] ?? ''} data-testid={`filter-${f.key}`} aria-label={t(f.labelKey as TextKey)} onChange={(e) => setAf({ ...af, [f.key]: e.target.value })}>
+      <option value="">{t(f.labelKey as TextKey)}</option>{optsOf(f.key).map((o) => <option key={o} value={o}>{o}</option>)}
+    </select>
+  ))
   const shown = here ? sortByDistance(inCity, here) : inCity.map((l) => ({ ...l, km: null as number | null }))
   const nearby = () => { if (here) { setHere(null); return } navigator.geolocation?.getCurrentPosition((p) => setHere({ lat: p.coords.latitude, lng: p.coords.longitude }), () => setMsg(t('geo.denied'))) ?? setMsg(t('geo.denied')) }
   if (variant === 'job') return (
@@ -37,6 +46,7 @@ export default function ListingBoard({ kinds, basePath, titleKey, variant }: { k
         <select className={`chip${city ? ' on' : ''}`} value={city} onChange={(e) => setCity(e.target.value)} aria-label={t('listing.city')}>
           <option value="">{t('listing.city')}</option>{cities.map((c) => <option key={c} value={c}>{c}</option>)}
         </select>
+        {attrChips}
         {'geolocation' in navigator && <button type="button" className={`chip${here ? ' on' : ''}`} data-testid="listing-nearby" onClick={nearby}>📍 {t('geo.nearby')}</button>}
       </div>
       <div className="jb-count"><b data-testid="listing-count">{shown.length} {t('listing.unit')}</b><span>{here ? t('geo.nearby') : t('listing.latest')} ▾</span></div>
