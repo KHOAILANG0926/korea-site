@@ -6,7 +6,7 @@ import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 // @ts-expect-error mjs
-import { parseChecklist, evaluate, verdict, linkedIssues, tickMergedPr, tickOps, splitDecision, groupLinkProblems, pathsOverlap, itemKey, tickItem, linkedItem } from './work-group.mjs'
+import { parseChecklist, evaluate, verdict, linkedIssues, tickMergedPr, tickOps, splitDecision, groupLinkProblems, pathsOverlap, itemKey, tickItem, linkedItem, fixAwaitingReview } from './work-group.mjs'
 // @ts-expect-error mjs
 import { endsWithPermissionAsk } from './ask-permission.mjs'
 
@@ -240,5 +240,20 @@ describe('같은 항목을 두 번 시작하지 않음·그룹 시작 표시 해
     const t = setup({ issues: [grp(1, '- [ ] 일', ['work-group', 'ai-task-running']), { number: 5, title: '단순', body: '', state: 'open', labels: [{ name: 'ai-task-running' }] }], pulls: [] })
     t.run('release', '--issue', '1'); t.run('release', '--issue', '5')
     expect(t.st().issues[0].labels.map((l: { name: string }) => l.name)).not.toContain('ai-task-running'); expect(t.st().issues[1].labels.map((l: { name: string }) => l.name)).toContain('ai-task-running')
+  })
+})
+
+describe('수정 커밋이 올라간 지적 수정 항목은 재검증 대기', () => {
+  const text = 'PR #47 독립 검증 지적 수정(62c6565) — 지적 수정'
+  it('끝 커밋이 바뀌었으면 재검증 대기(true), 같으면 아직 수정 필요(false), PR이 안 열려 있으면 false', () => {
+    expect(fixAwaitingReview(text, new Map([[47, 'a1b2c3d4e5']]))).toBe(true)
+    expect(fixAwaitingReview(text, new Map([[47, '62c6565f00']]))).toBe(false)
+    expect(fixAwaitingReview(text, new Map())).toBe(false)
+    expect(fixAwaitingReview('다른 항목', new Map([[47, 'a1']]))).toBe(false)
+  })
+  it('evaluate: 재검증 대기 항목은 순차(serial)로 빠져 큐가 중복 시작하지 않음', () => {
+    const items = parseChecklist('- [ ] ' + text)
+    const r = evaluate(items, { prHeads: new Map([[47, 'a1b2c3d4e5']]) })
+    expect(r.serial.length).toBe(1); expect(r.exec.length).toBe(0)
   })
 })

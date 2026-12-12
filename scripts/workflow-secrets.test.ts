@@ -30,5 +30,12 @@ describe('독립 검증 장치가 워크플로·게이트에 실제로 연결', 
     expect(review).not.toMatch(/git fetch[^\n]*head_sha/); expect(review).toMatch(/uses: actions\/checkout@v4\n\s+with:\n\s+ref: \$\{\{ steps\.guard\.outputs\.head_sha \}\}/); expect(review).toContain('master-CLAUDE.md')
   })
   it('수정은 원래 PR 브랜치에(fix_pr), 큐 PR 본문 항목 키와 그룹 시작 표시 해제가 연결', () => { expect(t).toContain('fix_pr'); expect(t).toContain('--fix-pr'); expect(t).toContain('--item'); expect(t).toContain('work-group.mjs release') })
+  it('큐 작업: master 체크아웃 → 기준 사본 보관 → (수정이면) PR 끝 커밋 체크아웃 순서, 게시 잡은 인증 checkout(git fetch·worktree 없음)', () => {
+    const task = t.slice(t.indexOf('\n  claude-task:'), t.indexOf('\n  task-publish:'))
+    const a = task.indexOf('git archive HEAD scripts'), b = task.indexOf("steps.fix.outputs.sha != ''")
+    expect(a).toBeGreaterThan(0); expect(b).toBeGreaterThan(a); expect(task).not.toContain('trusted-src')
+    const pub = t.slice(t.indexOf('\n  task-publish:'), t.indexOf('\n  review:'))
+    expect(pub).toMatch(/path: pr/); expect(pub).not.toMatch(/git fetch|git worktree/)
+  })
   it('승인 게이트가 검증을 부르는 워크플로 권한(actions: write)을 가짐', () => expect(readFileSync(join(DIR, 'approval-gate.yml'), 'utf8')).toMatch(/actions: write/))
 })

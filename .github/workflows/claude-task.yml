@@ -190,23 +190,25 @@ jobs:
           ref=$(echo "$pr" | jq -r .head.ref)
           [ "$(echo "$pr" | jq -r .state)" = open ] && [ "$(echo "$pr" | jq -r .head.repo.full_name)" = "$GITHUB_REPOSITORY" ] && [[ "$ref" == claude/* ]] || { echo "::error::수정 대상 PR이 열린 같은 저장소의 claude/ 브랜치가 아님"; exit 1; }
           echo "sha=$(echo "$pr" | jq -r .head.sha)" >> "$GITHUB_OUTPUT"; echo "ref=$ref" >> "$GITHUB_OUTPUT"
-      - name: 기준(master) 도구 사본 꺼내기
+      - name: 기준(master) 체크아웃
         uses: actions/checkout@v4
         with:
           ref: ${{ github.event.repository.default_branch }}
-          path: trusted-src
           persist-credentials: false
-      - name: 저장소 체크아웃 (기본 master, 수정이면 대상 PR 브랜치 끝)
+      - name: 기준 사본(검사 도구)을 작업 폴더 밖으로
+        run: |
+          rm -rf "$RUNNER_TEMP/trusted" && mkdir -p "$RUNNER_TEMP/trusted" && git archive HEAD scripts | tar -C "$RUNNER_TEMP/trusted" -x && chmod -R a-w "$RUNNER_TEMP/trusted"
+      - name: 수정이면 대상 PR 브랜치 끝 커밋으로 체크아웃 (이미 git 저장소 위에서 받으므로 기준 사본은 그대로)
+        if: steps.fix.outputs.sha != ''
         uses: actions/checkout@v4
         with:
-          ref: ${{ steps.fix.outputs.sha || github.event.repository.default_branch }}
+          ref: ${{ steps.fix.outputs.sha }}
           persist-credentials: false
-      - name: 기준 사본(검사 도구)·초안 폴더
+      - name: 초안 폴더·작업 시작 커밋
         id: base
         run: |
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-          rm -rf "$RUNNER_TEMP/trusted" && mkdir -p "$RUNNER_TEMP/trusted" && git -C trusted-src archive HEAD scripts | tar -C "$RUNNER_TEMP/trusted" -x && chmod -R a-w "$RUNNER_TEMP/trusted"
-          rm -rf trusted-src .claude-out && mkdir .claude-out
+          rm -rf .claude-out && mkdir .claude-out
           docker pull -q node:22-bookworm >/dev/null
       - name: 상자에 의존성 미리 설치 (기준 브랜치 package 파일로, Claude 전에)
         run: bash "$RUNNER_TEMP/trusted/scripts/sandbox-run.sh" install . > "$RUNNER_TEMP/install.log" 2>&1 || { echo "::error::상자 설치 실패"; tail -5 "$RUNNER_TEMP/install.log"; exit 1; }
@@ -333,6 +335,13 @@ jobs:
         with:
           name: claude-result-task
           path: ${{ runner.temp }}/claude-result
+      - name: 작업 시작 커밋 받기 (비공개 저장소라 인증 포함 checkout — 수정이면 PR 브랜치 끝 커밋)
+        if: steps.dl.outcome == 'success'
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.claude-task.outputs.base }}
+          path: pr
+          persist-credentials: false
       - name: 검증 후 새 브랜치·PR 또는 대상 PR 브랜치에 수정 커밋 (Claude가 시작한 커밋에 반영, 반영 대상은 데이터 폴더)
         id: publish
         if: steps.dl.outcome == 'success'
@@ -345,8 +354,6 @@ jobs:
           FIX_REF: ${{ needs.claude-task.outputs.head_ref }}
         run: |
           set -o pipefail
-          git fetch -q --depth 50 origin "$BASE" 2>/dev/null || git fetch -q origin
-          git worktree add -q --detach pr "$BASE"
           ref="claude/task-$GITHUB_RUN_ID"; [ -n "$FIX_PR" ] && ref="$FIX_REF"
           args=(--repo "$GITHUB_REPOSITORY" --out "$RUNNER_TEMP/claude-result" --head-sha "$BASE" --head-ref "$ref" --workdir pr)
           [ "$DRAFT" = true ] && args+=(--draft); [ -n "$ISSUE" ] && args+=(--issue "$ISSUE"); [ -n "$ITEM" ] && args+=(--item "$ITEM"); [ -n "$FIX_PR" ] && args+=(--fix-pr "$FIX_PR")

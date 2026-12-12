@@ -37,17 +37,25 @@ export function parseChecklist(body = '') {
   return items
 }
 
+/** `PR #N 독립 검증 지적 수정(sha7)` 항목이 재검증 대기인지: 대상 PR의 지금 끝 커밋이 항목을 만든 커밋(sha7)과 다르면 수정 커밋이 이미 올라간 것이다(게이트가 새 커밋을 재검증하고 통과하면 항목을 완료 표시, 또 실패하면 새 항목으로 대체). prHeads = 열린 PR 번호 → 끝 커밋. */
+export function fixAwaitingReview(text, prHeads) {
+  const m = String(text).match(/PR #(\d+) 독립 검증 지적 수정\(([0-9a-f]{7})\)/)
+  if (!m) return false
+  const head = prHeads.get(Number(m[1]))
+  return Boolean(head) && !head.startsWith(m[2])
+}
 /** 두 경로가 같거나 한쪽이 다른 쪽의 하위 폴더인지. */
 export const pathsOverlap = (a, b) => { const x = a.replace(/\/+$/, ''), y = b.replace(/\/+$/, ''); return x === y || x.startsWith(`${y}/`) || y.startsWith(`${x}/`) }
 
 /** resolved(ref) = 그 PR이 병합·이슈가 닫힘. busyPaths = 열린 PR이 지금 고치는 파일들 — 범위가 겹치는 실행 가능 항목은 순차(serial)로 미룬다. */
-export function evaluate(items, { resolved = () => false, busyPaths = [], inFlight = new Set() } = {}) {
+export function evaluate(items, { resolved = () => false, busyPaths = [], inFlight = new Set(), prHeads = null } = {}) {
   const r = { exec: [], waiting: [], done: [], ongoing: [], ops: [], serial: [] }
   for (const it of items) {
     if (it.ongoing) r.ongoing.push(it)
     else if (it.done) r.done.push(it)
     else if (it.wait?.kind === '운영') r.ops.push(it)  // 운영 검사 성공이 채우는 항목 — 막힌 것도 실행 가능한 것도 아니다(운영 검증 단계 자체)
     else if (it.wait && !(it.wait.ref && resolved(it.wait.ref))) r.waiting.push(it)
+    else if (prHeads && fixAwaitingReview(it.text, prHeads)) r.serial.push(it)   // 수정 커밋이 이미 올라가 재검증을 기다리는 지적 수정 항목 — 같은 지적으로 또 시작하지 않는다
     else if (inFlight.has(itemKey(it.text))) r.serial.push(it)   // 이 항목을 이미 수행 중인 열린 PR(본문 `작업 항목: 키`)이 있음 — 같은 일을 또 시작하지 않는다
     else if (it.scope?.length && it.scope.some((sc) => busyPaths.some((bp) => pathsOverlap(sc, bp)))) r.serial.push(it)
     else r.exec.push(it)
@@ -189,7 +197,7 @@ export function groupState(repo, issue, mergedNow = null) {
   const items = parseChecklist(issue.body)
   const hasScope = items.some((i) => !i.done && i.scope?.length)
   const prs = openPrList(repo, mergedNow)
-  const ev = evaluate(items, { resolved: refResolvedFactory(repo, mergedNow), busyPaths: hasScope ? busyPathsOf(repo, prs) : [], inFlight: new Set(prs.map((p) => linkedItem(p.body)).filter(Boolean)) })
+  const ev = evaluate(items, { resolved: refResolvedFactory(repo, mergedNow), busyPaths: hasScope ? busyPathsOf(repo, prs) : [], inFlight: new Set(prs.map((p) => linkedItem(p.body)).filter(Boolean)), prHeads: new Map(prs.map((p) => [p.number, p.head?.sha ?? ''])) })
   const failing = failingPrs(repo, issue.number)
   return { items, ev, failing, execCount: ev.exec.length + failing.length + (items.length === 0 ? 1 : 0) }
 }
