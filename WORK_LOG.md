@@ -1,5 +1,13 @@
 # WORK_LOG (최근 10개만, 장기 이력은 git)
 
+## 2026-12-12 — 검증 뒤 승인 게이트 재판정 (그룹 #41)
+- 요청: PR #56·#57에서 독립 검증이 통과했는데 게이트 상태가 `독립 검증 결과 없음`에 머문 결함 수정.
+- 원인 [직접 확인 — 실행 기록 30건 대조]: 게이트가 GITHUB_TOKEN으로 시작한 claude-task 실행은 끝나도 workflow_run을 깨우지 않는다(봇이 시작한 실행 뒤 게이트 0번, 사람 토큰이 시작한 실행 4번은 1~2초 안에 게이트 실행).
+- 변경: `claude-task.yml`에 `review-gate` 잡(검증 실행이 끝나면 결과와 상관없이 approval-gate를 workflow_dispatch로 한 번 부름, 권한 actions: write 하나, 저장소 받지 않음). 시험 `workflow-secrets.test.ts`.
+- 지운 것/합친 것: 없음 — 기존 workflow_run 연결은 사람 토큰이 시작한 실행에서 동작하므로 그대로 둠.
+- 검증: vitest·typecheck·build 통과. 실제 동작은 병합 뒤 다음 승인 대상 PR에서 확인.
+- 남은 문제: 없음.
+
 ## 2026-12-12 — 봇 병합 뒤 DB 적용 자동 시작 (그룹 #41)
 - 요청: 첫 관리자 지정 PR #56 진행 중 발견 — 병합됐는데 migrations-apply가 시작되지 않음.
 - 원인: approval-gate가 GITHUB_TOKEN으로 병합하면 push 트리거가 돌지 않는다. 배포(vercel-deploy)만 직접 부르고 DB 적용은 부르지 않았다.
