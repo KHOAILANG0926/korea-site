@@ -14,7 +14,10 @@
 수집기 | INGEST_TOKEN=열쇠 node scripts/crawl/send.mjs
 ```
 (파일을 남기지 않는 파이프 방식을 권장. 파일 경로를 줘도 된다.)
-결과: `받음 N건 → 등록 N건, 제외 {이유: 건수}` 한 줄. 열쇠는 파일·저장소에 적지 않고 실행할 때만 환경변수로 준다.
+결과: `받음 N건 → 등록 N건(공개 N·숨김 N), 제외 {이유: 건수}` 한 줄. 열쇠는 파일·저장소에 적지 않고 실행할 때만 환경변수로 준다.
+
+## 실행(GitHub Actions — 열쇠를 아는 사람이 없어도 됨)
+`scripts/crawl/items/<이름>.json`(위 항목 모양의 배열)을 master에 넣고 `ingest-send` 워크플로를 수동 실행(입력 `name` = 파일 이름)한다. 워크플로가 Vercel 운영 변수 `INGEST_TOKEN` 한 건만 읽어 같은 `send.mjs`로 보낸다(값은 출력하지 않음). 결과 한 줄은 실행 요약에 남는다.
 
 ## 대표님 설정(1회)
 Vercel korea-site 프로젝트 환경변수(Production)에 2개 추가: `INGEST_TOKEN`(아무도 모르는 긴 임의 문자열), `INGEST_OWNER_ID`(등록자로 쓸 관리자 프로필 id). `SUPABASE_SERVICE_ROLE_KEY`는 이미 있음. 막고 싶으면 `INGEST_TOKEN`만 바꾸면 된다.

@@ -42,6 +42,28 @@ describe('Vercel 변수는 필요한 하나만 복호화', () => {
   it('vercel pull(변수 전체를 파일로 받음)을 큐 워크플로에 쓰지 않음', () => { expect(readFileSync(join(DIR, 'claude-task.yml'), 'utf8')).not.toMatch(/vercel(@\S+)?\s+pull/) })
 })
 
+describe('수집 항목 보내기(ingest-send): 수집 열쇠는 한 건만 읽어 보내기 단계 하나에만', () => {
+  const t = readFileSync(join(DIR, 'ingest-send.yml'), 'utf8')
+  it('수동 실행·master 전용·읽기 권한만', () => {
+    expect(t).toMatch(/^on:\n  workflow_dispatch:/m); expect(t).not.toMatch(/^  (push|pull_request|pull_request_target|schedule):/m)
+    expect(t).toContain("if: github.ref == 'refs/heads/master'")
+    expect(t.match(/^\s+[a-z-]+: (?:write|read)\s*$/gm)?.map((l) => l.trim())).toEqual(['contents: read'])
+  })
+  it('열쇠: 목록은 복호화 없이 id만, 값은 id 한 건 조회 · vercel pull·GITHUB_ENV 전달 없음 · 값 가림', () => {
+    expect(t).toMatch(/projects\/korea-site\/env\?teamId=/); expect(t).toMatch(/projects\/korea-site\/env\/\$eid\?teamId=/)
+    expect(t).not.toMatch(/vercel(@\S+)?\s+pull|GITHUB_ENV/); expect(t).toContain('echo "::add-mask::$k"')
+  })
+  it('VERCEL_TOKEN은 열쇠 확보 단계에만, 수집 열쇠는 보내기 단계에만, 다른 비밀값 없음', () => {
+    expect(t.match(/secrets\.[A-Z_]+/g)).toEqual(['secrets.VERCEL_TOKEN'])
+    expect(t.match(/steps\.key\.outputs\.key/g)).toHaveLength(1)
+    const send = t.slice(t.indexOf('- name: 등록 입구로 보내기')); expect(send).toContain('INGEST_TOKEN: ${{ steps.key.outputs.key }}'); expect(send).toContain('node scripts/crawl/send.mjs "$FILE"'); expect(send).not.toContain('VERCEL_TOKEN')
+  })
+  it('입력값은 env로만 받고 이름 모양을 검사(실행 줄에 표현식 없음)', () => {
+    expect(stepRun(t, '항목 파일 확인')).toContain("grep -qE '^[a-z0-9][a-z0-9-]{0,60}$'")
+    for (const n of ['항목 파일 확인', '수집 열쇠 확보', '등록 입구로 보내기']) expect(stepRun(t, n)).not.toContain('${{')
+  })
+})
+
 describe('독립 검증 장치가 워크플로·게이트에 실제로 연결', () => {
   const t = readFileSync(join(DIR, 'claude-task.yml'), 'utf8')
   it('검증 잡은 읽기 전용(쓰기 토큰·id-token 없음)이고 게시는 별도 잡(claude 앱 토큰)', () => {
