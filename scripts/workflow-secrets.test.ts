@@ -41,13 +41,31 @@ describe('독립 검증 장치가 워크플로·게이트에 실제로 연결', 
     expect(t).toContain('CLAUDE_RESULT: ${{ needs.claude-task.result }}'); expect(t).toContain('[ "$CLAUDE_RESULT" != success ]')
     expect(t).toContain('cp "$RUNNER_TEMP/master-CLAUDE.md" CLAUDE.md')
   })
-  it('vercel-deploy: 배포 열쇠는 단계별로만 — 빌드 단계·잡 전체 env에는 없음, checkout은 토큰을 남기지 않음(claude/ 브랜치 코드가 빌드에서 열쇠를 못 읽음)', () => {
+  describe('vercel-deploy 격리: 브랜치 코드가 실행되는 잡과 배포 열쇠 잡이 분리', () => {
     const v = readFileSync(join(DIR, 'vercel-deploy.yml'), 'utf8')
-    const jobEnv = v.slice(v.indexOf('    env:'), v.indexOf('    steps:'))
-    expect(jobEnv).not.toContain('VERCEL_TOKEN')
-    const build = v.slice(v.indexOf('      - name: 빌드'), v.indexOf('      - name: 배포'))
-    expect(build).toContain('vercel@latest build'); expect(build).not.toContain('VERCEL_TOKEN')
-    expect(v).toMatch(/actions\/checkout@v4\n\s+with:\n\s+persist-credentials: false/)
+    const job = (name: string) => { const i = v.indexOf(`\n  ${name}:`); const rest = v.slice(i + 1); const m = rest.slice(1).search(/\n  [a-z-]+:\n/); return m < 0 ? rest : rest.slice(0, m + 1) }
+    it('build 잡(브랜치 코드 실행): 비밀값·열쇠 참조 없음, 읽기 권한만', () => {
+      const b = job('build'); expect(b).toContain('actions/checkout'); expect(b).not.toMatch(/secrets\.|VERCEL_TOKEN|--token/); expect(b).toContain('contents: read'); expect(b).not.toMatch(/write/)
+    })
+    it('열쇠를 쓰는 잡(prepare·deploy): 저장소를 체크아웃·설치·빌드하지 않음, 열쇠는 단계별로만(잡 env 아님)', () => {
+      for (const n of ['prepare', 'deploy']) {
+        const j = job(n); expect(j).not.toMatch(/uses: actions\/checkout|npm (ci|install)|CLI" build/); expect(j).toContain('VERCEL_TOKEN')
+        expect(j.slice(0, j.indexOf('    steps:'))).not.toContain('VERCEL_TOKEN')
+      }
+    })
+    it('prepare는 build로 공개 값(VITE_)만 넘기고, deploy는 결과물을 검증(링크·바깥 경로·크기)한 뒤 푼다', () => {
+      expect(job('prepare')).toContain("grep -E '^VITE_'")
+      const d = job('deploy'); expect(d).toContain('링크·특수 파일'); expect(d).toContain('output 밖 경로'); expect(d).toContain('419430400'); expect(d).toContain('--no-same-owner')
+    })
+    it('vercel CLI 버전 고정(@latest 금지), 쓰기 토큰은 master 전용 pickup 잡에만', () => {
+      expect(v).not.toContain('vercel@latest'); expect(v).toMatch(/VERCEL_CLI: vercel@\d+\.\d+\.\d+/)
+      expect(v.slice(0, v.indexOf('\njobs:'))).not.toMatch(/write/)
+      const pk = job('pickup'); expect(pk).toContain("github.ref_name == 'master'"); expect(pk).toContain('issues: write')
+      for (const n of ['prepare', 'build', 'deploy']) expect(job(n)).not.toMatch(/issues: write|actions: write|GITHUB_TOKEN/)
+    })
+    it('필수 검사 이름 deploy 유지, 순서 prepare → build → deploy → pickup', () => {
+      expect(job('deploy')).toContain('needs: [prepare, build]'); expect(job('build')).toContain('needs: prepare'); expect(job('pickup')).toContain('needs: deploy')
+    })
   })
   it('승인 게이트가 검증을 부르는 워크플로 권한(actions: write)을 가짐', () => expect(readFileSync(join(DIR, 'approval-gate.yml'), 'utf8')).toMatch(/actions: write/))
 })
