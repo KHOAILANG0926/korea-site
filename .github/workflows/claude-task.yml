@@ -131,7 +131,7 @@ jobs:
 
           ${ikey:+이번 작업 항목(이것 하나만 수행, 대기·보류 항목은 건드리지 않는다): [$ikey] $itext
           PR 설명 끝에 '작업 항목: $ikey' 한 줄을 적는다(병합되면 그 항목이 완료로 기록된다).}
-          ${fixpr:+이 항목은 PR #$fixpr 의 독립 검증 지적 수정이다: `gh pr view $fixpr --comments`로 claude[bot]의 검증 결과 댓글(지적·미충족 요구사항)을 읽고 그 지적만 고친다. 수정은 새 PR이 아니라 그 PR의 브랜치에 이어서 반영된다.}
+          ${fixpr:+이 항목은 PR #$fixpr 의 독립 검증 지적 수정이다: \`gh pr view $fixpr --comments\`로 claude[bot]의 검증 결과 댓글(지적·미충족 요구사항)을 읽고 그 지적만 고친다. 수정은 새 PR이 아니라 그 PR의 브랜치에 이어서 반영된다.}
 
           PR 설명 맨 끝에 'Closes #$n' 한 줄과 '작업 그룹: #N'(그룹 소속이면) 한 줄을 적는다(병합되면 이슈가 닫혀 큐가 다음 이슈로 넘어간다). 바꿀 코드·설정이 없으면 파일을 바꾸지 않는다 — HANDOFF.md·WORK_LOG.md만 바꾸는 PR은 만들지 않는다(게시 단계가 PR 없이 이슈에 안내만 남긴다). 지시가 CLAUDE.md 금지(운영 DB 직접 변경·삭제·보안 완화·.github 등)에 걸리면 고치지 말고 PR 설명에 이유만 남긴다."
           gh api -X POST "repos/$REPO/issues/$n/labels" -f 'labels[]=ai-task-running' >/dev/null

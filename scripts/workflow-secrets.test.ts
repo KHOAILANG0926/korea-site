@@ -47,6 +47,10 @@ describe('독립 검증 장치가 워크플로·게이트에 실제로 연결', 
     expect(review).toContain('contents: read'); expect(review).not.toMatch(/id-token|contents: write|pull-requests: write|issues: write/)
     expect(t.slice(t.indexOf('\n  review-publish:'))).toContain('id-token: write'); expect(t).toContain('claude-publish.mjs review')
   })
+  it('task-pickup의 큰따옴표 지시문 안 백틱은 이스케이프 — 아니면 셸이 gh pr view를 실행해 GraphQL 권한 오류로 착수 실패', () => {
+    const pickup = t.slice(t.indexOf('\n  task-pickup:'), t.indexOf('\n  claude-task:'))
+    expect(pickup.split('\n').filter((l) => !l.trim().startsWith('#')).join('\n').match(/(?<!\\)`/g)).toBeNull()
+  })
   it('실행 이름이 게이트가 찾는 이름과 같음 — 따옴표로 감싸 YAML 주석(" #")으로 잘리지 않음', () => {
     expect(t).toContain("format('독립 검증 PR #{0}', inputs.review_pr)")
     const line = t.split('\n').find((l) => l.startsWith('run-name:'))!
