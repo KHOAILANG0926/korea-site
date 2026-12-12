@@ -173,7 +173,7 @@ jobs:
             | jq -r '[.envs[]? | select(.key=="ANTHROPIC_API_KEY" and (.target|index("production")))][0].id // empty')
           [ -n "$eid" ] || { echo "::error::Vercel 운영 변수 ANTHROPIC_API_KEY를 찾지 못함"; exit 1; }
           k=$(curl -sS -H "Authorization: Bearer $VERCEL_TOKEN" "$api/v1/projects/korea-site/env/$eid?teamId=$VERCEL_ORG_ID" | jq -r '.value // empty' | tr -d '[:space:]')
-          [ -n "$k" ] || { echo "::error::Vercel 운영 변수 ANTHROPIC_API_KEY를 읽지 못했거나 비어 있음"; exit 1; }
+          [ -n "$k" ] || { echo "::error::Vercel 운영 변수 ANTHROPIC_API_KEY를 읽지 못했거나 비어 있음 — Sensitive 변수는 Vercel이 값을 돌려주지 않습니다. GitHub Secrets에 ANTHROPIC_API_KEY(또는 CLAUDE_CODE_OAUTH_TOKEN)를 넣어 주세요"; exit 1; }
           echo "::add-mask::$k"
           # GITHUB_ENV가 아니라 이 단계의 출력으로만 넘긴다 — Claude 단계 한 곳만 받는다(다른 단계에는 전달되지 않음).
           echo "key=$k" >> "$GITHUB_OUTPUT"
@@ -412,7 +412,7 @@ jobs:
           eid=$(curl -sS -H "Authorization: Bearer $VERCEL_TOKEN" "$api/v10/projects/korea-site/env?teamId=$VERCEL_ORG_ID" | jq -r '[.envs[]? | select(.key=="ANTHROPIC_API_KEY" and (.target|index("production")))][0].id // empty')
           [ -n "$eid" ] || { echo "::error::Vercel 운영 변수 ANTHROPIC_API_KEY를 찾지 못함"; exit 1; }
           k=$(curl -sS -H "Authorization: Bearer $VERCEL_TOKEN" "$api/v1/projects/korea-site/env/$eid?teamId=$VERCEL_ORG_ID" | jq -r '.value // empty' | tr -d '[:space:]')
-          [ -n "$k" ] || { echo "::error::Vercel 운영 변수 ANTHROPIC_API_KEY를 읽지 못했거나 비어 있음"; exit 1; }
+          [ -n "$k" ] || { echo "::error::Vercel 운영 변수 ANTHROPIC_API_KEY를 읽지 못했거나 비어 있음 — Sensitive 변수는 Vercel이 값을 돌려주지 않습니다. GitHub Secrets에 ANTHROPIC_API_KEY(또는 CLAUDE_CODE_OAUTH_TOKEN)를 넣어 주세요"; exit 1; }
           echo "::add-mask::$k"
           echo "key=$k" >> "$GITHUB_OUTPUT"
       - name: 기준 사본(검증 도구·규정)을 작업 폴더 밖으로 (PR 쪽 CLAUDE.md는 검증 기준으로 쓰지 않는다)

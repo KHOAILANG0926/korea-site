@@ -71,5 +71,10 @@ describe('독립 검증 장치가 워크플로·게이트에 실제로 연결', 
       expect(job('deploy')).toContain('needs: [prepare, build]'); expect(job('build')).toContain('needs: prepare'); expect(job('pickup')).toContain('needs: deploy')
     })
   })
+  it('Sensitive 변수(Vercel이 값을 안 돌려줌) 안내: ingest-setup은 owner_id 입력 경로, claude-task는 GitHub Secrets 안내', () => {
+    const i = readFileSync(join(DIR, 'ingest-setup.yml'), 'utf8')
+    expect(i).toContain('owner_id'); expect(i).toContain('[SENSITIVE]'); expect(i).toMatch(/\[0-9a-fA-F\]\{8\}-/)
+    expect(t).toContain('Sensitive 변수는 Vercel이 값을 돌려주지 않습니다')
+  })
   it('승인 게이트가 검증을 부르는 워크플로 권한(actions: write)을 가짐', () => expect(readFileSync(join(DIR, 'approval-gate.yml'), 'utf8')).toMatch(/actions: write/))
 })
