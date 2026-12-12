@@ -34,11 +34,17 @@ function startLife(root: HTMLDivElement, say: (k: string) => string, reduce: boo
   if (reduce) return () => { alive = false; ro?.disconnect(); ps.forEach((p) => p.el.remove()) }
 
   const goTo = (p: P, x: number, y: number, cb: () => void) => { p.tx = x; p.ty = y; p.cb = cb; p.state = 'walk' }
-  const bubble = (p: P, text: string) => {
+  const bubble = (p: P, text: string, left = false, up = 0) => {
     const d = depth(p.y, p.y0); const b = document.createElement('span'); b.className = 'hp-bub'; b.textContent = text
-    b.style.fontSize = `${Math.min(22, 10.5 / Math.max(.35, d))}px`; p.inner.appendChild(b); later(() => b.remove(), 3300)
+    if (left) b.style.setProperty('--bx', '-85%'); if (up) b.style.marginBottom = `${1.6 + up}em`; b.style.fontSize = `${Math.min(22, 10.5 / Math.max(.35, d))}px`; p.inner.appendChild(b); b.style.animationDuration = '2.2s'; later(() => b.remove(), 2300)
   }
-  const speak = (p: P) => bubble(p, say(SAY_KEYS[Math.floor(Math.random() * SAY_KEYS.length)]))
+  // 같은 곳에서 말풍선이 겹치지 않게: 혼자 하는 말은 가까이 말풍선이 있으면 건너뛰고, 동시에 최대 4개만 띄운다.
+  const live: { p: P; until: number }[] = []
+  const speak = (p: P, chat = false, left = false, up = 0) => {
+    const n = Date.now(); while (live.length && live[0].until < n) live.shift()
+    if (live.length >= 3 || (!chat && live.some((l) => l.p !== p && Math.hypot(l.p.x - p.x, (l.p.y - p.y) * 1.6) < 160))) return
+    live.push({ p, until: n + 2300 }); bubble(p, say(SAY_KEYS[Math.floor(Math.random() * SAY_KEYS.length)]), left, up)
+  }
 
   function chainStep(p: P) {
     const c = p.chain as Pt[]
@@ -57,8 +63,8 @@ function startLife(root: HTMLDivElement, say: (k: string) => string, reduce: boo
   function chatNow(a: P, b: P, t: number) {
     a.state = b.state = 'chat'; a.tx = b.tx = null; a.cb = b.cb = null; a.cool = b.cool = t + 22
     a.face = a.x <= b.x ? 1 : -1; b.face = a.face === 1 ? -1 : 1
-    speak(a); later(() => speak(b), 1300); later(() => speak(a), 2900)
-    later(() => { a.state = b.state = 'idle'; plan(a); plan(b) }, 4300)
+    const aLeft = a.x > b.x; speak(a, true, aLeft); later(() => speak(b, true, !aLeft), 2400); later(() => speak(a, true, aLeft), 4800)
+    later(() => { a.state = b.state = 'idle'; plan(a); plan(b) }, 7000)
   }
 
   function step(p: P, dt: number) {
