@@ -21,8 +21,10 @@ export function Inbox() {
   const threads = useAsync((r) => r.threads(), [], { needsLogin: true })
   const friends = useAsync((r) => r.friends(), [], { needsLogin: true })
   const [tab, setTab] = useState<'rooms' | 'friends'>('rooms'); const [kind, setKind] = useState<'' | 'dm' | 'group' | 'job' | 'trade'>('')
+  const [q, setQ] = useState('')
   const [pins, setPins] = useState<string[]>(() => (me ? loadPins(me.id) : [])); const [note, setNote] = useState('')
-  const all = threads.data ?? []; const shown = kind ? all.filter((s) => s.thread.kind === kind) : all
+  const all = threads.data ?? []; const needle = q.trim().toLowerCase()
+  const shown = all.filter((s) => (!kind || s.thread.kind === kind) && (!needle || s.title.toLowerCase().includes(needle) || (s.last?.text ?? '').toLowerCase().includes(needle)))
   const pinned = pins.map((id) => all.find((s) => s.thread.id === id)).filter((s): s is ThreadSummary => !!s)
   const rest = shown.filter((s) => !pins.includes(s.thread.id))
   const unreadOf = (k: string) => all.filter((s) => !k || s.thread.kind === k).reduce((n, s) => n + s.unread, 0)
@@ -57,6 +59,7 @@ export function Inbox() {
         {tab === 'rooms' ? (
           <>
             {pinned.length > 0 && <div className="cm-pins" data-testid="chat-pins"><small className="muted">{t('chat.pinned')} {pinned.length}/{MAX_PINS}</small><ul className="cm-list">{pinned.map((s) => row(s, true))}</ul></div>}
+            <input type="search" className="cm-search" data-testid="chat-search" placeholder={t('chat.search')} value={q} onChange={(e) => setQ(e.target.value)} />
             <div className="chips" data-testid="chat-kinds">{(['', 'dm', 'group', 'job', 'trade'] as const).map((k) => (
               <button key={k} type="button" className={`chip${kind === k ? ' on' : ''}`} data-testid={`chat-kind-${k || 'all'}`} onClick={() => setKind(k)}>{k ? t(`chat.kind.${k}` as const) : t('common.all')}{unreadOf(k) > 0 && <b className="badge"> {unreadOf(k)}</b>}</button>
             ))}</div>
