@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import { withItemLine, fixTargetProblem, checkReviewText, forbiddenPath, secretFinding, mentionFinding, markerFinding, stripComments, checkPrText, checkPatchSummary, checkMessage, numstatFiles, logOnlyChange, noPrIssueComment, prRequest, main } from './claude-publish.mjs'
 
 describe('금지 경로', () => {
-  it.each(['.github/workflows/x.yml', 'scripts/approval-gate.mjs', 'scripts/work-group.mjs', 'scripts/claude-publish.mjs', 'scripts/sandbox-run.sh', 'scripts/deploy-success-pickup.sh', 'supabase/migrations/1.sql', 'docs/decisions/ko/1.md', '.claude/settings.json', 'CLAUDE.md', 'AGENTS.md', '.env.local', 'vercel.json', '.gitattributes', 'a/../b', '/etc/x', '.claude-out/pr.md', 'vite.config.ts', 'vitest.config.mjs', 'package.json'])('%s 거절', (p) => expect(forbiddenPath(p)).toBe(true))
+  it.each(['.github/workflows/x.yml', 'scripts/approval-gate.mjs', 'scripts/work-group.mjs', 'scripts/claude-publish.mjs', 'scripts/sandbox-run.sh', 'scripts/deploy-success-pickup.sh', 'supabase/migrations/1.sql', 'docs/decisions/ko/1.md', '.claude/settings.json', 'CLAUDE.md', 'AGENTS.md', '.env.local', 'vercel.json', '.gitattributes', 'a/../b', '/etc/x', '.claude-out/pr.md', 'vite.config.ts', 'vitest.config.mjs', 'package.json', '.postcssrc.cjs', 'postcss.config.json', 'pnpm-lock.yaml', '.pnpmfile.cjs', 'yarn.lock', '.yarnrc.yml', 'bun.lockb', '.npmrc', 'a/.babelrc'])('%s 거절', (p) => expect(forbiddenPath(p)).toBe(true))
   it.each(['src/platform/Home.tsx', 'api/geocode.js', 'docs/INGEST.md', 'scripts/crawl/send.mjs', 'HANDOFF.md'])('%s 허용', (p) => expect(forbiddenPath(p)).toBe(false))
 })
 

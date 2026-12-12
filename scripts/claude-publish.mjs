@@ -20,9 +20,12 @@ export const BOT = { name: 'claude[bot]', email: '209825114+claude[bot]@users.no
 
 // Claude가 고치면 안 되는 곳: 승인·작업 그룹·게시·상자 장치, 워크플로, Claude 설정, 규정 문서, DB migration(운영 DB 열쇠로 실행됨), 환경 파일, git 동작을 바꾸는 파일.
 export const FORBIDDEN_FILES = /^scripts\/(approval-gate|work-group|claude-publish|claude-collect|sandbox-run|deploy-success-pickup|ask-permission)[.\w-]*$/
+// 빌드·설치가 코드를 실행하는 곳(설정 파일·패키지 관리자 파일·루트의 점 파일). 이름을 하나씩 늘리지 않고 모양으로 막는다 —
+// 어느 폴더의 *.config.*·*rc*(.postcssrc 등)·package.json·lock 파일·.npmrc·.pnpmfile·.yarn*·bun*, 그리고 루트 점 파일 전부.
+export const BUILD_ENTRY = /(^|\/)([\w.-]*\.config\.[\w.]+|\.?[\w-]*rc(\.[\w.]+)?|package(-lock)?\.json|pnpm-[\w.-]+|yarn\.lock|bun\.lockb?|\.pnpmfile\.[cm]?js|\.yarn(rc.*)?|\.npmrc)$|^\.[^/]+$/
 export function forbiddenPath(path) {
   return /^\.github\//.test(path) || FORBIDDEN_FILES.test(path) || /^supabase\/migrations\//.test(path) || /^docs\/decisions\//.test(path) || /^\.claude(\/|$)/.test(path)
-    || /(^|\/)(CLAUDE|AGENTS)\.md$/.test(path) || /(^|\/)\.env(\.|$)/.test(path) || /(^|\/)\.mcp\.json$/.test(path) || /^vercel\.json$/.test(path) || /(^|\/)(vite|vitest|postcss|tailwind|eslint)\.config\.[cm]?[jt]s$/.test(path) || /(^|\/)package(-lock)?\.json$/.test(path)
+    || /(^|\/)(CLAUDE|AGENTS)\.md$/.test(path) || /(^|\/)\.env(\.|$)/.test(path) || /(^|\/)\.mcp\.json$/.test(path) || /^vercel\.json$/.test(path) || BUILD_ENTRY.test(path)
     || /(^|\/)\.git(attributes|modules|ignore)?$/.test(path) || /^\.husky(\/|$)/.test(path) || /(^|\/)(\.ripgreprc|\.claude\.json|CLAUDE\.local\.md)$/.test(path) || /(^|\/)\.git\//.test(path) || path.startsWith('.claude-out')
     || path.startsWith('/') || path.split('/').includes('..')
 }
