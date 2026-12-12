@@ -33,12 +33,13 @@ begin
     on conflict (message_id, lang) do update set claimed_at = now(), claim_id = cid
     where public.message_translations.body is null and public.message_translations.claimed_at < now() - interval '120 seconds';
   get diagnostics n = row_count;
-  if n = 1 then return jsonb_build_object('status','claimed','claim_id',cid); end if;
+  if n = 1 then return jsonb_build_object('status','claimed','claim_id',cid,'text',(select body from public.messages where id = m)); end if;
   select * into got from public.message_translations where message_id = m and lang = l;
   if got.body is not null then return jsonb_build_object('status','done','body',got.body); end if;
   return jsonb_build_object('status','busy');
 end $$;
 
+-- 번역 대상 글은 DB의 메시지 본문(claimed 결과의 text)이다. 브라우저가 보낸 글로 남의 메시지 번역을 만들 수 없다.
 -- 번역 저장: 신청 번호(claim_id)가 현재 신청과 같고 아직 비어 있을 때만. 이어받기로 무효가 된 옛 신청은 저장할 수 없고, 저장된 번역은 바꾸지 않는다.
 create function public.save_translation(m bigint, l text, cid uuid, b text) returns boolean language plpgsql security definer set search_path = public as $$
 declare n int;
@@ -48,5 +49,9 @@ begin
   get diagnostics n = row_count;
   return n = 1;
 end $$;
-revoke all on function public.claim_translation(bigint,text,uuid), public.save_translation(bigint,text,uuid,text) from public, anon, authenticated;
-grant execute on function public.claim_translation(bigint,text,uuid), public.save_translation(bigint,text,uuid,text) to service_role;
+-- 번역 실패(AI 오류·시간 초과) 시 신청을 풀어 바로 다시 시도할 수 있게 한다. 신청 번호가 맞고 아직 비어 있을 때만.
+create function public.release_translation(m bigint, l text, cid uuid) returns void language sql security definer set search_path = public as $$
+  delete from public.message_translations where message_id = m and lang = l and body is null and claim_id = cid
+$$;
+revoke all on function public.claim_translation(bigint,text,uuid), public.save_translation(bigint,text,uuid,text), public.release_translation(bigint,text,uuid) from public, anon, authenticated;
+grant execute on function public.claim_translation(bigint,text,uuid), public.save_translation(bigint,text,uuid,text), public.release_translation(bigint,text,uuid) to service_role;

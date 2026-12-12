@@ -12,7 +12,7 @@ const run = async (body: unknown) => {
   return out
 }
 beforeEach(() => {
-  calls = []; claim = { status: 'claimed', claim_id: 'cid-1' }
+  calls = []; claim = { status: 'claimed', claim_id: 'cid-1', text: 'DB 본문' }
   process.env.ANTHROPIC_API_KEY = 'ak'; process.env.VITE_SUPABASE_URL = 'https://x.supabase.co'; process.env.VITE_SUPABASE_ANON_KEY = 'anon'; process.env.SUPABASE_SERVICE_ROLE_KEY = 'svc'
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: { body?: string; headers?: Record<string, string> }) => {
     calls.push({ url, body: init?.body ? JSON.parse(init.body) : null, auth: init?.headers?.Authorization ?? init?.headers?.['x-api-key'] ?? '' })
@@ -24,6 +24,17 @@ beforeEach(() => {
 })
 afterEach(() => vi.unstubAllGlobals())
 describe('translate api', () => {
+  it('번역 대상은 DB 본문이다(브라우저가 보낸 글로 남의 메시지 번역을 만들 수 없음)', async () => {
+    await run({ text: '위조한 글', to: 'vi', messageId: 7 })
+    const ai = calls.find((c) => c.url.includes('anthropic'))!; expect(JSON.stringify(ai.body)).toContain('DB 본문'); expect(JSON.stringify(ai.body)).not.toContain('위조한 글')
+  })
+  it('AI가 실패하면 신청을 풀어 바로 다시 시도할 수 있다', async () => {
+    const f = fetch as unknown as ReturnType<typeof vi.fn>; const base = f.getMockImplementation()!
+    f.mockImplementation(async (url: string, init?: never) => (url.includes('anthropic') ? { ok: false, status: 500, json: async () => ({}) } : base(url, init)))
+    const o = await run({ text: '안녕', to: 'vi', messageId: 7 }); expect(o.code).toBe(502)
+    expect(calls.find((c) => c.url.includes('release_translation'))!.body).toMatchObject({ m: 7, l: 'vi', cid: 'cid-1' })
+    expect(calls.some((c) => c.url.includes('save_translation'))).toBe(false)
+  })
   it('새 번역: AI 한 번 → 서버 열쇠로 저장, 회원 uid 전달', async () => {
     const o = await run({ text: '안녕', to: 'vi', messageId: 7 })
     expect(o).toEqual({ code: 200, body: { text: 'Xin chào' } })

@@ -48,7 +48,11 @@ assert.equal((await srv(`select public.claim_translation($1,'fr',$2) r`, [mid, A
 await db.exec(`insert into public.member_suspensions(member_id, until) values ('${B}', now() + interval '1 day')`)
 assert.equal((await srv(`select public.claim_translation($1,'vi',$2) r`, [mid, B])).ok, false, '정지 회원은 번역 신청 불가')
 await db.exec(`delete from public.member_suspensions where member_id = '${B}'`)
-const c1 = await claim(B); assert.equal(c1.status, 'claimed', '첫 요청이 번역 담당')
+const c1 = await claim(B); assert.equal(c1.status, 'claimed', '첫 요청이 번역 담당'); assert.equal(c1.text, '안녕하세요', '번역 대상은 DB의 메시지 본문')
+no(await run(B, `select public.release_translation($1,'vi',$2)`, [mid, c1.claim_id]), '회원은 해제 직접 호출 불가')
+assert.equal((await srv(`select public.release_translation($1,'vi',$2)`, [mid, '00000000-0000-0000-0000-0000000000ff'])).ok, true); assert.equal((await claim(A)).status, 'busy', '신청 번호가 다르면 해제되지 않는다')
+await srv(`select public.release_translation($1,'vi',$2)`, [mid, c1.claim_id]); const c1b = await claim(A); assert.equal(c1b.status, 'claimed', '실패 뒤 해제하면 바로 다시 시도할 수 있다')
+await srv(`select public.release_translation($1,'vi',$2)`, [mid, c1b.claim_id]); const c1c = await claim(B); c1.claim_id = c1c.claim_id
 assert.equal((await claim(A)).status, 'busy', '번역 중에는 같은 번역을 다시 부르지 않는다')
 assert.equal((await save('vi', '00000000-0000-0000-0000-0000000000ff', '위조')).rows[0].r, false, '신청 번호가 다르면 저장 안 됨')
 assert.equal((await save('vi', c1.claim_id, '  ')).ok, false, '빈 번역 거절')

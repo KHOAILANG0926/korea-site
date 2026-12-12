@@ -20,7 +20,7 @@ export default async function handler(req, res) {
   if (typeof text !== 'string' || !text.trim() || !LANGS[to]) return res.status(400).json({ error: 'bad_request' })
   if (text.length > MAX_CHARS) return res.status(413).json({ error: 'too_long' })
 
-  const ai = () => fetch('https://api.anthropic.com/v1/messages', {
+  const ai = (text) => fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST', signal: AbortSignal.timeout(AI_TIMEOUT_MS),
     headers: { 'content-type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' },
     body: JSON.stringify({
@@ -42,13 +42,12 @@ export default async function handler(req, res) {
     if (claim?.status === 'done') return res.status(200).json({ text: claim.body, stored: true })
     if (claim?.status === 'busy') return res.status(409).json({ error: 'busy' })
     if (claim?.status !== 'claimed') return res.status(502).json({ error: 'upstream_failed' })
-    const out = await ai()
-    if (!out) return res.status(502).json({ error: 'upstream_failed' })
-    const sv = await rpc('save_translation', { m: messageId, l: to, cid: claim.claim_id, b: out })
-    if (!sv?.ok) return res.status(502).json({ error: 'upstream_failed' })
+    const out = typeof claim.text === 'string' && claim.text ? await ai(claim.text) : null // 번역 대상은 DB 본문(브라우저가 보낸 text 아님)
+    const sv = out ? await rpc('save_translation', { m: messageId, l: to, cid: claim.claim_id, b: out }) : null
+    if (!out || !sv?.ok) { await rpc('release_translation', { m: messageId, l: to, cid: claim.claim_id }); return res.status(502).json({ error: 'upstream_failed' }) }
     return res.status(200).json({ text: out })
   }
-  const out = await ai()
+  const out = await ai(text)
   if (!out) return res.status(502).json({ error: 'upstream_failed' })
   return res.status(200).json({ text: out })
 }
