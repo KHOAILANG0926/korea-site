@@ -10,7 +10,7 @@ const U = (n) => `00000000-0000-0000-0000-00000000000${n}`
 const [A, B, C, ADM] = [U(1), U(2), U(3), U(4)]
 const db = new PGlite()
 await db.exec(`
-create role anon nologin; create role authenticated nologin;
+create role anon nologin; create role authenticated nologin; create role service_role nologin;
 create schema auth;
 create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
 create table auth.users (id uuid primary key, email text, raw_user_meta_data jsonb default '{}'::jsonb);
@@ -32,24 +32,33 @@ await db.exec(readFileSync(new URL('./message_translations_production_check.sql'
 
 const t = (await run(A, `select public.open_direct($1) id`, [B])).rows[0].id
 const mid = (await run(A, `insert into public.messages(thread_id,body,lang) values ($1,'안녕하세요','ko') returning id`, [t])).rows[0].id
-const claim = async (u, l = 'vi') => (await run(u, `select public.claim_translation($1,$2) r`, [mid, l])).rows[0]?.r
-assert.equal((await claim(B)).status, 'claimed', '첫 요청이 번역 담당')
-assert.equal((await claim(A)).status, 'busy', '번역 중에는 다른 요청이 같은 번역을 부르지 않는다')
-no(await run(C, `select public.claim_translation($1,'vi')`, [mid]), '참여자가 아니면 신청 거절')
-no(await run(null, `select public.claim_translation($1,'vi')`, [mid]), '익명 거절')
-no(await run(B, `select public.claim_translation($1,'fr')`, [mid]), '모르는 언어 거절')
-no(await run(C, `select public.save_translation($1,'vi','Xin chào')`, [mid]), '참여자가 아니면 저장 거절')
-no(await run(B, `select public.save_translation($1,'vi','  ')`, [mid]), '빈 번역 거절')
-ok(await run(B, `select public.save_translation($1,'vi','Xin chào')`, [mid]), '번역 저장')
-assert.deepEqual(await claim(A), { status: 'done', body: 'Xin chào' }, '저장된 번역은 다시 부르지 않고 그대로 쓴다')
-ok(await run(A, `select public.save_translation($1,'vi','덮어쓰기')`, [mid]), '저장 호출은 오류 없이 지나가도')
-assert.equal((await claim(B)).body, 'Xin chào', '이미 저장된 번역은 바뀌지 않는다')
+// 번역 서버(service_role)만 두 함수를 실행한다
+const srv = async (q, p = []) => { await db.exec('set role service_role'); try { return await db.query(q, p).then((r) => ({ ok: true, rows: r.rows }), (e) => ({ ok: false, msg: e.message })) } finally { await db.exec('reset role') } }
+const claim = async (uid, l = 'vi') => { const r = await srv(`select public.claim_translation($1,$2,$3) r`, [mid, l, uid]); return r.ok ? r.rows[0].r : r }
+const save = async (l, cid, b) => (await srv(`select public.save_translation($1,$2,$3,$4) r`, [mid, l, cid, b]))
+// 회원·익명은 직접 부를 수 없다(번역문 위조·신청 가로채기 차단)
+no(await run(A, `select public.claim_translation($1,'vi',$2)`, [mid, A]), '회원이 claim 직접 호출 거절')
+no(await run(B, `select public.save_translation($1,'vi',gen_random_uuid(),'위조')`, [mid]), '회원이 save 직접 호출 거절')
+no(await run(null, `select public.claim_translation($1,'vi',$2)`, [mid, A]), '익명 거절')
+// 서버가 넘긴 회원 번호도 참여자여야 한다
+assert.equal((await srv(`select public.claim_translation($1,'vi',$2) r`, [mid, C])).ok, false, '참여자가 아닌 uid는 거절')
+assert.equal((await srv(`select public.claim_translation($1,'fr',$2) r`, [mid, A])).ok, false, '모르는 언어 거절')
+const c1 = await claim(B); assert.equal(c1.status, 'claimed', '첫 요청이 번역 담당')
+assert.equal((await claim(A)).status, 'busy', '번역 중에는 같은 번역을 다시 부르지 않는다')
+assert.equal((await save('vi', '00000000-0000-0000-0000-0000000000ff', '위조')).rows[0].r, false, '신청 번호가 다르면 저장 안 됨')
+assert.equal((await save('vi', c1.claim_id, '  ')).ok, false, '빈 번역 거절')
+// 120초가 지나 이어받으면 옛 신청은 저장할 수 없다(옛 요청이 늦게 끝나도 덮어쓰지 못함)
+await db.exec(`update public.message_translations set claimed_at = now() - interval '119 seconds'`)
+assert.equal((await claim(A)).status, 'busy', '119초까지는 이어받지 않는다(AI 중복 호출 없음)')
+await db.exec(`update public.message_translations set claimed_at = now() - interval '121 seconds'`)
+const c2 = await claim(A); assert.equal(c2.status, 'claimed', '120초 뒤에는 이어받는다')
+assert.equal((await save('vi', c1.claim_id, '옛 요청')).rows[0].r, false, '이어받기로 무효가 된 옛 신청은 저장 불가')
+assert.equal((await save('vi', c2.claim_id, 'Xin chào')).rows[0].r, true, '현재 신청으로 저장')
+assert.deepEqual(await claim(B), { status: 'done', body: 'Xin chào' }, '저장된 번역은 다시 부르지 않고 그대로 쓴다')
+assert.equal((await save('vi', c2.claim_id, '덮어쓰기')).rows[0].r, false, '저장된 번역은 바뀌지 않는다')
 assert.equal((await claim(A, 'en')).status, 'claimed', '다른 언어는 따로 번역')
-// 30초 지난 신청은 다시 맡을 수 있다(번역이 중간에 끊긴 경우)
-await db.exec(`update public.message_translations set claimed_at = now() - interval '31 seconds' where lang='en'`)
-assert.equal((await claim(B, 'en')).status, 'claimed', '오래된 신청은 이어받는다')
 // 읽기: 참여자만, 저장된 것만
-assert.equal((await run(A, `select * from public.message_translations`)).rows.length, 1, '참여자는 저장된 번역을 읽음(대기 중 줄은 안 보임)')
+assert.equal((await run(A, `select * from public.message_translations`)).rows.length, 1, '참여자는 저장된 번역만 읽음')
 assert.equal((await run(C, `select * from public.message_translations`)).rows.length, 0, '참여자가 아니면 못 읽음')
 no(await run(A, `insert into public.message_translations(message_id,lang,body,done_at) values ($1,'ko','위조',now())`, [mid]), '직접 쓰기 거절')
 no(await run(A, `update public.message_translations set body='위조'`), '직접 수정 거절')
