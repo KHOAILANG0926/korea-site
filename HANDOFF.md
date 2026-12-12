@@ -1,15 +1,15 @@
-# HANDOFF — 최신 상태 (2026-12-07)
+# HANDOFF — 최신 상태 (2026-12-12)
 
 ## ① 현재 상태
-- 저장소: KHOAILANG0926/korea-site. 브랜치 `docs/b05-plaza`(PR #1)에 기본 플랫폼 뼈대: `src/platform`(공통) / `src/blocks/*`(main·jobs·living·plaza·finance·chat·me) / `src/app/registry.ts`. 경계 검사 CI 필수.
-- 데이터: `Repo` 인터페이스(`platform/data`) — LocalRepo(시험)·SupabaseRepo(실제, 서버에 대해 미실행). 스키마·RLS는 `supabase/migrations/`, PGlite 시험 통과.
-- 검증 상세·미확인 목록: docs/CHECKLIST.md. JOBI와 무관한 전용 Supabase 프로젝트는 아직 없음.
+- 운영: master 13bdaf9, vercel-deploy 3잡 구조(prepare 열쇠·코드 없음 → build 코드·열쇠 없음 → deploy 열쇠·결과물 검증) 운영 중 [기존 기록 — 이슈 #41].
+- 작업 그룹 #41(수집 기능 + 승인·작업 프로세스): 이번 항목 d453a0f6 = `scripts/workflow-secrets.test.ts` 보강 — ① 최상위 env 상속(모든 워크플로 최상위 env에 secrets·표현식 금지, build 잡 실제 env = 최상위+잡에 비밀값 없음·쓰는 변수는 모두 그 안에서 채워짐) ② deploy 결과물 검증 단계를 워크플로에서 그대로 꺼내 가짜 tar(정상·심볼릭/하드 링크·../·절대 경로·output 밖·config.json 없음·400MB 초과)로 실제 실행 ③ prepare의 VITE_ 거르기 단계를 가짜 Preview 변수 파일로 실제 실행(비밀값 제거·이름만 출력).
+- Preview 변수 최소화 검토: build로 넘어가는 것은 이미 VITE_ 값뿐(시험으로 고정). 남은 최소화는 Vercel Preview 환경에서 쓰지 않는 서버 변수를 지우는 설정 작업(대표 판단, 코드 변경 없음).
+- 검증 상세·미확인 목록: docs/CHECKLIST.md.
 
 ## ② 다음 할 일 3개
-1. (실행 가능) Supabase Realtime 기반 통화 신호 어댑터, 번역 제공자 자리 연결, 화면 다듬기.
-2. (실행 가능) 실제 DB용 e2e 스크립트 작성(서비스 키로 시험 회원 생성, 두 회원·두 기기 검증) — 프로젝트 생기면 즉시 실행.
-3. 이미지 자리(대표 원본 받으면 `platform/theme/designAssets.ts`).
-대기: 대표 조치(Supabase 새 프로젝트·Secrets·Google OAuth — CHECKLIST 하단), PR #1 승인.
+1. (대기: 대표) GitHub Secrets에 Claude 열쇠(ANTHROPIC_API_KEY 또는 CLAUDE_CODE_OAUTH_TOKEN) — 실증 3·5가 이것에 막힘.
+2. (대기: 대표 #50) ingest-setup `owner_id` 경로 병합 뒤 관리자 프로필 id로 재실행 → 실제 공고 1건 /api/ingest 검증.
+3. (대기: 운영) 전체 완료 뒤 complete가 그룹 #41을 닫는 기록 확인(실증 7).
 
 ## ③ 필수 규칙
 CLAUDE.md 전체. 보고 검증 규정([직접 확인]/[기존 기록]/[추정]), PC에 키·데이터 저장 금지, JOBI 영향 금지.
