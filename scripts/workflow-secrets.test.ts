@@ -1,7 +1,9 @@
 // 비밀키 최소 범위 회귀 시험: 이전 지적(변수 전체 복호화 조회·GITHUB_ENV 전달)이 다시 들어오지 않게 워크플로 실제 내용을 검사한다.
 import { describe, expect, it } from 'vitest'
-import { readdirSync, readFileSync } from 'node:fs'
+import { existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { spawnSync } from 'node:child_process'
 
 const DIR = resolve(__dirname, '../.github/workflows')
 const files = readdirSync(DIR).filter((f) => /\.ya?ml$/.test(f)).map((f) => [f, readFileSync(join(DIR, f), 'utf8')] as const)
@@ -69,6 +71,77 @@ describe('독립 검증 장치가 워크플로·게이트에 실제로 연결', 
     })
     it('필수 검사 이름 deploy 유지, 순서 prepare → build → deploy → pickup', () => {
       expect(job('deploy')).toContain('needs: [prepare, build]'); expect(job('build')).toContain('needs: prepare'); expect(job('pickup')).toContain('needs: deploy')
+    })
+    // 최상위 env는 모든 잡(브랜치 코드가 도는 build 포함)에 그대로 상속된다 — 그래서 최상위 env에는 공개 상수만 둘 수 있다.
+    it('최상위 env 상속: 공개 상수만(식·비밀값 없음), build는 상속받은 VERCEL_CLI를 쓰고 잡 env에도 식은 prepare 출력만', () => {
+      const top = v.slice(v.indexOf('\nenv:\n') + 1, v.indexOf('\njobs:'))
+      const keys = [...top.matchAll(/^ {2}([A-Z_]+):\s*(.*)$/gm)].map((m) => [m[1], m[2]] as const)
+      expect(keys.map(([k]) => k)).toEqual(expect.arrayContaining(['VERCEL_CLI', 'VERCEL_ORG_ID', 'PROJECT_NAME']))
+      for (const [k, val] of keys) { expect(val, k).not.toContain('${{'); expect(k, k).not.toMatch(/TOKEN|SECRET|KEY|PASSWORD/) }
+      const b = job('build'); const benv = b.slice(b.indexOf('    env:'), b.indexOf('    steps:'))
+      expect(b).toContain('"$VERCEL_CLI" build'); expect(benv).not.toContain('VERCEL_CLI')
+      for (const m of benv.matchAll(/\$\{\{([^}]*)\}\}/g)) expect(m[1].trim()).toMatch(/^needs\.prepare\.outputs\.[a-z_]+$/)
+    })
+    // 단계의 run 본문을 꺼내 실제로 실행한다(문자열 포함 여부가 아니라 동작 확인).
+    const runOf = (jobName: string, stepName: string) => {
+      const j = job(jobName); const s = j.indexOf(`- name: ${stepName}`); expect(s, stepName).toBeGreaterThan(0)
+      const lines = j.slice(s).split('\n'); const r = lines.findIndex((l) => /^\s+run: \|$/.test(l)); const ind = lines[r].search(/\S/)
+      const body: string[] = []
+      for (const l of lines.slice(r + 1)) { if (l.trim() && l.search(/\S/) <= ind) break; body.push(l.slice(ind + 2)) }
+      return body.join('\n')
+    }
+    const sh = (script: string, cwd: string) => spawnSync('bash', ['-c', script], { cwd, encoding: 'utf8', env: { PATH: process.env.PATH ?? '' } })
+    describe('deploy 결과물 검증(tar) 실제 실행', () => {
+      const script = runOf('deploy', '빌드 결과물 검증')
+      const make = (build: (root: string) => void, tarArgs: string[]) => {
+        const d = mkdtempSync(join(tmpdir(), 'vd-')); const src = join(d, 'src'); mkdirSync(join(src, 'output', 'static'), { recursive: true })
+        build(src); mkdirSync(join(d, 'run', 'incoming'), { recursive: true })
+        const t = spawnSync('tar', ['-C', src, '-cf', join(d, 'run', 'incoming', 'output.tar'), ...tarArgs], { encoding: 'utf8' }); expect(t.status, t.stderr).toBe(0)
+        return { dir: join(d, 'run'), res: sh(script, join(d, 'run')), done: () => rmSync(d, { recursive: true, force: true }) }
+      }
+      const good = (root: string) => { writeFileSync(join(root, 'output', 'config.json'), '{}'); writeFileSync(join(root, 'output', 'static', 'index.html'), '<div id="root"></div>') }
+      it('정상 결과물은 통과하고 site/.vercel/output 아래로만 풀림', () => {
+        const c = make(good, ['output'])
+        try { expect(c.res.status, c.res.stdout + c.res.stderr).toBe(0); expect(c.res.stdout).toContain('결과물 검증 통과: 2개 파일'); expect(existsSync(join(c.dir, 'site/.vercel/output/static/index.html'))).toBe(true) } finally { c.done() }
+      })
+      it('심볼릭 링크가 있으면 거절', () => {
+        const c = make((r) => { good(r); symlinkSync('/etc/passwd', join(r, 'output', 'static', 'p')) }, ['output'])
+        try { expect(c.res.status).not.toBe(0); expect(c.res.stdout).toContain('링크·특수 파일'); expect(existsSync(join(c.dir, 'site'))).toBe(false) } finally { c.done() }
+      })
+      it('하드 링크가 있으면 거절', () => {
+        const c = make((r) => { good(r); linkSync(join(r, 'output', 'config.json'), join(r, 'output', 'static', 'h')) }, ['output'])
+        try { expect(c.res.status).not.toBe(0); expect(c.res.stdout).toContain('링크·특수 파일') } finally { c.done() }
+      })
+      it('output 밖 경로(다른 최상위 폴더 · ../ · 절대 경로)는 거절하고 풀지 않음', () => {
+        const cases: [(r: string) => void, string[]][] = [
+          [(r) => { good(r); mkdirSync(join(r, 'other')); writeFileSync(join(r, 'other', 'x'), 'x') }, ['output', 'other']],
+          [good, ['-P', '--transform', 's,^output/static/index.html,output/../evil,', 'output']],
+          [good, ['-P', '--transform', 's,^output/static/index.html,/tmp/evil,', 'output']],
+        ]
+        for (const [b, args] of cases) {
+          const c = make(b, args)
+          try { expect(c.res.status, args.join(' ')).not.toBe(0); expect(c.res.stdout).toContain('output 밖 경로'); expect(existsSync(join(c.dir, 'site'))).toBe(false) } finally { c.done() }
+        }
+      })
+      it('output/config.json 이 없으면 거절', () => {
+        const c = make((r) => writeFileSync(join(r, 'output', 'static', 'index.html'), 'x'), ['output'])
+        try { expect(c.res.status).not.toBe(0); expect(c.res.stdout).toContain('config.json 없음') } finally { c.done() }
+      })
+    })
+    // Preview 변수 최소화 검토: prepare는 vercel pull로 받은 값 중 공개 값(VITE_)만 남겨 build로 넘긴다 — 미리보기·운영 공통(조건 없음).
+    it('build로 넘기는 변수 파일에는 VITE_ 값만 남음(미리보기·운영 모두, 업로드 전)', () => {
+      const p = job('prepare'); const f = p.indexOf('- name: 빌드에 넘길 값은 공개 값(VITE_)만'); const up = p.indexOf('actions/upload-artifact')
+      expect(f).toBeGreaterThan(0); expect(up).toBeGreaterThan(f); expect(p.slice(f, up)).not.toMatch(/\n\s+if:/); expect(p.slice(up)).toContain('path: work/.vercel')
+      const base = runOf('prepare', '빌드에 넘길 값은 공개 값(VITE_)만')
+      for (const kind of ['preview', 'production']) {
+        const d = mkdtempSync(join(tmpdir(), 'vp-'))
+        try {
+          mkdirSync(join(d, 'work', '.vercel'), { recursive: true }); const file = join(d, 'work', '.vercel', `.env.${kind}.local`)
+          writeFileSync(file, '# created by vercel\nVITE_SUPABASE_URL="https://x.supabase.co"\nANTHROPIC_API_KEY="fake"\nSUPABASE_SERVICE_ROLE_KEY="fake"\nVERCEL_OIDC_TOKEN="fake"\nVITE_SUPABASE_ANON_KEY="pub"\n')
+          const r = sh(base.replace(/\$\{\{ steps\.kind\.outputs\.env \}\}/g, kind), d); expect(r.status, r.stderr).toBe(0)
+          expect(readFileSync(file, 'utf8').trim().split('\n').map((l) => l.split('=')[0])).toEqual(['VITE_SUPABASE_URL', 'VITE_SUPABASE_ANON_KEY'])
+        } finally { rmSync(d, { recursive: true, force: true }) }
+      }
     })
   })
   it('Sensitive 변수(Vercel이 값을 안 돌려줌) 안내: ingest-setup은 owner_id 입력 경로, claude-task는 GitHub Secrets 안내', () => {
