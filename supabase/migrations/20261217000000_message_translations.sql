@@ -25,6 +25,7 @@ declare t uuid; got public.message_translations; n int; cid uuid := gen_random_u
 begin
   select thread_id into t from public.messages where id = m;
   if t is null or not exists (select 1 from public.thread_members where thread_id = t and member_id = uid) then raise exception 'forbidden'; end if;
+  if exists (select 1 from public.member_suspensions where member_id = uid and until > now()) then raise exception 'suspended'; end if;
   if l not in ('ko','vi','en') then raise exception 'invalid_lang'; end if;
   select * into got from public.message_translations where message_id = m and lang = l;
   if found and got.body is not null then return jsonb_build_object('status','done','body',got.body); end if;

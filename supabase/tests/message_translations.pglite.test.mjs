@@ -4,6 +4,8 @@ import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 
 const mig = readFileSync(new URL('../migrations/20261207000000_platform_core.sql', import.meta.url), 'utf8')
+const mig4 = readFileSync(new URL('../migrations/20261210000000_member_admin.sql', import.meta.url), 'utf8')
+const mig5 = readFileSync(new URL('../migrations/20261211000000_member_admin_grants.sql', import.meta.url), 'utf8')
 const mig3 = readFileSync(new URL('../migrations/20261217000000_message_translations.sql', import.meta.url), 'utf8')
 const mig2 = readFileSync(new URL('../migrations/20261209000000_listings_extension.sql', import.meta.url), 'utf8')
 const U = (n) => `00000000-0000-0000-0000-00000000000${n}`
@@ -27,7 +29,7 @@ const run = (uid, sql, params = []) => as(uid, () => db.query(sql, params).then(
 const ok = (r, m) => assert.equal(r.ok, true, `${m} — ${r.msg ?? ''}`)
 const no = (r, m) => assert.equal(r.ok, false, m)
 await db.exec('alter default privileges in schema public grant all on tables to anon, authenticated')
-await db.exec(mig3)
+await db.exec(mig4); await db.exec(mig5); await db.exec(mig3)
 await db.exec(readFileSync(new URL('./message_translations_production_check.sql', import.meta.url), 'utf8'))
 
 const t = (await run(A, `select public.open_direct($1) id`, [B])).rows[0].id
@@ -43,6 +45,9 @@ no(await run(null, `select public.claim_translation($1,'vi',$2)`, [mid, A]), '�
 // 서버가 넘긴 회원 번호도 참여자여야 한다
 assert.equal((await srv(`select public.claim_translation($1,'vi',$2) r`, [mid, C])).ok, false, '참여자가 아닌 uid는 거절')
 assert.equal((await srv(`select public.claim_translation($1,'fr',$2) r`, [mid, A])).ok, false, '모르는 언어 거절')
+await db.exec(`insert into public.member_suspensions(member_id, until) values ('${B}', now() + interval '1 day')`)
+assert.equal((await srv(`select public.claim_translation($1,'vi',$2) r`, [mid, B])).ok, false, '정지 회원은 번역 신청 불가')
+await db.exec(`delete from public.member_suspensions where member_id = '${B}'`)
 const c1 = await claim(B); assert.equal(c1.status, 'claimed', '첫 요청이 번역 담당')
 assert.equal((await claim(A)).status, 'busy', '번역 중에는 같은 번역을 다시 부르지 않는다')
 assert.equal((await save('vi', '00000000-0000-0000-0000-0000000000ff', '위조')).rows[0].r, false, '신청 번호가 다르면 저장 안 됨')
