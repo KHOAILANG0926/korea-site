@@ -19,17 +19,22 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     env:
-      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
       SUPABASE_PROJECT_REF: wuorkrreiryqrfhajgwz
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       - name: 열쇠 확인
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
         run: |
           if [ -z "$VERCEL_TOKEN" ]; then echo "::error::VERCEL_TOKEN 이 없습니다 (Settings → Secrets → Actions)"; exit 1; fi
       - name: Vercel 프로젝트 찾기(없으면 만들기)
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
         run: |
           api="https://api.vercel.com"
           code=$(curl -sS -o p.json -w '%{http_code}' -H "Authorization: Bearer $VERCEL_TOKEN" "$api/v9/projects/$PROJECT_NAME?teamId=$VERCEL_ORG_ID")
@@ -40,6 +45,8 @@ jobs:
           if [ "${code:0:1}" != "2" ]; then echo "::error::프로젝트 조회/생성 실패 $code"; cat p.json; exit 1; fi
           echo "VERCEL_PROJECT_ID=$(jq -r .id p.json)" >> "$GITHUB_ENV"
       - name: 시험 사이트 외부 접속 허용(이 프로젝트의 Vercel 로그인 보호만 해제 — 대표 승인 2026-12-07)
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
         run: |
           code=$(curl -sS -o prot.json -w '%{http_code}' -X PATCH -H "Authorization: Bearer $VERCEL_TOKEN" -H "Content-Type: application/json" \
             -d '{"ssoProtection":null}' "https://api.vercel.com/v9/projects/$VERCEL_PROJECT_ID?teamId=$VERCEL_ORG_ID")
@@ -47,6 +54,8 @@ jobs:
           if [ "${code:0:1}" != "2" ]; then echo "::error::보호 해제 실패 $code"; head -c 400 prot.json; exit 1; fi
           echo "sso=$(jq -c .ssoProtection prot.json)" 
       - name: 고정 운영 주소 표시(Supabase Site URL·Google OAuth에 쓸 주소)
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
         run: |
           curl -sS -H "Authorization: Bearer $VERCEL_TOKEN" "https://api.vercel.com/v9/projects/$VERCEL_PROJECT_ID/domains?teamId=$VERCEL_ORG_ID" | jq -r '.domains[]?.name' | sed 's/^/- https:\/\//' | { echo "### 프로젝트 고정 도메인"; cat; } >> "$GITHUB_STEP_SUMMARY"
       - name: 종류
@@ -54,8 +63,13 @@ jobs:
         run: |
           if [ "${GITHUB_REF_NAME}" = "master" ]; then echo "env=production" >> "$GITHUB_OUTPUT"; echo "prod=--prod" >> "$GITHUB_OUTPUT";
           else echo "env=preview" >> "$GITHUB_OUTPUT"; echo "prod=" >> "$GITHUB_OUTPUT"; fi
-      - run: npx --yes vercel@latest pull --yes --environment=${{ steps.kind.outputs.env }} --token "$VERCEL_TOKEN"
+      - name: 환경 변수 받기(vercel pull)
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: npx --yes vercel@latest pull --yes --environment=${{ steps.kind.outputs.env }} --token "$VERCEL_TOKEN"
       - name: 서버 연결 값 확인(이름·길이만 출력, 값은 출력하지 않음 — 없으면 시험 모드로 빌드되므로 운영은 여기서 중단)
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
         run: |
           f=.vercel/.env.${{ steps.kind.outputs.env }}.local; miss=""
           # 공개 주소(URL)는 비밀이 아니고 이미 있는 SUPABASE_PROJECT_REF로 만들어진다. Vercel에 URL 변수가 없으면 여기서 채운다(없어서 시험 모드로 빌드되던 원인, 2026-12-10).
@@ -73,9 +87,12 @@ jobs:
             echo "::warning::서버 연결 값이 없습니다:$miss — 이 빌드는 시험 모드입니다"
             if [ "${{ steps.kind.outputs.env }}" = "production" ]; then echo "::error::운영 빌드에 서버 연결 값이 없어 중단합니다:$miss"; exit 1; fi
           fi
+      # 빌드 단계에는 VERCEL_TOKEN을 주지 않는다: claude/ 브랜치 push도 이 워크플로가 빌드하므로, 브랜치 코드(설치·빌드 훅 포함)가 배포 열쇠를 읽을 수 없게 한다(독립 검증 6차).
       - name: 빌드 (Supabase 공개 주소·공개 키는 Vercel 프로젝트 환경변수에서 vercel pull로 들어옴, 없으면 시험 모드)
-        run: npx --yes vercel@latest build ${{ steps.kind.outputs.prod }} --token "$VERCEL_TOKEN"
+        run: npx --yes vercel@latest build ${{ steps.kind.outputs.prod }}
       - name: 배포
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
         run: |
           npx --yes vercel@latest deploy --prebuilt ${{ steps.kind.outputs.prod }} --token "$VERCEL_TOKEN" >url.txt 2>err.txt || { tail -5 err.txt | sed 's/^/::error::/'; exit 1; }
           URL=$(tail -1 url.txt)

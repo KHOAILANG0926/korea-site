@@ -41,5 +41,13 @@ describe('독립 검증 장치가 워크플로·게이트에 실제로 연결', 
     expect(t).toContain('CLAUDE_RESULT: ${{ needs.claude-task.result }}'); expect(t).toContain('[ "$CLAUDE_RESULT" != success ]')
     expect(t).toContain('cp "$RUNNER_TEMP/master-CLAUDE.md" CLAUDE.md')
   })
+  it('vercel-deploy: 배포 열쇠는 단계별로만 — 빌드 단계·잡 전체 env에는 없음, checkout은 토큰을 남기지 않음(claude/ 브랜치 코드가 빌드에서 열쇠를 못 읽음)', () => {
+    const v = readFileSync(join(DIR, 'vercel-deploy.yml'), 'utf8')
+    const jobEnv = v.slice(v.indexOf('    env:'), v.indexOf('    steps:'))
+    expect(jobEnv).not.toContain('VERCEL_TOKEN')
+    const build = v.slice(v.indexOf('      - name: 빌드'), v.indexOf('      - name: 배포'))
+    expect(build).toContain('vercel@latest build'); expect(build).not.toContain('VERCEL_TOKEN')
+    expect(v).toMatch(/actions\/checkout@v4\n\s+with:\n\s+persist-credentials: false/)
+  })
   it('승인 게이트가 검증을 부르는 워크플로 권한(actions: write)을 가짐', () => expect(readFileSync(join(DIR, 'approval-gate.yml'), 'utf8')).toMatch(/actions: write/))
 })
