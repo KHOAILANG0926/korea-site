@@ -1,5 +1,7 @@
 // 비밀키 최소 범위 회귀 시험: 이전 지적(변수 전체 복호화 조회·GITHUB_ENV 전달)이 다시 들어오지 않게 워크플로 실제 내용을 검사한다.
 import { describe, expect, it } from 'vitest'
+// @ts-expect-error mjs
+import { REVIEW_JOBS } from './approval-gate.mjs'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -40,12 +42,59 @@ describe('Vercel 변수는 필요한 하나만 복호화', () => {
   it('vercel pull(변수 전체를 파일로 받음)을 큐 워크플로에 쓰지 않음', () => { expect(readFileSync(join(DIR, 'claude-task.yml'), 'utf8')).not.toMatch(/vercel(@\S+)?\s+pull/) })
 })
 
+describe('수집 항목 보내기(ingest-send): 수집 열쇠는 한 건만 읽어 보내기 단계 하나에만', () => {
+  const t = readFileSync(join(DIR, 'ingest-send.yml'), 'utf8')
+  it('수동 실행·master 전용·읽기 권한만', () => {
+    expect(t).toMatch(/^on:\n  workflow_dispatch:/m); expect(t).not.toMatch(/^  (push|pull_request|pull_request_target|schedule):/m)
+    expect(t).toContain("if: github.ref == 'refs/heads/master'")
+    expect(t.match(/^\s+[a-z-]+: (?:write|read)\s*$/gm)?.map((l) => l.trim())).toEqual(['contents: read'])
+  })
+  it('열쇠: Vercel에서 읽지 않고(Sensitive 변수는 값을 안 돌려줌) 설정 때와 같은 방법으로 다시 만듦 · vercel pull·GITHUB_ENV 전달 없음 · 값 가림', () => {
+    expect(t).not.toMatch(/api\.vercel\.com|vercel(@\S+)?\s+pull|GITHUB_ENV/); expect(t).toContain('echo "::add-mask::$k"')
+    expect(t).toContain('k=$(node scripts/ops/ingest-token.mjs)')
+    // 설정(ingest-setup)이 Vercel에 넣는 값도 같은 스크립트 — 두 워크플로가 다른 방법을 쓰면 401
+    const setup = readFileSync(join(DIR, 'ingest-setup.yml'), 'utf8')
+    expect(setup).toContain('tok=$(node scripts/ops/ingest-token.mjs); echo "::add-mask::$tok"'); expect(setup).not.toMatch(/openssl rand/)
+    expect(setup).not.toMatch(/env (rm|remove) /)   // 변수는 지우지 않고 값만 갱신
+  })
+  it('수집 열쇠 만들기: 같은 배포 열쇠 → 같은 값, 다른 열쇠 → 다른 값, 값에 배포 열쇠 글자가 없음, 열쇠 없으면 실패', () => {
+    const run = (tok?: string) => spawnSync('node', [resolve(__dirname, 'ops/ingest-token.mjs')], { env: { PATH: process.env.PATH!, ...(tok ? { VERCEL_TOKEN: tok } : {}) }, encoding: 'utf8' })
+    const a = run('vercel-token-aaaaaaaaaaaaaaaa'), a2 = run('vercel-token-aaaaaaaaaaaaaaaa'), b = run('vercel-token-bbbbbbbbbbbbbbbb')
+    expect(a.status).toBe(0); expect(a.stdout).toMatch(/^[0-9a-f]{64}$/); expect(a2.stdout).toBe(a.stdout); expect(b.stdout).not.toBe(a.stdout)
+    expect(a.stdout + a.stderr).not.toContain('vercel-token-a')
+    const none = run(); expect(none.status).toBe(1); expect(none.stdout).toBe('')
+  })
+  it('VERCEL_TOKEN은 열쇠 확보 단계에만, 수집 열쇠는 보내기 단계에만, 다른 비밀값 없음', () => {
+    expect(t.match(/secrets\.[A-Z_]+/g)).toEqual(['secrets.VERCEL_TOKEN'])
+    expect(t.match(/steps\.key\.outputs\.key/g)).toHaveLength(1)
+    const send = t.slice(t.indexOf('- name: 등록 입구로 보내기')); expect(send).toContain('INGEST_TOKEN: ${{ steps.key.outputs.key }}'); expect(send).toContain('node scripts/crawl/send.mjs "$FILE"'); expect(send).not.toContain('VERCEL_TOKEN')
+  })
+  it('입력값은 env로만 받고 이름 모양을 검사(실행 줄에 표현식 없음)', () => {
+    expect(stepRun(t, '항목 파일 확인')).toContain("grep -qE '^[a-z0-9][a-z0-9-]{0,60}$'")
+    for (const n of ['항목 파일 확인', '수집 열쇠 확보', '등록 입구로 보내기']) expect(stepRun(t, n)).not.toContain('${{')
+  })
+})
+
 describe('독립 검증 장치가 워크플로·게이트에 실제로 연결', () => {
   const t = readFileSync(join(DIR, 'claude-task.yml'), 'utf8')
   it('검증 잡은 읽기 전용(쓰기 토큰·id-token 없음)이고 게시는 별도 잡(claude 앱 토큰)', () => {
     const review = t.slice(t.indexOf('\n  review:'), t.indexOf('\n  review-publish:'))
     expect(review).toContain('contents: read'); expect(review).not.toMatch(/id-token|contents: write|pull-requests: write|issues: write/)
-    expect(t.slice(t.indexOf('\n  review-publish:'))).toContain('id-token: write'); expect(t).toContain('claude-publish.mjs review')
+    expect(t.slice(t.indexOf('\n  review-publish:'), t.indexOf('\n  review-gate:'))).toContain('id-token: write'); expect(t).toContain('claude-publish.mjs review')
+  })
+  it('검증 실행이 끝나면 결과와 상관없이 게이트를 직접 부름 — 봇이 시작한 실행은 workflow_run을 깨우지 않는다(PR #56·#57이 검증 통과 뒤에도 대기에 머묾)', () => {
+    const g = t.slice(t.indexOf('\n  review-gate:'))
+    expect(g).toMatch(/needs: \[review, review-publish\]/); expect(g).toMatch(/if: always\(\) && github\.event_name == 'workflow_dispatch' && inputs\.review_pr != ''/)
+    expect(g).toContain('actions/workflows/approval-gate.yml/dispatches')
+    // 권한은 게이트 호출 하나뿐, 저장소를 받거나 다른 열쇠를 쓰지 않는다
+    expect(g.match(/^\s+[a-z-]+: (?:write|read)\s*$/gm)?.map((l) => l.trim())).toEqual(['actions: write'])
+    expect(g).not.toMatch(/actions\/checkout|secrets\.|id-token/)
+    // 입력값을 실행 줄에 직접 넣지 않는다(표현식은 env로만)
+    expect(g.split('\n').filter((l) => /^\s+run:/.test(l)).every((l) => !l.includes('${{'))).toBe(true)
+    // 게이트가 '끝난 검증 실행'으로 세는 잡 이름(REVIEW_JOBS)이 실제 잡 이름이고, 게이트 호출 잡은 그 둘이 끝난 뒤에 돈다
+    for (const n of REVIEW_JOBS as string[]) { expect(t, n).toContain(`\n  ${n}:\n`); expect(g).toContain(n) }
+    // 게이트는 workflow_dispatch로 불릴 수 있어야 한다
+    expect(readFileSync(join(DIR, 'approval-gate.yml'), 'utf8')).toMatch(/^  workflow_dispatch:/m)
   })
   it('task-pickup의 큰따옴표 지시문 안 백틱은 이스케이프 — 아니면 셸이 gh pr view를 실행해 GraphQL 권한 오류로 착수 실패', () => {
     const pickup = t.slice(t.indexOf('\n  task-pickup:'), t.indexOf('\n  claude-task:'))
@@ -60,6 +109,13 @@ describe('독립 검증 장치가 워크플로·게이트에 실제로 연결', 
   it('비공개 저장소: PR 커밋은 인증 있는 checkout으로 받고(인증 없는 git fetch 금지), 검증 기준 규정은 master 사본', () => {
     const review = t.slice(t.indexOf('\n  review:'), t.indexOf('\n  review-publish:'))
     expect(review).not.toMatch(/git fetch[^\n]*head_sha/); expect(review).toMatch(/uses: actions\/checkout@v4\n\s+with:\n\s+ref: \$\{\{ steps\.guard\.outputs\.head_sha \}\}/); expect(review).toContain('master-CLAUDE.md')
+    // 최초 요구사항 전달(대표 2026-12-13): 검증관이 쓸 수 없는 gh pr view·gh issue view에 기대지 않고 파일로 넘기며, 확인 번호를 게시 단계가 대조한다.
+    expect(review).toContain('cp "$RUNNER_TEMP/requirement.md" .claude-out/requirement.md'); expect(review).toContain('요구사항 확인 번호: $code'); expect(review).toContain('[잘림: 이 구역은 앞 $1바이트만 전달됨'); expect(review).toContain('[전달 실패: 이슈 #$n 본문을 받지 못함'); expect(review).toMatch(/작업 그룹\|closes\|fixes\|resolves\|refs/); expect(review).toContain('req_code: ${{ steps.guard.outputs.req_code }}')
+    expect(review).not.toMatch(/Bash\(gh (pr view|issue view)/); expect(review).toContain('requirements: unknown'); expect(review).not.toContain('${{ steps.guard.outputs.req_code }}`')
+    expect(t.slice(t.indexOf('\n  review-publish:'), t.indexOf('\n  review-gate:'))).toContain('--req-code "$REQ_CODE" --req-complete "$REQ_COMPLETE"')
+    // 작업 큐의 일반 작업 판정: 큐 코드(task-hold)가 정한 값만 게시 단계로 넘어간다(모델이 도는 잡은 이 값을 바꿀 수 없다 — 워크플로 입력)
+    expect(t).toContain('node scripts/work-group.mjs task-hold --repo "$REPO" --issue "$n" --item "$ikey" && normal=true'); expect(t).toContain('-f normal="$normal"'); expect(t).toContain('[ "$NORMAL" = true ] && args+=(--normal true)')
+    expect(t).toContain('req_complete=false'); expect(t).toContain('req_complete: ${{ steps.guard.outputs.req_complete }}')
   })
   it('수정은 원래 PR 브랜치에(fix_pr), 큐 PR 본문 항목 키와 그룹 시작 표시 해제가 연결', () => { expect(t).toContain('fix_pr'); expect(t).toContain('--fix-pr'); expect(t).toContain('--item'); expect(t).toContain('work-group.mjs release') })
   it('큐 작업: master 체크아웃 → 기준 사본 보관 → (수정이면) PR 끝 커밋 체크아웃 순서, 게시 잡은 인증 checkout(git fetch·worktree 없음)', () => {

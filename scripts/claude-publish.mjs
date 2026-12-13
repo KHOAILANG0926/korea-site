@@ -223,29 +223,50 @@ export function parseArgs(argv) {
   return a
 }
 
+/** 작업 큐 기록(게시 코드가 PR을 만든 직후 직접 쓰는 고정 형식 댓글 — 모델 출력은 담지 않는다). 승인 게이트는 이 기록만 보고 큐 작업의 이슈·항목·일반 작업 여부를 안다
+ *  (PR 본문의 연결 줄은 모델이 쓰므로 쓰지 않는다). 다른 게시 글은 HTML 주석을 쓸 수 없어(markerFinding) 이 표시를 흉내 낼 수 없다. */
+export const QUEUE_MARKER = '<!-- queue-task -->'
+export function queueRecord(a) {
+  if (!/^\d+$/.test(String(a.issue ?? ''))) return null
+  const item = /^[0-9a-f]{8}$/.test(String(a.item ?? '')) ? a.item : '-'
+  return `${QUEUE_MARKER}\nissue: ${a.issue}\nitem: ${item}\nnormal: ${a.normal === 'true' ? 'true' : 'false'}\nbranch: ${a.headRef}\n\n작업 큐 기록(자동) — 큐가 집을 때 판정한 작업 종류입니다. 일반 작업(normal: true)만 필수 검사 통과 뒤 자동으로 Ready가 됩니다.`
+}
+
 export const REVIEW_MARKER = '<!-- claude-fallback-review -->'
-/** 독립 검증 결과 글 형식(승인 게이트가 같은 형식을 읽는다): 1줄 표시, 2줄 `sha: 검증한 커밋`, 3줄 `findings: 수`, 4줄 `requirements: met|unmet`. */
-export function checkReviewText(text, headSha, known = []) {
+/** 독립 검증 결과 글 형식(승인 게이트가 같은 형식을 읽는다): 1줄 표시, 2줄 `sha: 검증한 커밋`, 3줄 `findings: 수`, 4줄 `requirements: met|unmet|unknown`,
+ *  5줄 `requirements-read: 확인 번호`. 확인 번호(reqCode)는 요구사항 파일 안에만 있다 — 요구사항을 읽지 않은 검증관은 `met`을 낼 수 없다(unmet·unknown은 번호 없이도 게시: 통과가 아니므로). */
+export function checkReviewText(text, headSha, known = [], reqCode = '') {
   const t = String(text ?? '').replace(/\r\n/g, '\n').trim(); const lines = t.split('\n')
   if (!t) return '글이 비어 있음'
   if (t.length > LIMITS.text) return `글이 너무 김(${t.length}자)`
   if (lines[0].trim() !== REVIEW_MARKER) return `첫 줄이 ${REVIEW_MARKER}가 아님`
   if (lines[1]?.trim() !== `sha: ${headSha}`) return '둘째 줄이 검증한 커밋(sha)과 다름'
   if (!/^findings: \d{1,3}$/.test(lines[2]?.trim() ?? '')) return '셋째 줄 findings 형식 아님'
-  if (!/^requirements: (met|unmet)$/.test(lines[3]?.trim() ?? '')) return '넷째 줄 requirements: met|unmet 형식 아님'
+  if (!/^requirements: (met|unmet|unknown)$/.test(lines[3]?.trim() ?? '')) return '넷째 줄 requirements: met|unmet|unknown 형식 아님'
+  if (lines[3].trim() === 'requirements: met' && (!/^[0-9a-f]{12}$/.test(reqCode) || lines[4]?.trim() !== `requirements-read: ${reqCode}`)) return '요구사항을 읽은 확인 번호가 없거나 다름 — 요구사항 확인 없이 충족(met) 판정 불가'
   const men = mentionFinding(t); if (men) return `@언급 금지: ${men}`
   const mk = markerFinding(lines.slice(1).join('\n')); if (mk) return mk
   const sec = secretFinding(t, known); return sec ? `비밀값 의심: ${sec}` : ''
 }
 
+/** 요구사항 파일이 일부만 전달됐으면(잘림·전달 실패 — 검증 잡이 `--req-complete`로 알림) 충족(met) 판정을 미확인(unknown)으로 바꾼다. 검증관의 판단에 맡기지 않는다.
+ *  값이 'true'가 아니면(옛 실행·누락 포함) 일부 전달로 본다. unknown은 승인 게이트에서 통과가 아니다. */
+export function enforceComplete(text, complete) {
+  const lines = String(text ?? '').replace(/\r\n/g, '\n').trim().split('\n')
+  if (complete === 'true' || lines[3]?.trim() !== 'requirements: met') return lines.join('\n')
+  lines[3] = 'requirements: unknown'; lines[4] = 'requirements-read: none'
+  return `${lines.join('\n')}\n\n_자동 변경: 요구사항 파일이 일부만 전달돼(잘림·전달 실패) 충족 판정을 미확인으로 바꿈 — 통과 아님._`
+}
+
 async function publishReview(a, known) {
   if (!/^\d+$/.test(a.number ?? '')) throw new Error('--number 형식 오류')
   const text = readDraft(a.out, 'review.md')
-  const e = text === null ? 'review.md 없음' : checkReviewText(text, a.headSha, known)
+  const e = text === null ? 'review.md 없음' : checkReviewText(text, a.headSha, known, a.reqCode ?? '')
   if (e) { console.log(`::error title=검증 결과 거절::${e}`); return { ok: false, problems: [e] } }
-  if (a.dryRun) { console.log('검증 통과(시험 실행 — 게시 안 함): review'); return { ok: true, problems: [], dryRun: true } }
+  const out = enforceComplete(text, a.reqComplete ?? '')
+  if (a.dryRun) { console.log(`검증 통과(시험 실행 — 게시 안 함): review ${out.split('\n')[3]}`); return { ok: true, problems: [], dryRun: true } }
   const token = await appToken()
-  try { await gh(token, 'POST', `repos/${a.repo}/issues/${a.number}/comments`, { body: String(text).replace(/\r\n/g, '\n').trim() }); return { ok: true, problems: [] } }
+  try { await gh(token, 'POST', `repos/${a.repo}/issues/${a.number}/comments`, { body: out }); return { ok: true, problems: [] } }
   finally { await fetch('https://api.github.com/installation/token', { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } }).catch(() => {}) }
 }
 
@@ -310,6 +331,8 @@ export async function main(argv) {
     const pushed = commitAndPush(a, token, meta.message)
     const pr = await gh(token, 'POST', `repos/${a.repo}/pulls`, prRequest(a, readDraft(a.out, 'pr-title.txt'), withItemLine(text, a.item)))
     console.log(`PR 만듦: #${pr.number}`)
+    const rec = queueRecord(a)
+    if (rec) await gh(token, 'POST', `repos/${a.repo}/issues/${pr.number}/comments`, { body: rec }).catch((e) => console.log(`::warning::작업 큐 기록을 남기지 못함(PR은 초안으로 남음): ${String(e?.message ?? e).slice(0, 120)}`))
     return { ok: true, problems: [], pushed, pr: pr.number }
   } finally {
     await fetch('https://api.github.com/installation/token', { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } }).catch(() => {})

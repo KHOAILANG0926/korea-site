@@ -15,6 +15,12 @@ export function sortByDistance<T extends { lat?: number | null; lng?: number | n
   return items.map((i) => ({ ...i, km: validCoord(i.lat, i.lng) ? distanceKm(from, { lat: i.lat as number, lng: i.lng as number }) : null }))
     .sort((a, b) => (a.km ?? Infinity) - (b.km ?? Infinity))
 }
+/** 현재 위치 요청: 성공하면 ok, 거절·실패하거나 브라우저가 위치를 지원하지 않으면 fail 한 번만.
+ *  (2026-12-13 운영 확인: `geolocation?.getCurrentPosition(…) ?? fail()`은 getCurrentPosition이 항상 undefined를 돌려줘 성공해도 '위치를 확인할 수 없음'이 같이 떴다.) */
+export function requestPosition(geo: Pick<Geolocation, 'getCurrentPosition'> | undefined, ok: (c: Coord) => void, fail: () => void): void {
+  if (!geo) { fail(); return }
+  geo.getCurrentPosition((p) => ok({ lat: p.coords.latitude, lng: p.coords.longitude }), () => fail())
+}
 /** Google 길찾기(키 불필요). */
 export const directionsUrl = (c: Coord): string => `https://www.google.com/maps/dir/?api=1&destination=${c.lat},${c.lng}`
 /** 상세 화면에 끼워 넣는 지도(OpenStreetMap 공식 임베드, 키 불필요). */

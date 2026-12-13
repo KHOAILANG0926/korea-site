@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 // @ts-expect-error mjs
-import { withItemLine, fixTargetProblem, checkReviewText, forbiddenPath, secretFinding, mentionFinding, markerFinding, stripComments, checkPrText, checkPatchSummary, checkMessage, numstatFiles, logOnlyChange, noPrIssueComment, prRequest, main } from './claude-publish.mjs'
+import { withItemLine, fixTargetProblem, checkReviewText, forbiddenPath, secretFinding, mentionFinding, markerFinding, stripComments, checkPrText, checkPatchSummary, checkMessage, numstatFiles, logOnlyChange, noPrIssueComment, prRequest, main, enforceComplete, queueRecord, QUEUE_MARKER } from './claude-publish.mjs'
 
 describe('금지 경로', () => {
   it.each(['.github/workflows/x.yml', 'scripts/approval-gate.mjs', 'scripts/work-group.mjs', 'scripts/claude-publish.mjs', 'scripts/sandbox-run.sh', 'scripts/deploy-success-pickup.sh', 'supabase/migrations/1.sql', 'docs/decisions/ko/1.md', '.claude/settings.json', 'CLAUDE.md', 'AGENTS.md', '.env.local', 'vercel.json', '.gitattributes', 'a/../b', '/etc/x', '.claude-out/pr.md', 'vite.config.ts', 'vitest.config.mjs', 'package.json', '.postcssrc.cjs', 'postcss.config.json', 'pnpm-lock.yaml', '.pnpmfile.cjs', 'yarn.lock', '.yarnrc.yml', 'bun.lockb', '.npmrc', 'a/.babelrc', 'npm-shrinkwrap.json', 'vercel.ts', 'vercel.toml', 'Vite.Config.ts', 'Package.json'])('%s 거절', (p) => expect(forbiddenPath(p)).toBe(true))
@@ -91,12 +91,24 @@ describe('게시 단계 전체 흐름(dry-run)', () => {
 describe('독립 검증 결과 게시 형식(review 모드)', () => {
   const sha = 'c'.repeat(40)
   const ok = `<!-- claude-fallback-review -->\nsha: ${sha}\nfindings: 0\nrequirements: met\n지적 없음`
-  it('정상 형식 통과', () => expect(checkReviewText(ok, sha)).toBe(''))
+  const code = '0123456789ab'
+  const okRead = ok.replace('requirements: met\n', `requirements: met\nrequirements-read: ${code}\n`)
+  it('정상 형식 통과(요구사항 확인 번호가 맞을 때만 met)', () => expect(checkReviewText(okRead, sha, [], code)).toBe(''))
+  it('요구사항을 읽지 못한 검증관은 충족(met)을 게시할 수 없다 — 번호 없음·다름·추정 모두 거절', () => {
+    expect(checkReviewText(ok, sha, [], code)).toContain('확인 번호')                                   // 5줄 없음(2026-12-13 PR #72: 설명을 못 읽고 변경 내용에서 추정해 met)
+    expect(checkReviewText(okRead.replace(code, 'ffffffffffff'), sha, [], code)).toContain('확인 번호')   // 다른 번호
+    expect(checkReviewText(okRead.replace(code, 'none'), sha, [], code)).toContain('확인 번호')
+    expect(checkReviewText(okRead, sha, [], '')).toContain('확인 번호')                                   // 워크플로가 번호를 넘기지 못한 경우도 통과 아님
+  })
+  it('확인하지 못함(unknown)·미충족(unmet)은 번호 없이도 게시된다(통과가 아니므로 사유가 PR에 보이게)', () => {
+    expect(checkReviewText(ok.replace('requirements: met', 'requirements: unknown\nrequirements-read: none'), sha, [], code)).toBe('')
+    expect(checkReviewText(ok.replace('requirements: met', 'requirements: unmet'), sha, [], code)).toBe('')
+  })
   it('다른 커밋·형식 오류·@언급·표시 없음은 거절', () => {
     expect(checkReviewText(ok, 'd'.repeat(40))).toContain('sha')
     expect(checkReviewText(ok.replace('requirements: met\n', ''), sha)).toContain('requirements')
     expect(checkReviewText(ok.replace('findings: 0', 'findings: x'), sha)).toContain('findings')
-    expect(checkReviewText(`${ok}\n@someone 확인`, sha)).toContain('@')
+    expect(checkReviewText(`${okRead}\n@someone 확인`, sha, [], code)).toContain('@')
     expect(checkReviewText('지적 없음', sha)).toContain('첫 줄')
   })
 })
@@ -109,5 +121,26 @@ describe('큐 항목 키·수정 대상 PR 검증', () => {
     expect(fixTargetProblem(pr, a)).toBe('')
     expect(fixTargetProblem({ ...pr, state: 'closed' }, a)).toContain('열려'); expect(fixTargetProblem({ ...pr, head: { ...pr.head, repo: { full_name: 'x/y' } } }, a)).toContain('같은 저장소')
     expect(fixTargetProblem({ ...pr, head: { ...pr.head, ref: 'master' } }, { ...a, headRef: 'master' })).toContain('claude/'); expect(fixTargetProblem(pr, { ...a, headSha: 's0' })).toContain('바뀜')
+  })
+})
+
+describe('요구사항 파일이 일부만 전달되면 충족 판정을 코드가 미확인으로 바꾼다', () => {
+  const met = '<!-- claude-fallback-review -->\nsha: abc\nfindings: 0\nrequirements: met\nrequirements-read: 0123456789ab\n본문'
+  it('전부 전달(true)일 때만 met 유지', () => expect(enforceComplete(met, 'true')).toBe(met))
+  it('잘림·전달 실패(false)·값 없음(옛 실행)은 unknown으로', () => {
+    for (const v of ['false', '', undefined]) { const o = enforceComplete(met, v as string).split('\n'); expect(o[3]).toBe('requirements: unknown'); expect(o[4]).toBe('requirements-read: none'); expect(o.join('\n')).toContain('통과 아님') }
+  })
+  it('unmet·unknown은 그대로', () => { const t = met.replace('requirements: met', 'requirements: unmet'); expect(enforceComplete(t, 'false')).toBe(t) })
+})
+
+describe('작업 큐 기록(게시 코드가 직접 쓰는 고정 형식)', () => {
+  it('큐가 넘긴 값만 담는다 — 일반 작업은 true일 때만, 이슈 없는 실행은 기록 없음', () => {
+    expect(queueRecord({ issue: '9', item: 'aaaaaaaa', normal: 'true', headRef: 'claude/task-1' })!.split('\n').slice(0, 5)).toEqual([QUEUE_MARKER, 'issue: 9', 'item: aaaaaaaa', 'normal: true', 'branch: claude/task-1'])
+    expect(queueRecord({ issue: '9', headRef: 'claude/task-1' })!.split('\n').slice(2, 4)).toEqual(['item: -', 'normal: false'])
+    expect(queueRecord({ issue: '9', normal: 'yes', headRef: 'r' })).toContain('normal: false')
+    expect(queueRecord({ headRef: 'r' })).toBe(null)
+  })
+  it('모델이 쓰는 글(PR 설명·검증 결과)은 이 표시를 담을 수 없다', () => {
+    expect(markerFinding(`설명\n${QUEUE_MARKER}`)).toContain('HTML 주석')
   })
 })
