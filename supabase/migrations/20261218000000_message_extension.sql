@@ -33,7 +33,8 @@ begin
 end $$;
 
 -- 수정: 내 글자 글만, 보낸 지 24시간 안, 정지 회원 불가. 수정하면 저장된 번역은 지운다(옛 번역을 재사용하지 않도록).
-create function public.edit_message(m bigint, b text) returns void language plpgsql security definer set search_path = public as $$
+-- l: 고친 글의 언어(보낸 글자로 판정, 없으면 그대로). 번역 대상 판정이 옛 언어로 남지 않게 한다.
+create function public.edit_message(m bigint, b text, l text default null) returns void language plpgsql security definer set search_path = public as $$
 declare msg public.messages;
 begin
   select * into msg from public.messages where id = m for update; -- 같은 메시지의 수정·삭제·응답·번역 신청을 차례로(동시 요청이 옛 값을 보고 덮어쓰지 않게)
@@ -42,7 +43,8 @@ begin
   if msg.kind <> 'text' or msg.deleted_at is not null then raise exception 'not_editable'; end if;
   if msg.created_at < now() - interval '24 hours' then raise exception 'edit_window_closed'; end if;
   if b is null or char_length(btrim(b)) not between 1 and 2000 then raise exception 'invalid_body'; end if;
-  update public.messages set body = btrim(b), edited_at = now() where id = m;
+  if l is not null and l !~ '^[a-z]{2}(-[A-Za-z]{2})?$' then raise exception 'invalid_lang'; end if;
+  update public.messages set body = btrim(b), lang = coalesce(l, lang), edited_at = now() where id = m;
   delete from public.message_translations where message_id = m;
 end $$;
 -- 삭제: 내 글만, 언제든. 글자·첨부 정보·번역을 비우고 "삭제된 메시지" 자리만 남긴다(대화 흐름 유지). 정지 회원도 자기 글은 지울 수 있다.
@@ -65,8 +67,8 @@ begin
   if msg.deleted_at is not null or msg.meta->>'state' <> 'pending' then raise exception 'not_pending'; end if;
   update public.messages set meta = jsonb_set(meta, '{state}', to_jsonb(answer)) where id = m;
 end $$;
-revoke all on function public.edit_message(bigint,text), public.delete_message(bigint), public.respond_appointment(bigint,text) from public, anon;
-grant execute on function public.edit_message(bigint,text), public.delete_message(bigint), public.respond_appointment(bigint,text) to authenticated;
+revoke all on function public.edit_message(bigint,text,text), public.delete_message(bigint), public.respond_appointment(bigint,text) from public, anon;
+grant execute on function public.edit_message(bigint,text,text), public.delete_message(bigint), public.respond_appointment(bigint,text) to authenticated;
 
 -- 번역 신청(#66)이 메시지를 잠그고 읽게 한다: 수정·삭제와 동시에 오면 둘 중 하나가 끝난 뒤 다른 쪽이 진행된다.
 -- 그래서 수정 전 본문으로 받은 신청은 수정이 지우고(저장 불가), 수정 뒤 신청은 새 본문을 번역한다. 삭제된 메시지는 번역하지 않는다.

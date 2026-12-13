@@ -5,7 +5,7 @@ begin
   foreach c in array array['kind','reply_to','meta','edited_at','deleted_at'] loop
     if not exists (select 1 from information_schema.columns where table_schema='public' and table_name='messages' and column_name=c) then missing := missing || ('열 없음: messages.' || c); end if;
   end loop;
-  foreach c in array array['edit_message(bigint,text)','delete_message(bigint)','respond_appointment(bigint,text)'] loop
+  foreach c in array array['edit_message(bigint,text,text)','delete_message(bigint)','respond_appointment(bigint,text)'] loop
     if to_regprocedure('public.' || c) is null then missing := missing || ('함수 없음: ' || c); end if;
     if has_function_privilege('anon', 'public.' || c, 'execute') then missing := missing || ('익명이 실행 가능: ' || c); end if;
   end loop;
