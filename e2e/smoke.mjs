@@ -41,6 +41,7 @@ try {
   // 통화(같은 브라우저 두 탭 사이 WebRTC, 가짜 카메라). 탭마다 로그인 회원이 따로다.
   const bId = dmUrl.split('/chat/')[1]
   await A.goto(base + '/chat/' + bId); await A.waitForTimeout(300)
+  ok('휴대폰 대화는 한 화면(목록 없이)', (await A.getByTestId('chat-split').count()) === 0)
   await B.getByTestId('call-video').click()
   await A.getByTestId('call-accept').waitFor({ timeout: 8000 }).catch(() => {})
   const gotIncoming = await A.getByTestId('call-accept').isVisible().catch(() => false)
@@ -80,6 +81,8 @@ try {
   if (shots) await A.screenshot({ path: `${shots}/chat-mobile.png` })
   await A.goto(base + '/plaza'); if (shots) await A.screenshot({ path: `${shots}/plaza-mobile.png` })
   await A.setViewportSize({ width: 1280, height: 800 }); await A.goto(base + '/'); if (shots) await A.screenshot({ path: `${shots}/home-pc.png` })
+  await A.goto(base + '/chat/' + bId); await A.getByTestId('chat-split').waitFor({ timeout: 5000 }).catch(() => {})
+  ok('PC 대화: 왼쪽 목록 + 오른쪽 대화(지금 방 강조)', (await A.locator('.cm-side .cm-active').count()) === 1 && (await A.getByTestId('chat-input').isVisible()))
   ok('페이지 오류 없음', errors.length === 0); if (errors.length) console.log(errors)
 } finally { await browser.close(); srv.kill() }
 process.exit(results.every(([, p]) => p) ? 0 : 1)

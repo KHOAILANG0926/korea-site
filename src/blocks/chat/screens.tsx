@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import CallPanel from '../../platform/calls/CallPanel'
 import { useListingPath } from '../../platform/blocks'
@@ -20,7 +20,30 @@ const MAX_PINS = 5
 const pinKey = (uid: string) => `chat.pins.${uid}`
 function loadPins(uid: string): string[] { const v = readPref(pinKey(uid)); return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [] }
 
+/** PC(넓은 화면)에서는 왼쪽 대화 목록 + 오른쪽 대화, 휴대폰에서는 한 화면씩. */
+const WIDE = '(min-width: 900px)'
+function useWide() {
+  const [wide, setWide] = useState(() => typeof window !== 'undefined' && !!window.matchMedia?.(WIDE).matches)
+  useEffect(() => { const q = window.matchMedia?.(WIDE); if (!q) return; const f = () => setWide(q.matches); q.addEventListener?.('change', f); return () => q.removeEventListener?.('change', f) }, [])
+  return wide
+}
+function Split({ activeId, children }: { activeId?: string; children: ReactNode }) {
+  return useWide() ? <div className="cm-split" data-testid="chat-split"><aside className="cm-side"><InboxPanel activeId={activeId} /></aside><div className="cm-main">{children}</div></div> : <>{children}</>
+}
 export function Inbox() {
+  const { t } = useI18n(); const wide = useWide()
+  return <Gate>{wide ? <Split><p className="muted cm-pick" data-testid="chat-pick">{t('chat.pick')}</p></Split> : <InboxPanel />}</Gate>
+}
+/** 목록 줄에 보일 마지막 메시지 요약: 글자가 없는 종류(사진·통화 등)도 무엇인지 보인다. */
+function lastText(m: Message | null, t: ReturnType<typeof useI18n>['t']): string {
+  if (!m) return ''
+  if (m.deletedAt) return t('chat.deleted')
+  const k = m.kind ?? 'text'
+  if (k === 'call') return `${m.meta?.mode === 'video' ? '📹' : '📞'} ${t(m.meta?.mode === 'video' ? 'chat.call.video' : 'chat.call.voice')}`
+  const icon = { image: '📷', video: '🎞', voice: '🎤', file: '📎', appointment: '📅' }[k as 'image']
+  return icon ? `${icon} ${m.text || (k === 'file' ? String(m.meta?.name ?? t('chat.file')) : '')}`.trim() : m.text.slice(0, 40)
+}
+function InboxPanel({ activeId }: { activeId?: string }) {
   const { t, language } = useI18n(); const repo = useRepo(); const nav = useNavigate(); const { me } = useSession()
   const threads = useAsync((r) => r.threads(), [], { needsLogin: true })
   const friends = useAsync((r) => r.friends(), [], { needsLogin: true })
@@ -42,17 +65,17 @@ export function Inbox() {
   }
   const time = (s: ThreadSummary) => (s.last ? new Date(s.last.createdAt).toLocaleTimeString(language, { hour: '2-digit', minute: '2-digit' }) : '')
   const row = (s: ThreadSummary, isPin: boolean) => (
-    <li key={s.thread.id} data-testid="thread" className={`cm-row cm-${s.thread.kind}`}>
+    <li key={s.thread.id} data-testid="thread" className={`cm-row cm-${s.thread.kind}${s.thread.id === activeId ? ' cm-active' : ''}`}>
       <Link to={`/chat/${s.thread.id}`} className="cm-link">
         <span className="cm-av" aria-hidden>{s.title.slice(0, 1)}</span>
-        <span className="cm-body"><span className="cm-top"><b>{s.title}</b><span className="cm-tag">{t(`chat.kind.${s.thread.kind}` as const)}</span></span><small className="cm-last">{s.last ? s.last.text.slice(0, 40) : ''}</small></span>
+        <span className="cm-body"><span className="cm-top"><b>{s.title}</b><span className="cm-tag">{t(`chat.kind.${s.thread.kind}` as const)}</span></span><small className="cm-last">{lastText(s.last, t)}</small></span>
         <span className="cm-meta"><small>{time(s)}</small>{s.unread > 0 && <b className="badge" data-testid="thread-unread">{s.unread}</b>}</span>
       </Link>
       <button type="button" className={`cm-pin${isPin ? ' on' : ''}`} aria-label={isPin ? t('chat.unpin') : t('chat.pin')} data-testid="chat-pin" onClick={() => togglePin(s.thread.id)}>{isPin ? '★' : '☆'}</button>
     </li>
   )
   return (
-    <Gate>
+    <>
       <section className="cm">
         <h2>{t('chat.title')}</h2>
         <div className="cm-tabs" role="tablist">
@@ -83,7 +106,7 @@ export function Inbox() {
           </div>
         )}
       </section>
-    </Gate>
+    </>
   )
 }
 
@@ -110,7 +133,7 @@ export function Conversation() {
   const act = (p: Promise<unknown>) => p.catch((e) => setNote(t(errorKey(e))))
   const presence = (seen: number) => { const ago = Date.now() - seen; if (ago < ONLINE_MS) return `● ${t('chat.online')}`; const m = Math.floor(ago / 60000); return m < 60 ? t('chat.seenMin', { n: m }) : m < 1440 ? t('chat.seenHour', { n: Math.floor(m / 60) }) : t('chat.seenDay', { n: Math.floor(m / 1440) }) }
   return (
-    <Gate>
+    <Gate><Split activeId={id}>
       {conv.loading ? <p className="muted">{t('common.loading')}</p> : !conv.data || !me ? <p className="muted" data-testid="conv-missing">{t('common.notFound')}</p> : (() => {
         const th = conv.data.thread; const direct = th.kind !== 'group'; const other = conv.data.members.find((m) => m.id === otherId)
         const nameOf = (uid: string) => conv.data!.members.find((m) => m.id === uid)?.nickname ?? '?'
@@ -152,6 +175,6 @@ export function Conversation() {
           </section>
         )
       })()}
-    </Gate>
+    </Split></Gate>
   )
 }
