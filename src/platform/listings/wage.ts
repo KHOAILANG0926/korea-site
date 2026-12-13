@@ -1,4 +1,4 @@
-/** 급여 환산: 원래 급여(등록 나라 통화)와 베트남 동 환산 금액을 함께 보인다. 환율은 관리자가 넣은 값(exchange_rates)만 쓴다. */
+/** 급여 환산: 원래 급여(등록 나라 통화)와 베트남 동 환산 금액을 함께 보인다. 환율은 서버가 하루 한 번 저장한 값(exchange_rates, api/rates-refresh.js)만 쓴다. */
 import type { ExchangeRate, Listing } from '../data/types'
 export type { ExchangeRate }
 /** 급여 칸 이름(상세 화면은 이 둘을 한 줄로 보인다) */

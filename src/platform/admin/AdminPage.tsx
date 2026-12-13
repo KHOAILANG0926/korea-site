@@ -11,12 +11,6 @@ export default function AdminPage() {
   const members = useAsync(async (r) => (isAdmin ? r.adminMembers() : []), [me?.id, isAdmin, tick])
   const listings = useAsync(async (r) => (isAdmin ? r.adminListings() : []), [me?.id, isAdmin, tick])
   const rates = useAsync((r) => r.exchangeRates().catch(() => []), [tick])
-  const [rate, setRate] = useState({ cur: '', vnd: '', src: '' }); const [rateMsg, setRateMsg] = useState('')
-  const saveRate = async () => {
-    const cur = rate.cur.trim().toUpperCase(); const vnd = Number(rate.vnd)
-    if (!/^[A-Z]{3}$/.test(cur) || cur === 'VND' || !(vnd > 0 && vnd < 1e6)) { setRateMsg(t('admin.rateBad')); return }
-    try { await repo.adminSetRate(cur, vnd, rate.src.trim()); setRate({ cur: '', vnd: '', src: '' }); setRateMsg(''); refresh() } catch { setRateMsg(t('admin.rateBad')) }
-  }
   if (!ready) return <p className="muted">{t('common.loading')}</p>
   if (!isAdmin) return <p className="muted" data-testid="admin-denied">{t('err.forbidden')}</p>
   return (
@@ -45,13 +39,7 @@ export default function AdminPage() {
       <ul className="list" data-testid="admin-rates">{(rates.data ?? []).map((r) => (
         <li key={r.currency} data-testid="admin-rate"><span>1 {r.currency} = {r.vndPerUnit} ₫ <small>{r.source} · {new Date(r.updatedAt).toLocaleDateString()}</small></span></li>
       ))}</ul>
-      <div className="row">
-        <input data-testid="admin-rate-cur" placeholder={t('admin.rateCur')} value={rate.cur} maxLength={3} onChange={(e) => setRate({ ...rate, cur: e.target.value })} />
-        <input data-testid="admin-rate-vnd" type="number" min={0} step="any" placeholder={t('admin.rateVnd')} value={rate.vnd} onChange={(e) => setRate({ ...rate, vnd: e.target.value })} />
-        <input data-testid="admin-rate-src" placeholder={t('admin.rateSource')} value={rate.src} maxLength={80} onChange={(e) => setRate({ ...rate, src: e.target.value })} />
-        <button data-testid="admin-rate-save" onClick={() => void saveRate()}>{t('admin.rateSave')}</button>
-      </div>
-      {rateMsg && <p className="muted" data-testid="admin-rate-msg">{rateMsg}</p>}
+      <p className="muted" data-testid="admin-rate-auto">{t('admin.rateAuto')}</p>
     </section>
   )
 }

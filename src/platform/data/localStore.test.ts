@@ -132,12 +132,8 @@ describe('여러 탭이 같은 저장분을 쓸 때', () => {
 })
 
 describe('환율(급여 동 환산)', () => {
-  it('누구나 읽고, 관리자만 넣는다. DB와 같은 규칙으로 잘못된 값은 거절', () => {
+  it('읽기만 한다 — 화면·관리자가 넣는 경로 없음(서버가 하루 한 번 갱신)', () => {
     expect(s.exchangeRates()).toEqual([])
-    expect(() => s.adminSetRate('KRW', 18.5)).toThrow(/forbidden/)
-    as(b); (s.me() as { role: string }).role = 'admin'
-    expect(() => s.adminSetRate('VND', 1)).toThrow(); expect(() => s.adminSetRate('KR', 1)).toThrow(); expect(() => s.adminSetRate('KRW', 0)).toThrow()
-    s.adminSetRate('krw', 18.5, 'manual'); s.adminSetRate('KRW', 19, 'manual')
-    expect(s.exchangeRates()).toEqual([{ currency: 'KRW', vndPerUnit: 19, source: 'manual', updatedAt: clock }])
+    expect((s as unknown as Record<string, unknown>).adminSetRate).toBeUndefined()
   })
 })

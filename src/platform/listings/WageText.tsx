@@ -13,6 +13,8 @@ export function WageText({ l, rates, fallback, detail }: { l: Pick<Listing, 'att
   if (!v) return <>{fallback ?? ''}</>
   return <span data-testid="wage">
     {v.unit && <>{t(`wage.unit.${v.unit}` as TextKey)} </>}<b data-testid="wage-original">{v.original}</b>
-    {v.vnd && <small data-testid="wage-vnd"> {t('wage.approx' as TextKey, { v: v.vnd })}{detail && v.rateDate ? ` · ${t('wage.rateAt' as TextKey, { d: new Date(v.rateDate).toLocaleDateString(language) })}` : ''}</small>}
+    {v.vnd && <small data-testid="wage-vnd"> {t('wage.approx' as TextKey, { v: v.vnd })}{detail && v.rateDate ? ` · ${t('wage.rateAt' as TextKey, { d: new Date(v.rateDate).toLocaleDateString(language) })}` : ''}
+      {/* 환율 출처 표시(ExchangeRate-API 공개 주소의 이용 조건) */}
+      {' · '}<a data-testid="wage-rate-src" href="https://www.exchangerate-api.com" target="_blank" rel="noopener noreferrer" title={t('wage.rateSrc' as TextKey)}>Rates By Exchange Rate API</a></small>}
   </span>
 }

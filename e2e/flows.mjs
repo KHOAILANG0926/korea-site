@@ -87,12 +87,11 @@ try {
   await C.goto(base + '/admin'); ok('관리자 화면에 회원·등록물', await seen(C, 'admin-page') && (await C.getByTestId('admin-listings').locator('li').count()) >= 1)
   await C.getByTestId('admin-toggle').first().click(); await C.waitForTimeout(300)
   ok('관리자가 등록물을 숨김', (await C.getByTestId('admin-listings').locator('li').first().innerText()).includes('(') )
-  // 환율: 관리자가 넣으면 급여 옆에 동 환산이 함께 보인다
-  await C.getByTestId('admin-rate-cur').fill('VND'); await C.getByTestId('admin-rate-vnd').fill('1'); await C.getByTestId('admin-rate-save').click()
-  ok('동 자체 환율은 거절', await seen(C, 'admin-rate-msg'))
-  await C.getByTestId('admin-rate-cur').fill('krw'); await C.getByTestId('admin-rate-vnd').fill('18.5'); await C.getByTestId('admin-rate-save').click()
-  ok('관리자 환율 저장', (await C.getByTestId('admin-rate').allInnerTexts().catch(() => [])).some((x) => x.includes('KRW')))
+  // 환율: 서버가 하루 한 번 저장한 값(여기서는 저장된 상태로 준비)이 있으면 급여 옆에 동 환산이 함께 보인다. 관리 화면은 읽기만.
+  ok('관리 화면에 환율 직접 입력 없음', (await C.getByTestId('admin-rate-cur').count()) === 0 && await seen(C, 'admin-rate-auto'))
+  await C.evaluate(() => { const st = JSON.parse(localStorage.getItem('gh_local_state_v1')); st.rates = [{ currency: 'KRW', vndPerUnit: 18.5, source: 'ExchangeRate-API', updatedAt: Date.now() }]; localStorage.setItem('gh_local_state_v1', JSON.stringify(st)) })
   await C.goto(jobUrl); ok('급여 원래 금액 + 동 환산 함께', (await C.getByTestId('wage-original').innerText().catch(() => '')).includes('10,030') && (await C.getByTestId('wage-vnd').innerText().catch(() => '')).includes('186,000'))
+  ok('환율 출처 표시', (await C.getByTestId('wage-rate-src').getAttribute('href').catch(() => '')) === 'https://www.exchangerate-api.com')
   await C.goto(base + '/admin')
   // 정지: 관리자가 회원을 정지하면 그 회원은 글을 올릴 수 없고 안내 배너가 보인다
   await C.getByTestId('admin-member').filter({ hasText: 'Owner' }).getByTestId('admin-suspend').click(); await C.waitForTimeout(300)

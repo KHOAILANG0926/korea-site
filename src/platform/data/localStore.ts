@@ -196,14 +196,8 @@ export class LocalStore {
   }
   /** 정지 중이면 새 글·대화·친구 요청을 막는다(DB 정책과 같은 규칙). */
   private requireActive(m: Member) { if (m.suspendedUntil && m.suspendedUntil > this.now()) throw new StoreError('suspended') }
-  // ── 환율(급여 동 환산) — DB admin_set_rate와 같은 규칙 ──
+  // ── 환율(급여 동 환산) — 읽기만. 실제 DB는 서버가 하루 한 번 갱신(api/rates-refresh.js), 로컬은 저장된 값(state.rates)만 보인다. ──
   exchangeRates(): ExchangeRate[] { return [...(this.state.rates ?? [])] }
-  adminSetRate(currency: string, vndPerUnit: number, source = '') {
-    this.requireAdmin(); const cur = currency.toUpperCase()
-    if (!/^[A-Z]{3}$/.test(cur) || cur === 'VND' || !(vndPerUnit > 0 && vndPerUnit < 1e6)) throw new StoreError('unknown')
-    const rows = (this.state.rates ?? []).filter((r) => r.currency !== cur)
-    this.state.rates = [...rows, { currency: cur, vndPerUnit, source: source.slice(0, 80), updatedAt: this.now() }]; this.save()
-  }
   adminMembers(): Member[] { this.requireAdmin(); return [...this.state.members].sort((a, b) => b.createdAt - a.createdAt) }
   report(targetKind: 'member' | 'message' | 'listing', targetId: string, reason: string) {
     const me = this.requireMe(); if (!reason.trim()) throw new StoreError('empty')

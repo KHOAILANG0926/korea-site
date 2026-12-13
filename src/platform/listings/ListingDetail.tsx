@@ -26,10 +26,9 @@ export default function ListingDetail({ basePath }: { basePath: string }) {
     if (showTr) { setShowTr(false); return }
     if (tr) { setShowTr(true); return }
     if (!repo.translateListing) { setMsg(t('common.translateOff')); return }
-    if (!me) { setMsg(t('listing.translateLogin')); return }
     setTrBusy(true); setMsg('')
     try { setTr(await repo.translateListing(x.id, language)); setShowTr(true) }
-    catch (e) { setMsg(t((e as { code?: string })?.code === 'unsupported' ? 'common.translateOff' : errorKey(e))) } finally { setTrBusy(false) }
+    catch (e) { const m = String((e as Error)?.message ?? ''); setMsg(t(m.endsWith('budget_exhausted') ? 'listing.translatePaused' : (e as { code?: string })?.code === 'unsupported' ? 'common.translateOff' : errorKey(e))) } finally { setTrBusy(false) }
   }
   const title = showTr && tr ? tr.title : x.title; const desc = showTr && tr ? tr.desc : x.desc
   return (

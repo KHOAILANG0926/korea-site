@@ -114,7 +114,6 @@ export interface TranslateRepo {
 /** 환율(급여 동 환산용). 누구나 읽고, 관리자만 넣는다. */
 export interface RateRepo {
   exchangeRates(): Promise<ExchangeRate[]>
-  adminSetRate(currency: string, vndPerUnit: number, source?: string): Promise<void>
 }
 /** 주소 → 좌표(서버 연결 모드에서만 존재. 서버에 지도 키가 없으면 unsupported, 못 찾으면 not_found) */
 export interface GeoRepo { geocode?(address: string): Promise<{ lat: number; lng: number }> }

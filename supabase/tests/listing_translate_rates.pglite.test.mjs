@@ -42,12 +42,34 @@ ok(await run('service_role', null, `select public.release_text_translation($1,'k
 assert.equal(ok(await run('service_role', null, `select public.claim_text_translation($1,'ko') j`, [H]), '다시').rows[0].j.status, 'claimed')
 no(await run('service_role', null, `select public.claim_text_translation('xyz','vi')`), '해시 형식 검사', /invalid/)
 
-// ── 환율 ──
-no(await run('authenticated', A, `select public.admin_set_rate('KRW', 18.9, 'test')`), '일반 회원은 환율 못 정함', /forbidden/)
+// ── 환율(서버가 하루 한 번 저장 — 회원·관리자 직접 입력 없음) ──
+no(await run('authenticated', ADM, `select public.save_exchange_rates('{"KRW":18.9}'::jsonb, 'x')`), '관리자도 직접 못 넣음(서버 전용)')
+no(await run('anon', null, `select public.save_exchange_rates('{"KRW":18.9}'::jsonb, 'x')`), '익명 불가')
 no(await run('authenticated', A, `insert into public.exchange_rates(currency, vnd_per_unit) values ('KRW', 1)`), '직접 쓰기 불가')
-ok(await run('authenticated', ADM, `select public.admin_set_rate('krw', 18.9, 'Vietcombank 2026-12-13')`), '관리자는 정함')
-ok(await run('authenticated', ADM, `select public.admin_set_rate('KRW', 19.1, 'Vietcombank 2026-12-14')`), '관리자는 바꿈')
+assert.equal(ok(await run('service_role', null, `select public.save_exchange_rates('{"KRW":18.9,"USD":26000}'::jsonb, 'ExchangeRate-API 2026-12-13') n`), '서버 저장').rows[0].n, 2)
+ok(await run('service_role', null, `select public.save_exchange_rates('{"KRW":19.1}'::jsonb, 'ExchangeRate-API 2026-12-14')`), '다음 날 갱신')
 assert.equal(Number(ok(await run('anon', null, `select vnd_per_unit from public.exchange_rates where currency='KRW'`), '익명 읽기').rows[0].vnd_per_unit), 19.1)
-no(await run('authenticated', ADM, `select public.admin_set_rate('VND', 1, '')`), 'VND 자신은 환율 없음')
-no(await run('authenticated', ADM, `select public.admin_set_rate('KRW', 0, '')`), '0 이하 거절')
+no(await run('service_role', null, `select public.save_exchange_rates('{"VND":1}'::jsonb, '')`), 'VND 자신은 환율 없음')
+no(await run('service_role', null, `select public.save_exchange_rates('{"KRW":0}'::jsonb, '')`), '0 이하 거절')
+no(await run('service_role', null, `select public.save_exchange_rates('{"KRW":20,"USD":-1}'::jsonb, '')`), '하나라도 이상하면 전체 취소')
+assert.equal(Number(ok(await run('anon', null, `select vnd_per_unit from public.exchange_rates where currency='KRW'`), '취소 확인').rows[0].vnd_per_unit), 19.1)
+
+// ── AI 월 예산($100 = 100,000,000 micro-USD, 공고·메신저 합계) ──
+no(await run('authenticated', A, `select public.ai_budget_reserve('listing', 10)`), '회원은 예산 함수 못 부름')
+no(await run('anon', null, `select * from public.ai_budget_usage`), '익명은 예산 표 못 읽음')
+assert.equal(ok(await run('service_role', null, `select public.ai_budget_reserve('listing', 60000000) b`), '잡기').rows[0].b, true)
+assert.equal(ok(await run('service_role', null, `select public.ai_budget_reserve('messenger', 50000000) b`), '합계 초과').rows[0].b, false, '기능이 달라도 합계가 한도를 넘으면 거절')
+ok(await run('service_role', null, `select public.ai_budget_settle('listing', 60000000, 20000000)`), '실제 사용량으로 맞춤')
+assert.equal(ok(await run('service_role', null, `select public.ai_budget_reserve('messenger', 50000000) b`), '돌려받은 뒤').rows[0].b, true)
+ok(await run('service_role', null, `select public.ai_budget_settle('messenger', 50000000, 90000000)`), '잡은 것보다 많이 쓴 보고')
+assert.equal(Number((await db.query('select sum(spent_micro_usd) s from public.ai_budget_usage')).rows[0].s), 70000000, '잡아 둔 금액이 최대치(늘리지 않음)')
+assert.equal(ok(await run('service_role', null, `select public.ai_budget_reserve('listing', 30000000) b`), '정확히 한도').rows[0].b, true)
+assert.equal(ok(await run('service_role', null, `select public.ai_budget_reserve('listing', 1) b`), '한도 도달').rows[0].b, false)
+
+// ── 요청 횟수(분·하루) ──
+no(await run('anon', null, `select public.translate_request_hit('i:abcdef0123', 2, 3)`), '익명은 횟수 함수 못 부름')
+const hit = async (k) => ok(await run('service_role', null, `select public.translate_request_hit($1, 2, 3) b`, [k]), '횟수').rows[0].b
+assert.deepEqual([await hit('i:abcdef0123'), await hit('i:abcdef0123'), await hit('i:abcdef0123')], [true, true, false], '분당 한도')
+assert.equal(await hit('u:' + A), true, '다른 요청자는 따로')
+no(await run('service_role', null, `select public.translate_request_hit('1.2.3.4', 2, 3)`), '원래 IP 같은 값은 저장 못 함(해시만)')
 console.log('listing_translate_rates: 시험 통과')
