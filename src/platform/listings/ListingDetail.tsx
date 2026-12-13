@@ -8,6 +8,8 @@ import { listingRef } from './ref'
 import { directionsUrl, mapEmbedUrl, validCoord } from '../geo/geo'
 import { useI18n } from '../i18n'
 import { errorKey } from '../ui/errorText'
+import { ApplyBox, ExpiryLine } from './Applications'
+import './jobMessages'
 
 /** 등록물 상세: 대화하기·관심·신고. 일자리·생활이 같은 화면을 쓴다. */
 export default function ListingDetail({ basePath }: { basePath: string }) {
@@ -31,6 +33,8 @@ export default function ListingDetail({ basePath }: { basePath: string }) {
         <p><a data-testid="detail-directions" href={directionsUrl({ lat: x.lat as number, lng: x.lng as number })} target="_blank" rel="noopener noreferrer">🧭 {t('geo.directions')}</a></p>
       </>}
       <p style={{ whiteSpace: 'pre-wrap' }}>{x.desc}</p>
+      {kind?.apply && <ExpiryLine listing={x} mine={mine} testid="detail-expiry" onDone={setMsg} />}
+      {kind?.apply && <ApplyBox listing={x} basePath={basePath} />}
       <p className="muted">{owner.data?.nickname}</p>
       <div className="row">
         {mine ? <span className="muted">{t('detail.mine')}</span> : <button data-testid="detail-chat" onClick={() => act(() => openChat(repo, nav, x.ownerId, kind?.chatKind ?? 'trade', listingRef(x.id)))}>💬 {t('detail.chat')}</button>}

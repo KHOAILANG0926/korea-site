@@ -7,6 +7,8 @@ import type { TextKey } from '../i18n'
 const Board = lazyRetry(() => import('./ListingBoard'))
 const Form = lazyRetry(() => import('./ListingForm'))
 const Detail = lazyRetry(() => import('./ListingDetail'))
+const Applied = lazyRetry(() => import('./Applications').then((m) => ({ default: m.AppliedPage })))
+const Hiring = lazyRetry(() => import('./Applications').then((m) => ({ default: m.HiringPage })))
 
 export interface ListingServiceDef extends Omit<BlockDef, 'routes' | 'search' | 'kinds' | 'labelKey'> {
   labelKey: BlockDef['labelKey']
@@ -27,6 +29,8 @@ export function listingService(def: ListingServiceDef): BlockDef {
     routes: [
       { path: '', element: <Board kinds={ids} basePath={def.path} titleKey={titleKey} variant={variant} /> },
       { path: 'new', element: <Form kinds={ids} basePath={def.path} /> },
+      // 간편 지원을 받는 종류가 있으면 지원 현황(지원자)·채용 관리(작성자) 화면이 붙는다
+      ...(kinds.some((k) => k.apply) ? [{ path: 'applied', element: <Applied basePath={def.path} /> }, { path: 'hiring', element: <Hiring basePath={def.path} kinds={kinds.filter((k) => k.apply).map((k) => k.id)} /> }] : []),
       { path: ':id', element: <Detail basePath={def.path} /> },
     ],
   }
