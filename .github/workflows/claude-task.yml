@@ -443,7 +443,7 @@ jobs:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           anthropic_api_key: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN == '' && (secrets.ANTHROPIC_API_KEY || steps.claudekey.outputs.key) || '' }}
           claude_args: >-
-            --permission-mode default --setting-sources user
+            --model claude-sonnet-5-5 --permission-mode default --setting-sources user
             --settings '{"disableAllHooks":true,"permissions":{"blockFileToolReadsOutsideWorkingDirectories":true,"blockReadsOutsideWorkingDirectories":true}}'
             --tools "Read,Glob,Grep,Bash,Edit"
             --allowedTools "Read,Glob,Grep,Edit(./.claude-out/review.md),Bash(gh pr view ${{ inputs.review_pr }}),Bash(gh pr view ${{ inputs.review_pr }} --comments),Bash(gh pr diff ${{ inputs.review_pr }}),Bash(gh pr checks ${{ inputs.review_pr }}),Bash(gh issue view ${{ steps.guard.outputs.req || 0 }}),Bash(git log --oneline -30)"
