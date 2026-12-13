@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 // @ts-expect-error mjs
-import { classify, decide as rawDecide, leeApprovedAt, forbiddenFindings, approvalCommentAction, independentReview, reviewRequestPlan, syncFixItem, postMergeWorkflows, MIGRATION_PATHS, settleReviewRun } from './approval-gate.mjs'
+import { classify, decide as rawDecide, leeApprovedAt, forbiddenFindings, approvalCommentAction, independentReview, reviewRequestPlan, syncFixItem, postMergeRuns, INGEST_ITEM, MIGRATION_PATHS, settleReviewRun } from './approval-gate.mjs'
 import { readFileSync } from 'node:fs'
 
 // 기존 시험은 독립 검증이 통과한 상태를 기본으로 둔다(독립 검증 자체는 아래 별도 시험이 단독으로 다룬다).
@@ -157,12 +157,12 @@ describe('독립 검증 지적 수정 항목이 같은 작업 그룹 체크리�
 })
 
 describe('병합 뒤 부를 워크플로(GITHUB_TOKEN 병합은 push 트리거를 깨우지 않음)', () => {
-  const wf = (names: string[]) => postMergeWorkflows(names.map((filename) => ({ filename })))
+  const wf = (names: string[]) => postMergeRuns(names.map((filename) => ({ filename }))).map((r: { workflow: string }) => r.workflow)
   it('DB 적용 경로를 바꾼 PR만 migrations-apply를 부른다', () => {
     expect(wf(['docs/INGEST.md', 'src/a.ts'])).toEqual(['vercel-deploy.yml'])
     expect(wf(['supabase/tests/member_admin.pglite.test.mjs'])).toEqual(['vercel-deploy.yml'])
     for (const f of ['supabase/migrations/20261216000000_first_admin.sql', 'supabase/tests/member_admin_production_check.sql', 'scripts/ops/apply-migrations.mjs', 'scripts/ops/live-check.mjs']) expect(wf(['docs/a.md', f])).toEqual(['vercel-deploy.yml', 'migrations-apply.yml'])
-    expect(postMergeWorkflows([{ filename: 'docs/old.sql', previous_filename: 'supabase/migrations/1_a.sql' }])).toContain('migrations-apply.yml')
+    expect(postMergeRuns([{ filename: 'docs/old.sql', previous_filename: 'supabase/migrations/1_a.sql' }]).map((r: { workflow: string }) => r.workflow)).toContain('migrations-apply.yml')
   })
   it('경로 목록은 migrations-apply.yml의 push 경로와 같다(워크플로 경로가 바뀌면 이 시험이 알린다)', () => {
     const line = readFileSync('.github/workflows/migrations-apply.yml', 'utf8').split('\n').find((l) => /^\s+paths:/.test(l)) ?? ''
@@ -194,5 +194,28 @@ describe('검증 실행이 끝났는지: 게이트를 부르는 잡이 같은 �
     expect(reviewRequestPlan({ comments: [mark(1, '2026-12-12T00:00:00Z')], runs: [settleReviewRun(run, jobs)], sha: SHA })).toEqual({ action: 'request', attempt: 2 })
     const second = settleReviewRun({ ...run, id: 10, created_at: '2026-12-12T00:11:00Z' }, jobs)
     expect(reviewRequestPlan({ comments: [mark(1, '2026-12-12T00:00:00Z'), mark(2, '2026-12-12T00:10:00Z')], runs: [second], sha: SHA })).toEqual({ action: 'blocked', attempt: 2, cause: 'failure/skipped' })
+  })
+})
+
+describe('승인 프로세스 정상화(Lee 2026-12-13): 승인 시점·승인 이후 자동 재개', () => {
+  const green = { checks: 'success', deploy: 'success' }
+  const doc = [file('CLAUDE.md', ['규칙'])]
+  it('master와 충돌한 승인 대상 PR은 검증을 통과해도 승인 요청을 하지 않는다(충돌을 풀면 커밋이 바뀌어 재승인이 되므로)', () => {
+    const d = rawDecide({ files: doc, checks: green, ctx: ctx(), review: PASS, conflict: true })
+    expect(d.needsLee).toBe(true); expect(d.askLee).toBe(false); expect(d.state).toBe('failure'); expect(d.text).toContain('충돌'); expect(d.mergeable).toBe(false)
+    expect(rawDecide({ files: doc, checks: green, ctx: ctx(), review: PASS }).askLee).toBe(true)   // 충돌이 없으면 기존대로
+  })
+  it('충돌은 승인 판정 기준을 바꾸지 않는다(승인 필요 여부·금지 패턴·판정 대기는 그대로)', () => {
+    expect(rawDecide({ files: [file('docs/INGEST.md', ['a'])], checks: green, ctx: ctx(), review: PASS, conflict: true }).needsLee).toBe(false)
+    expect(rawDecide({ files: [file('.github/workflows/x.yml', ['curl /env?decrypt=true'])], checks: green, ctx: ctx(), review: PASS, conflict: true }).text).toContain('금지 패턴')
+  })
+  it('병합으로 들어온 수집 항목 파일은 파일마다 한 번 보내기를 부른다(지운 파일·다른 폴더·이름 규칙 밖은 제외)', () => {
+    const runs = postMergeRuns([{ filename: 'scripts/crawl/items/work24-a1.json', status: 'added' }, { filename: 'scripts/crawl/items/b.json', status: 'modified' }, { filename: 'scripts/crawl/items/gone.json', status: 'removed' }, { filename: 'scripts/crawl/items/Bad_Name.json', status: 'added' }, { filename: 'scripts/crawl/items/sub/c.json', status: 'added' }, { filename: 'docs/items/d.json', status: 'added' }])
+    expect(runs).toEqual([{ workflow: 'vercel-deploy.yml' }, { workflow: 'ingest-send.yml', inputs: { name: 'work24-a1' } }, { workflow: 'ingest-send.yml', inputs: { name: 'b' } }])
+  })
+  it('항목 파일 이름 규칙은 ingest-send.yml의 입력 검사와 같다(워크플로가 바뀌면 이 시험이 알린다)', () => {
+    const y = readFileSync('.github/workflows/ingest-send.yml', 'utf8')
+    expect(y).toContain("grep -qE '^[a-z0-9][a-z0-9-]{0,60}$'"); expect(y).toContain('f="scripts/crawl/items/$NAME.json"'); expect(y).toMatch(/workflow_dispatch:\s+inputs:\s+name:/)
+    expect(INGEST_ITEM.source).toBe('^scripts\\/crawl\\/items\\/([a-z0-9][a-z0-9-]{0,60})\\.json$')
   })
 })
