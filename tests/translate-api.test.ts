@@ -60,4 +60,9 @@ describe('translate api', () => {
     ;(fetch as unknown as ReturnType<typeof vi.fn>).mockImplementation(async (url: string) => (url.endsWith('/auth/v1/user') ? { ok: true, status: 200, json: async () => ({ id: 'u' }) } : { ok: false, status: 400, json: async () => ({}) }))
     const o = await run({ text: '안녕', to: 'vi', messageId: 7 }); expect(o.code).toBe(403)
   })
+  it('메시지 번역인데 서버 열쇠가 없으면 저장 없이 번역하지 않는다(503, AI 미호출)', async () => {
+    delete process.env.SUPABASE_SERVICE_ROLE_KEY
+    const o = await run({ text: '안녕', to: 'vi', messageId: 7 })
+    expect(o.code).toBe(503); expect(calls.some((c) => c.url.includes('anthropic'))).toBe(false)
+  })
 })
