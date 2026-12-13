@@ -5,6 +5,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { RepoError, type RepoErrorCode } from './errors'
 import { tokens } from './searchText'
 import { validCoord } from '../geo/geo'
+import { detectLang } from './detectLang'
 import type { ConversationData, FriendEntry, FriendStatus, ListingQuery, PersonHit, Repo, ReportRow, ThreadSummary } from './repo'
 import { blobToDataUrl, imagePath, resizeAvatar, shrinkImage } from './files'
 import { reportError } from './errorBus'
@@ -240,12 +241,12 @@ export function createSupabaseRepo(rawUrl: string, rawKey: string): Repo {
     async inviteToRoom(threadId, memberId) { const { error } = await sb.rpc('invite_to_room', { t: threadId, who: memberId }); fail(error); bump() },
     async send(threadId, text) {
       if (!text.trim()) throw new RepoError('empty')
-      const row = await mutate(async () => sb.from('messages').insert({ thread_id: threadId, body: text.trim(), lang: await myLang() }).select('id').single())
+      const row = await mutate(async () => sb.from('messages').insert({ thread_id: threadId, body: text.trim(), lang: detectLang(text, await myLang()) }).select('id').single())
       void notifyPush(row)
     },
     async sendRich(threadId, input) {
       const text = (input.text ?? '').trim(); if (input.kind === 'text' && !text) throw new RepoError('empty')
-      const row = await mutate(async () => sb.from('messages').insert({ thread_id: threadId, body: text, lang: await myLang(), kind: input.kind, reply_to: input.replyTo ? Number(input.replyTo) : null, meta: input.kind === 'appointment' ? { ...input.meta, state: 'pending' } : input.meta ?? {} }).select('id').single())
+      const row = await mutate(async () => sb.from('messages').insert({ thread_id: threadId, body: text, lang: detectLang(text, await myLang()), kind: input.kind, reply_to: input.replyTo ? Number(input.replyTo) : null, meta: input.kind === 'appointment' ? { ...input.meta, state: 'pending' } : input.meta ?? {} }).select('id').single())
       void notifyPush(row)
     },
     async editMessage(messageId, text) { const { error } = await sb.rpc('edit_message', { m: Number(messageId), b: text }); fail(error); bump() },

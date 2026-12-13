@@ -1,6 +1,7 @@
 // DB가 연결되기 전의 저장소(브라우저 localStorage). 실제 DB 어댑터가 같은 메서드를 구현해 갈아끼운다.
 // 화면은 이 파일을 직접 쓰지 않고 core/index.ts의 store만 쓴다.
 import { emptyState, type Character, type Favorite, type Gender, type Listing, type ListingKind, type Member, type Message, type MessageKind, type State, type Thread, type ThreadKind, ONLINE_MS } from './types'
+import { detectLang } from './detectLang'
 
 export interface StorageLike { getItem(k: string): string | null; setItem(k: string, v: string): void }
 const KEY = 'gh_local_state_v1'
@@ -150,7 +151,7 @@ export class LocalStore {
       const other = t.memberIds.find((x) => x !== me.id)
       if (other && this.isBlockedEither(me.id, other)) throw new StoreError('blocked')
     }
-    const msg: Message = { id: newId('g'), threadId, senderId: me.id, text: text.trim(), lang: me.language, createdAt: this.now() }
+    const msg: Message = { id: newId('g'), threadId, senderId: me.id, text: text.trim(), lang: detectLang(text, me.language), createdAt: this.now() }
     this.state.messages.push(msg)
     for (const id of t.memberIds) if (id !== me.id) this.state.notices.push({ id: newId('n'), memberId: id, text: `${me.nickname}: ${msg.text.slice(0, 60)}`, link: `/chat/${threadId}`, read: false, createdAt: msg.createdAt })
     this.state.reads[`${threadId}:${me.id}`] = msg.createdAt
@@ -166,7 +167,7 @@ export class LocalStore {
     if (t.kind !== 'group') { const other = t.memberIds.find((x) => x !== me.id); if (other && this.isBlockedEither(me.id, other)) throw new StoreError('blocked') }
     if (input.replyTo && !this.state.messages.some((m) => m.id === input.replyTo && m.threadId === threadId)) throw new StoreError('not_found')
     const meta = input.kind === 'appointment' ? { ...input.meta, state: 'pending' } : input.meta ?? {}
-    const msg: Message = { id: newId('g'), threadId, senderId: me.id, text, lang: me.language, createdAt: this.now(), kind: input.kind, replyTo: input.replyTo ?? null, meta, editedAt: null, deletedAt: null }
+    const msg: Message = { id: newId('g'), threadId, senderId: me.id, text, lang: detectLang(text, me.language), createdAt: this.now(), kind: input.kind, replyTo: input.replyTo ?? null, meta, editedAt: null, deletedAt: null }
     this.state.messages.push(msg)
     const label = { image: '📷', video: '🎞', file: '📎', voice: '🎤', appointment: '📅', call: '📞', text: text }[input.kind]
     for (const id of t.memberIds) if (id !== me.id) this.state.notices.push({ id: newId('n'), memberId: id, text: `${me.nickname}: ${label}`.slice(0, 80), link: `/chat/${threadId}`, read: false, createdAt: this.now() })
