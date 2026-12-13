@@ -36,6 +36,34 @@ describe('대화', () => {
     as(b); expect(s.unreadCount(t1.id)).toBe(1); s.markRead(t1.id); expect(s.unreadCount(t1.id)).toBe(0)
     expect(s.unreadNotices()).toBe(1)
   })
+  it('글을 고치면 고친 글자로 언어를 다시 정한다(번역 대상 판정용)', () => {
+    const t = s.openDirect(b); const m = s.send(t.id, '안녕하세요')
+    expect(m.lang).toBe('ko'); s.editMessage(m.id, 'Chào anh nhé')
+    expect(s.messagesOf(t.id).find((x) => x.id === m.id)!.lang).toBe('vi')
+  })
+  it('첨부 메시지를 지우면 내용·첨부 경로가 비고, 지운 첨부 경로를 돌려준다(파일 삭제용)', () => {
+    const t = s.openDirect(b)
+    const m = s.sendRich(t.id, { kind: 'image', meta: { path: `${t.id}/${a}/x.png` } })
+    expect(s.deleteMessage(m.id)).toBe(`${t.id}/${a}/x.png`)
+    const after = s.messagesOf(t.id).find((x) => x.id === m.id)!
+    expect(after.meta).toEqual({}); expect(after.deletedAt).toBeTruthy()
+    expect(s.deleteMessage(s.send(t.id, 'hi').id)).toBeUndefined()
+  })
+  it('그룹 방장만 강퇴, 강퇴된 사람은 스스로 재참여 못 하고 방장 재초대로만 돌아온다', () => {
+    const room = s.createRoom('모임'); const c = s.signUp({ nickname: 'Chi', country: 'KR', language: 'vi' }).id
+    as(b); s.joinRoom(room.id); as(c); s.joinRoom(room.id)
+    as(b); expect(() => s.kickMember(room.id, c)).toThrowError(/forbidden/)
+    as(a); expect(() => s.kickMember(room.id, a)).toThrowError(/forbidden/)
+    s.kickMember(room.id, c); expect(s.thread(room.id)!.memberIds).toEqual([a, b])
+    as(c); expect(() => s.joinRoom(room.id)).toThrowError(/forbidden/)
+    s.requestFriend(b); as(b); s.acceptFriend(c); expect(() => s.inviteToRoom(room.id, c)).toThrowError(/forbidden/)
+    as(a); expect(() => s.inviteToRoom(room.id, c)).toThrowError(/forbidden/) // 친구 아님
+    s.requestFriend(c); as(c); s.acceptFriend(a); as(a); s.inviteToRoom(room.id, c)
+    expect(s.thread(room.id)!.memberIds).toContain(c); expect(s.thread(room.id)!.bannedIds).toEqual([])
+    expect(() => s.inviteToRoom(room.id, c)).toThrowError(/forbidden/) // 이미 참여
+    as(a); s.leaveRoom(room.id); expect(() => s.kickMember(room.id, c)).toThrowError(/forbidden/) // 나간 방장
+    expect(s.thread(room.id)!.createdBy).toBe(b); as(b); s.kickMember(room.id, c); expect(s.thread(room.id)!.memberIds).toEqual([b])
+  })
   it('채용·거래 대화는 개인 대화와 따로 만들어진다', () => {
     expect(s.openDirect(b, 'job', 'listing:x').id).not.toBe(s.openDirect(b).id)
   })

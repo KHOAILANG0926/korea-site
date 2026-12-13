@@ -4,6 +4,11 @@ const I = ({ children, size = 24 }: { children: ReactNode; size?: number }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{children}</svg>
 )
 export const Icon = {
+  phone: (p?: { size?: number }) => <I {...p}><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z" /></I>,
+  video: (p?: { size?: number }) => <I {...p}><rect x="3" y="6" width="12" height="12" rx="2" /><path d="M15 10l6-3v10l-6-3" /></I>,
+  star: (p?: { size?: number }) => <I {...p}><path d="M12 3l2.7 5.6 6.1.8-4.4 4.3 1 6.1L12 17l-5.4 2.8 1-6.1-4.4-4.3 6.1-.8z" /></I>,
+  send: (p?: { size?: number }) => <I {...p}><path d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" /></I>,
+  back: (p?: { size?: number }) => <I {...p}><path d="M15 19l-7-7 7-7" /></I>,
   briefcase: (p?: { size?: number }) => <I {...p}><rect x="3" y="7" width="18" height="13" rx="2" /><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M3 13h18" /></I>,
   home: (p?: { size?: number }) => <I {...p}><path d="M3 11l9-8 9 8" /><path d="M5 10v10h14V10M10 20v-6h4v6" /></I>,
   bag: (p?: { size?: number }) => <I {...p}><path d="M5 8h14l-1 12H6L5 8z" /><path d="M9 8V6a3 3 0 0 1 6 0v2" /></I>,

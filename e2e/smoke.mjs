@@ -41,18 +41,48 @@ try {
   // 통화(같은 브라우저 두 탭 사이 WebRTC, 가짜 카메라). 탭마다 로그인 회원이 따로다.
   const bId = dmUrl.split('/chat/')[1]
   await A.goto(base + '/chat/' + bId); await A.waitForTimeout(300)
+  ok('휴대폰 대화는 한 화면(목록 없이)', (await A.getByTestId('chat-split').count()) === 0)
   await B.getByTestId('call-video').click()
   await A.getByTestId('call-accept').waitFor({ timeout: 8000 }).catch(() => {})
   const gotIncoming = await A.getByTestId('call-accept').isVisible().catch(() => false)
   ok('통화 수신 알림', gotIncoming)
   if (gotIncoming) {
     await A.getByTestId('call-accept').click()
-    await A.waitForFunction(() => document.querySelector('[data-testid=call-state]')?.textContent === 'connected', null, { timeout: 15000 }).catch(() => {})
-    ok('통화 연결(connected)', (await A.getByTestId('call-state').textContent().catch(() => '')) === 'connected')
+    await A.waitForFunction(() => document.querySelector('[data-testid=call-state]')?.getAttribute('data-state') === 'connected', null, { timeout: 15000 }).catch(() => {})
+    ok('통화 연결(connected)', (await A.getByTestId('call-state').getAttribute('data-state').catch(() => '')) === 'connected')
+    ok('통화 시간 표시', /^\d+:\d\d$/.test((await A.getByTestId('call-state').textContent().catch(() => '')) ?? ''))
+    await A.getByTestId('call-mute').click(); ok('마이크 끄기', (await A.getByTestId('call-mute').getAttribute('aria-pressed')) === 'true')
+    await A.getByTestId('call-camera').click(); ok('카메라 끄기', (await A.getByTestId('call-camera').getAttribute('aria-pressed')) === 'true')
+    await A.getByTestId('call-flip').click(); await A.waitForTimeout(500)
+    ok('카메라 전환 뒤에도 통화 유지', (await A.getByTestId('call-state').getAttribute('data-state').catch(() => '')) === 'connected')
+    await B.getByTestId('call-hangup').click()
+    await A.getByTestId('call-voice').waitFor({ timeout: 8000 }).catch(() => {})
+    ok('상대가 끊으면 내 통화도 끝남', await A.getByTestId('call-voice').isVisible().catch(() => false))
+    ok('통화 기록 메시지', await B.getByTestId('msg-call').first().waitFor({ timeout: 5000 }).then(() => true, () => false))
+    // 거절: B가 걸고 A가 거절 → B는 '거절' 안내, 기록은 거절됨
+    await B.getByTestId('call-voice').click()
+    await A.getByTestId('call-decline').waitFor({ timeout: 8000 }).catch(() => {})
+    await A.getByTestId('call-decline').click().catch(() => {})
+    ok('거절하면 건 쪽에 안내', await B.getByTestId('call-declined').waitFor({ timeout: 8000 }).then(() => true, () => false))
+    await B.waitForTimeout(800)
+    ok('거절 기록', (await B.getByTestId('msg-call').allInnerTexts()).some((x) => x.includes('거절됨')))
+    // 다른 화면에서 수신: A는 메인 화면, B가 걸면 A 화면 위에 수신 창 → 받기 → 대화방으로 가서 바로 연결
+    await A.goto(base + '/'); await A.waitForTimeout(800)
+    await B.getByTestId('call-voice').click()
+    const ringShown = await A.getByTestId('ring-global').waitFor({ timeout: 8000 }).then(() => true, () => false)
+    ok('다른 화면에서 통화 수신 창', ringShown)
+    if (ringShown) {
+      await A.getByTestId('ring-accept').click()
+      await A.waitForFunction(() => document.querySelector('[data-testid=call-state]')?.getAttribute('data-state') === 'connected', null, { timeout: 15000 }).catch(() => {})
+      ok('수신 창에서 받으면 대화방에서 연결', A.url().endsWith('/chat/' + bId) && (await A.getByTestId('call-state').getAttribute('data-state').catch(() => '')) === 'connected')
+      await B.getByTestId('call-hangup').click(); await A.getByTestId('call-voice').waitFor({ timeout: 8000 }).catch(() => {})
+    }
   }
   if (shots) await A.screenshot({ path: `${shots}/chat-mobile.png` })
   await A.goto(base + '/plaza'); if (shots) await A.screenshot({ path: `${shots}/plaza-mobile.png` })
   await A.setViewportSize({ width: 1280, height: 800 }); await A.goto(base + '/'); if (shots) await A.screenshot({ path: `${shots}/home-pc.png` })
+  await A.goto(base + '/chat/' + bId); await A.getByTestId('chat-split').waitFor({ timeout: 5000 }).catch(() => {})
+  ok('PC 대화: 왼쪽 목록 + 오른쪽 대화(지금 방 강조)', (await A.locator('.cm-side .cm-active').count()) === 1 && (await A.getByTestId('chat-input').isVisible()))
   ok('페이지 오류 없음', errors.length === 0); if (errors.length) console.log(errors)
 } finally { await browser.close(); srv.kill() }
 process.exit(results.every(([, p]) => p) ? 0 : 1)

@@ -79,45 +79,52 @@ revoke all on function public.save_exchange_rates(jsonb, text) from public, anon
 grant execute on function public.save_exchange_rates(jsonb, text) to service_role;
 
 -- ── AI 번역 월 예산(대표 2026-12-13: Claude 구독 무료 API 크레딧 월 $100, 넘는 추가 과금 방지) ──
--- 공고 번역·메신저 번역이 같은 장부를 쓴다(기능별 줄, 합계로 한도 판정). 한도는 이 표 한 곳(바꾸려면 migration).
--- AI를 부르기 전에 최대 비용을 먼저 잡고(reserve) — 합계가 한도를 넘으면 거절 — 끝나면 실제 사용량으로 맞춘다(settle). 동시에 불러도 한도를 넘지 않는다.
+-- 이번 달 사용액 = 기존 번역 사용량 집계(translation_usage_daily — 메신저·공고 번역이 실제 토큰·비용을 기록하는 곳, 한국 시간 날짜)의 이번 달 비용 합계
+--               + 아직 기록되지 않은 진행 중·결과 모름 호출의 잡아 둔 금액(ai_budget_holds.charged_micro_usd).
+-- 공고 번역은 AI를 부르기 전에 그 호출의 최대 비용을 잡고(ai_budget_reserve — 합계가 한도를 넘으면 거절), 끝나서 실제 사용량을 집계에 기록하면 잡은 금액을 0으로 돌린다(ai_budget_settle).
+-- 결과를 모르면(시간 초과·서버 중단) 잡은 금액을 그대로 둔다(비용이 났을 수 있으므로 한도 쪽으로 보수적). 한도 값은 ai_budget_settings 한 곳(바꾸려면 migration).
 create table public.ai_budget_settings (
   id boolean primary key default true check (id),
   monthly_cap_micro_usd bigint not null check (monthly_cap_micro_usd >= 0)
 );
 insert into public.ai_budget_settings (monthly_cap_micro_usd) values (100000000); -- $100 = 100,000,000 micro-USD
-create table public.ai_budget_usage (
-  month date not null check (month = date_trunc('month', month)::date),
+create table public.ai_budget_holds (
+  id uuid primary key default gen_random_uuid(),
   feature text not null check (feature ~ '^[a-z_]{1,30}$'),
-  spent_micro_usd bigint not null default 0 check (spent_micro_usd >= 0),
-  calls integer not null default 0,
-  primary key (month, feature)
+  reserved_micro_usd bigint not null check (reserved_micro_usd > 0),
+  charged_micro_usd bigint not null check (charged_micro_usd >= 0),
+  created_at timestamptz not null default now(),
+  settled_at timestamptz
 );
+create index ai_budget_holds_created on public.ai_budget_holds (created_at);
 alter table public.ai_budget_settings enable row level security;
-alter table public.ai_budget_usage enable row level security;
-revoke all on public.ai_budget_settings, public.ai_budget_usage from anon, authenticated;
-create function public.ai_budget_reserve(f text, micro bigint) returns boolean language plpgsql security definer set search_path = public as $$
-declare m date := date_trunc('month', now() at time zone 'utc')::date; cap bigint; used bigint;
+alter table public.ai_budget_holds enable row level security;
+revoke all on public.ai_budget_settings, public.ai_budget_holds from anon, authenticated;
+-- 이번 달(한국 시간) 사용액(micro-USD)
+create function public.ai_budget_month_used() returns bigint language sql stable security definer set search_path = public as $$
+  select coalesce((select ceil(sum(cost_usd) * 1000000)::bigint from public.translation_usage_daily
+                    where day >= date_trunc('month', now() at time zone 'Asia/Seoul')::date), 0)
+       + coalesce((select sum(charged_micro_usd)::bigint from public.ai_budget_holds
+                    where created_at >= (date_trunc('month', now() at time zone 'Asia/Seoul') at time zone 'Asia/Seoul')), 0)
+$$;
+create function public.ai_budget_reserve(f text, micro bigint) returns uuid language plpgsql security definer set search_path = public as $$
+declare cap bigint; hid uuid;
 begin
   if micro is null or micro <= 0 then raise exception 'bad_amount'; end if;
   perform pg_advisory_xact_lock(hashtext('ai_budget'));
   select monthly_cap_micro_usd into cap from public.ai_budget_settings;
-  select coalesce(sum(spent_micro_usd), 0) into used from public.ai_budget_usage where month = m;
-  if cap is null or used + micro > cap then return false; end if;
-  insert into public.ai_budget_usage (month, feature, spent_micro_usd, calls) values (m, f, micro, 1)
-    on conflict (month, feature) do update set spent_micro_usd = public.ai_budget_usage.spent_micro_usd + micro, calls = public.ai_budget_usage.calls + 1;
-  return true;
+  if cap is null or public.ai_budget_month_used() + micro > cap then return null; end if;
+  insert into public.ai_budget_holds (feature, reserved_micro_usd, charged_micro_usd) values (f, micro, micro) returning id into hid;
+  return hid;
 end $$;
--- 실제 사용량이 잡아 둔 금액보다 적으면 차액을 돌려준다(늘리지는 않는다 — 잡아 둔 금액이 최대치).
-create function public.ai_budget_settle(f text, reserved bigint, actual bigint) returns void language plpgsql security definer set search_path = public as $$
-declare m date := date_trunc('month', now() at time zone 'utc')::date; back bigint := greatest(0, reserved - greatest(0, coalesce(actual, reserved)));
+-- recorded = 실제 사용량을 translation_usage_daily에 기록했음 → 잡은 금액을 0으로. 아니면 그대로 둔다.
+create function public.ai_budget_settle(hid uuid, recorded boolean) returns void language plpgsql security definer set search_path = public as $$
 begin
-  if back > 0 then
-    update public.ai_budget_usage set spent_micro_usd = greatest(0, spent_micro_usd - back) where month = m and feature = f;
-  end if;
+  update public.ai_budget_holds set settled_at = now(), charged_micro_usd = case when recorded then 0 else charged_micro_usd end
+    where id = hid and settled_at is null;
 end $$;
-revoke all on function public.ai_budget_reserve(text, bigint), public.ai_budget_settle(text, bigint, bigint) from public, anon, authenticated;
-grant execute on function public.ai_budget_reserve(text, bigint), public.ai_budget_settle(text, bigint, bigint) to service_role;
+revoke all on function public.ai_budget_month_used(), public.ai_budget_reserve(text, bigint), public.ai_budget_settle(uuid, boolean) from public, anon, authenticated;
+grant execute on function public.ai_budget_month_used(), public.ai_budget_reserve(text, bigint), public.ai_budget_settle(uuid, boolean) to service_role;
 
 -- ── 번역 요청 대량 차단(비회원 허용에 맞춤) — 요청자 열쇠(회원 번호 또는 IP의 해시, 원래 IP는 저장 안 함)별 분·하루 횟수 ──
 create table public.translate_request_counts (

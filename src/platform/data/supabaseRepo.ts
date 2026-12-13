@@ -5,24 +5,27 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { RepoError, type RepoErrorCode } from './errors'
 import { tokens } from './searchText'
 import { validCoord } from '../geo/geo'
+import { detectLang } from './detectLang'
 import type { ConversationData, FriendEntry, FriendStatus, ListingQuery, PersonHit, Repo, ReportRow, ThreadSummary } from './repo'
 import { blobToDataUrl, imagePath, resizeAvatar, shrinkImage } from './files'
 import { reportError } from './errorBus'
 import { sanitizeInternalRedirect } from '../auth/redirect'
 import { isListingRef, listingIdOf } from '../listings/ref'
 import type { Character, ExchangeRate, Listing, Member, Message, Notice, Thread } from './types'
+import { ONLINE_MS } from './types'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Row = Record<string, any>
 const t = (v: unknown) => (v ? Date.parse(String(v)) : 0)
-const ONLINE_MS = 2 * 60 * 1000
 
 function toMember(r: Row): Member {
   return { id: r.id, nickname: r.nickname, country: r.country, language: r.language, bio: r.bio ?? '', nationality: r.nationality ?? undefined, avatarUrl: r.avatar_url ?? null, phone: r.phone ?? undefined, termsAcceptedAt: r.terms_accepted_at ? t(r.terms_accepted_at) : null, marketingOptIn: !!r.marketing_opt_in, seeker: r.seeker ?? null, business: r.business ?? null, role: r.role === 'admin' ? 'admin' : 'user', createdAt: t(r.created_at), lastSeen: t(r.last_seen) }
 }
+/** 다른 회원도 읽을 수 있는 프로필 칸(#89 — 전화·약관·수신 동의는 본인 전용 함수로만). */
+const PROFILE_COLS = 'id,nickname,country,language,bio,seeker,business,role,last_seen,created_at,nationality,avatar_url'
 const toChar = (r: Row): Character => ({ memberId: r.member_id, name: r.name, age: r.age, gender: r.gender, city: r.city ?? '', updatedAt: t(r.updated_at) })
 const toListing = (r: Row): Listing => ({ id: r.id, kind: r.kind, ownerId: r.owner_id, title: r.title, desc: r.description ?? '', price: r.price ?? '', city: r.city ?? '', country: r.country ?? '', attrs: r.attrs ?? {}, imageUrl: r.image_url ?? null, address: r.address ?? '', lat: r.lat ?? null, lng: r.lng ?? null, hidden: !!r.hidden, createdAt: t(r.created_at) })
-const toMessage = (r: Row): Message => ({ id: String(r.id), threadId: r.thread_id, senderId: r.sender_id, text: r.body, lang: r.lang, createdAt: t(r.created_at) })
+const toMessage = (r: Row): Message => ({ id: String(r.id), threadId: r.thread_id, senderId: r.sender_id, text: r.body, lang: r.lang, createdAt: t(r.created_at), kind: r.kind ?? 'text', replyTo: r.reply_to == null ? null : String(r.reply_to), meta: r.meta ?? {}, editedAt: r.edited_at ? t(r.edited_at) : null, deletedAt: r.deleted_at ? t(r.deleted_at) : null })
 const toNotice = (r: Row): Notice => ({ id: r.id, memberId: r.member_id, text: r.text, link: r.link ?? null, read: !!r.read, createdAt: t(r.created_at) })
 
 /** 로그인·가입 오류를 화면이 고르는 코드로 바꾼다(Supabase 오류 코드/문구 기준). */
@@ -42,6 +45,9 @@ function fail(error: { message: string; code?: string } | null): void {
   const known: RepoErrorCode[] = ['last_admin', 'not_signed_in', 'blocked', 'self', 'not_found', 'empty', 'forbidden']
   const hit = known.find((k) => m.includes(k))
   if (hit) throw new RepoError(hit)
+  if (/suspended/.test(m)) throw new RepoError('suspended', m)
+  if (/not_member/.test(m)) throw new RepoError('not_member', m)
+  if (/not_friend|banned|already_member|cannot_kick_self/.test(m)) throw new RepoError('forbidden', m)
   if (error.code === '42501' || /row-level security|permission denied/i.test(m)) throw new RepoError('forbidden', m)
   if (error.code === '23514') throw new RepoError('empty', m) // 길이·형식 검사 위반
   throw new RepoError('unknown', m)
@@ -87,7 +93,7 @@ export function createSupabaseRepo(rawUrl: string, rawKey: string): Repo {
   const myLang = async () => { const { data } = await sb.from('profiles').select('language').eq('id', await uid()).maybeSingle(); return (data?.language as string) ?? 'ko' }
   const members = async (ids: string[]): Promise<Map<string, Member>> => {
     const map = new Map<string, Member>(); if (!ids.length) return map
-    const { data, error } = await sb.from('profiles').select('*').in('id', [...new Set(ids)]); fail(error)
+    const { data, error } = await sb.from('profiles').select(PROFILE_COLS).in('id', [...new Set(ids)]); fail(error)
     for (const r of data ?? []) map.set(r.id, toMember(r)); return map
   }
   // 정지 정보: member_suspensions는 본인·관리자만 읽는다. 표가 아직 없거나 권한이 없으면 정지 없음으로 본다.
@@ -105,6 +111,13 @@ export function createSupabaseRepo(rawUrl: string, rawKey: string): Repo {
     fail(error); bump()
   }
   const mutate = async <T>(fn: () => PromiseLike<{ data?: T; error: any }>): Promise<T | undefined> => { const { data, error } = await fn(); fail(error); bump(); return data }
+
+  // 새 메시지 푸시: 저장된 메시지 번호로 서버에 한 번 요청(서버·DB가 받는 사람·중복을 정함). 실패해도 메시지 보내기는 성공으로 둔다.
+  const notifyPush = async (row: { id?: unknown } | null | undefined) => {
+    const id = Number(row?.id); if (!Number.isSafeInteger(id)) return
+    const token = (await sb.auth.getSession()).data.session?.access_token; if (!token) return
+    await fetch('/api/push', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: JSON.stringify({ messageId: id }) }).catch(() => null)
+  }
 
   const peopleQuery = async (online: boolean, q: { name?: string; gender?: string; city?: string } = {}): Promise<PersonHit[]> => {
     const me = await uid()
@@ -179,7 +192,7 @@ export function createSupabaseRepo(rawUrl: string, rawKey: string): Repo {
         return back
       },
     },
-    async me() { const { data } = await sb.auth.getSession(); const id = data.session?.user.id; if (!id) return null; await flushPendingAvatar(); const r = await sb.from('profiles').select('*').eq('id', id).maybeSingle(); fail(r.error); return r.data ? (await withSuspensions([toMember(r.data)]))[0] : null },
+    async me() { const { data } = await sb.auth.getSession(); const id = data.session?.user.id; if (!id) return null; await flushPendingAvatar(); const [r, own] = await Promise.all([sb.from('profiles').select(PROFILE_COLS).eq('id', id).maybeSingle(), sb.rpc('my_private_profile').maybeSingle()]); fail(r.error); fail(own.error); return r.data ? (await withSuspensions([toMember({ ...(r.data as Row), ...((own.data as Row | null) ?? {}) })]))[0] : null },
     async member(id) { return (await members([id])).get(id) ?? null },
     async updateProfile(p) {
       const patch: Row = {}; const col: Record<string, string> = { avatarUrl: 'avatar_url', acceptTerms: 'terms_accepted_at', marketingOptIn: 'marketing_opt_in' }
@@ -218,18 +231,43 @@ export function createSupabaseRepo(rawUrl: string, rawKey: string): Repo {
       return out.sort((a, b) => (b.last?.createdAt ?? b.thread.createdAt) - (a.last?.createdAt ?? a.thread.createdAt))
     },
     async conversation(threadId): Promise<ConversationData | null> {
-      const th = await sb.from('threads').select('*, thread_members(member_id)').eq('id', threadId).maybeSingle(); fail(th.error)
+      const th = await sb.from('threads').select('*, thread_members(member_id, last_read_at)').eq('id', threadId).maybeSingle(); fail(th.error)
       if (!th.data) return null
       const me = await uid(); const ids = (th.data.thread_members as Row[]).map((x) => x.member_id as string)
       if (!ids.includes(me)) return null
       const ms = await sb.from('messages').select('*').eq('thread_id', threadId).order('id', { ascending: true }).limit(500); fail(ms.error)
       const map = await members(ids)
-      return { thread: { id: th.data.id, kind: th.data.kind, title: th.data.title, memberIds: ids, ref: th.data.ref ?? null, createdAt: t(th.data.created_at) }, members: [...map.values()], messages: (ms.data ?? []).map(toMessage) }
+      return { thread: { id: th.data.id, kind: th.data.kind, title: th.data.title, memberIds: ids, ref: th.data.ref ?? null, createdAt: t(th.data.created_at), createdBy: th.data.created_by ?? null }, members: [...map.values()], messages: (ms.data ?? []).map(toMessage), reads: Object.fromEntries((th.data.thread_members as Row[]).map((x) => [x.member_id as string, t(x.last_read_at)])) }
     },
+    async kickMember(threadId, memberId) { const { error } = await sb.rpc('kick_member', { t: threadId, who: memberId }); fail(error); bump() },
+    async inviteToRoom(threadId, memberId) { const { error } = await sb.rpc('invite_to_room', { t: threadId, who: memberId }); fail(error); bump() },
     async send(threadId, text) {
       if (!text.trim()) throw new RepoError('empty')
-      await mutate(async () => sb.from('messages').insert({ thread_id: threadId, body: text.trim(), lang: await myLang() }))
+      const row = await mutate(async () => sb.from('messages').insert({ thread_id: threadId, body: text.trim(), lang: detectLang(text, await myLang()) }).select('id').single())
+      void notifyPush(row)
     },
+    async sendRich(threadId, input) {
+      const text = (input.text ?? '').trim(); if (input.kind === 'text' && !text) throw new RepoError('empty')
+      const row = await mutate(async () => sb.from('messages').insert({ thread_id: threadId, body: text, lang: detectLang(text, await myLang()), kind: input.kind, reply_to: input.replyTo ? Number(input.replyTo) : null, meta: input.kind === 'appointment' ? { ...input.meta, state: 'pending' } : input.meta ?? {} }).select('id').single())
+      void notifyPush(row)
+    },
+    async editMessage(messageId, text) { const { error } = await sb.rpc('edit_message', { m: Number(messageId), b: text, l: detectLang(text, await myLang()) }); fail(error); bump() },
+    async deleteMessage(messageId) {
+      // 첨부 메시지를 지우면 비공개 저장소의 파일도 지운다(경로는 삭제 전에 읽음 — DB 삭제가 meta를 비움). 내 파일만 지울 수 있음(저장소 정책).
+      const { data: row } = await sb.from('messages').select('meta').eq('id', Number(messageId)).maybeSingle()
+      const { error } = await sb.rpc('delete_message', { m: Number(messageId) }); fail(error)
+      const path = (row?.meta as { path?: unknown } | null)?.path
+      if (typeof path === 'string' && path) await sb.storage.from('chat-media').remove([path])
+      bump()
+    },
+    async respondAppointment(messageId, answer) { const { error } = await sb.rpc('respond_appointment', { m: Number(messageId), answer }); fail(error); bump() },
+    async uploadChatFile(threadId, file, name) {
+      const me = await uid(); const ext = (/\.([A-Za-z0-9]{1,8})$/.exec(name)?.[1] ?? 'bin').toLowerCase()
+      const path = `${threadId}/${me}/${Date.now()}-${Math.random().toString(36).slice(2, 10)}.${ext}`
+      const up = await sb.storage.from('chat-media').upload(path, file, { contentType: file.type || undefined }); fail(up.error as any)
+      return { path, name: name.slice(0, 100), size: file.size, mime: file.type }
+    },
+    async attachmentUrl(path) { const { data, error } = await sb.storage.from('chat-media').createSignedUrl(path, 300); fail(error as any); return data!.signedUrl },
     async markRead(threadId) { const me = await uid(); await sb.from('thread_members').update({ last_read_at: new Date().toISOString() }).eq('thread_id', threadId).eq('member_id', me) },
 
     async friends(): Promise<FriendEntry[]> {
@@ -291,6 +329,13 @@ export function createSupabaseRepo(rawUrl: string, rawKey: string): Repo {
       if (r?.status === 503) throw new RepoError('unsupported'); if (r?.status === 401) throw new RepoError('not_signed_in'); if (r?.status === 404) throw new RepoError('not_found')
       const j = r?.ok ? await r.json().catch(() => null) : null; if (!validCoord(j?.lat, j?.lng)) throw new RepoError('unknown'); return { lat: j.lat, lng: j.lng }
     },
+    async pushKey() {
+      const r = await fetch('/api/push').catch(() => null)
+      const j = r?.ok ? await r.json().catch(() => null) : null
+      return typeof j?.publicKey === 'string' ? j.publicKey : null
+    },
+    async savePushSubscription(sub) { const { error } = await sb.rpc('save_push_subscription', { ep: sub.endpoint, k: sub.p256dh, a: sub.auth }); fail(error) },
+    async deletePushSubscription(endpoint) { const { error } = await sb.from('push_subscriptions').delete().eq('endpoint', endpoint); fail(error) },
     async translate(text, to, messageId) {
       const { data } = await sb.auth.getSession(); const token = data.session?.access_token // 비회원도 번역(토큰은 있을 때만 보냄)
       const mid = messageId !== undefined && /^\d+$/.test(messageId) ? Number(messageId) : undefined
@@ -330,7 +375,7 @@ export function createSupabaseRepo(rawUrl: string, rawKey: string): Repo {
     async adminResolveReport(id) { await mutate(() => sb.from('reports').update({ status: 'resolved' }).eq('id', id)) },
     async adminListings() { const { data, error } = await sb.from('listings').select('*').order('created_at', { ascending: false }).limit(200); fail(error); return (data ?? []).map(toListing) },
     async adminMembers() {
-      const { data, error } = await sb.from('profiles').select('*').order('created_at', { ascending: false }).limit(200); fail(error)
+      const { data, error } = await sb.from('profiles').select(PROFILE_COLS).order('created_at', { ascending: false }).limit(200); fail(error)
       return withSuspensions((data ?? []).map(toMember))
     },
     async adminSetRole(id, role) { await rpc('admin_set_role', { target: id, new_role: role }) },

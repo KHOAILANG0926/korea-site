@@ -13,7 +13,8 @@ create table auth.users (id uuid primary key, email text, raw_user_meta_data jso
 grant usage on schema public to anon, authenticated, service_role; grant usage on schema auth to anon, authenticated, service_role;`)
 await db.exec(sql('../migrations/20261207000000_platform_core.sql'))
 await db.exec('alter default privileges in schema public grant all on tables to anon, authenticated') // 실제 Supabase 기본 권한 재현
-await db.exec(sql('../migrations/20261218000100_listing_translate_rates.sql'))
+await db.exec(sql('../migrations/20261219000100_translation_usage.sql')) // 기존 번역 사용량 집계(월 예산이 읽음)
+await db.exec(sql('../migrations/20261222000100_listing_translate_rates.sql'))
 await db.exec(sql('./listing_translate_rates_production_check.sql'))
 await db.exec(`insert into auth.users(id,email) values ('${A}','a@x.com'),('${ADM}','adm@x.com'); update public.profiles set role='admin' where id='${ADM}';`)
 
@@ -54,17 +55,25 @@ no(await run('service_role', null, `select public.save_exchange_rates('{"KRW":0}
 no(await run('service_role', null, `select public.save_exchange_rates('{"KRW":20,"USD":-1}'::jsonb, '')`), '하나라도 이상하면 전체 취소')
 assert.equal(Number(ok(await run('anon', null, `select vnd_per_unit from public.exchange_rates where currency='KRW'`), '취소 확인').rows[0].vnd_per_unit), 19.1)
 
-// ── AI 월 예산($100 = 100,000,000 micro-USD, 공고·메신저 합계) ──
+// ── AI 월 예산($100 = 100,000,000 micro-USD) — 이번 달 사용액 = 기존 사용량 집계(메신저·공고) + 기록 전 잡아 둔 금액 ──
 no(await run('authenticated', A, `select public.ai_budget_reserve('listing', 10)`), '회원은 예산 함수 못 부름')
-no(await run('anon', null, `select * from public.ai_budget_usage`), '익명은 예산 표 못 읽음')
-assert.equal(ok(await run('service_role', null, `select public.ai_budget_reserve('listing', 60000000) b`), '잡기').rows[0].b, true)
-assert.equal(ok(await run('service_role', null, `select public.ai_budget_reserve('messenger', 50000000) b`), '합계 초과').rows[0].b, false, '기능이 달라도 합계가 한도를 넘으면 거절')
-ok(await run('service_role', null, `select public.ai_budget_settle('listing', 60000000, 20000000)`), '실제 사용량으로 맞춤')
-assert.equal(ok(await run('service_role', null, `select public.ai_budget_reserve('messenger', 50000000) b`), '돌려받은 뒤').rows[0].b, true)
-ok(await run('service_role', null, `select public.ai_budget_settle('messenger', 50000000, 90000000)`), '잡은 것보다 많이 쓴 보고')
-assert.equal(Number((await db.query('select sum(spent_micro_usd) s from public.ai_budget_usage')).rows[0].s), 70000000, '잡아 둔 금액이 최대치(늘리지 않음)')
-assert.equal(ok(await run('service_role', null, `select public.ai_budget_reserve('listing', 30000000) b`), '정확히 한도').rows[0].b, true)
-assert.equal(ok(await run('service_role', null, `select public.ai_budget_reserve('listing', 1) b`), '한도 도달').rows[0].b, false)
+no(await run('anon', null, `select * from public.ai_budget_holds`), '익명은 예산 표 못 읽음')
+const used = async () => Number(ok(await run('service_role', null, `select public.ai_budget_month_used() u`), '사용액').rows[0].u)
+const reserve = async (m) => ok(await run('service_role', null, `select public.ai_budget_reserve('listing', $1) id`, [m]), '잡기').rows[0].id
+ok(await run('service_role', null, `select public.record_translation_usage('claude-haiku-5-5', 'ai', 100, 50, 40, 10)`), '메신저 번역 기록 $40')
+assert.equal(await used(), 40000000, '메신저가 기록한 비용이 월 사용액에 들어감')
+const h1 = await reserve(50000000); assert.ok(h1, '한도 안이면 잡힘')
+assert.equal(await reserve(20000000), null, '기록 전 잡아 둔 금액까지 합쳐 한도를 넘으면 거절')
+ok(await run('service_role', null, `select public.record_translation_usage('claude-haiku-5-5', 'ai', 100, 50, 5, 10)`), '실제 사용 $5 기록')
+ok(await run('service_role', null, `select public.ai_budget_settle($1, true)`, [h1]), '기록 뒤 잡은 금액 0')
+assert.equal(await used(), 45000000)
+const h2 = await reserve(10000000); ok(await run('service_role', null, `select public.ai_budget_settle($1, false)`, [h2]), '결과 모름')
+assert.equal(await used(), 55000000, '결과를 모르면 잡은 금액을 그대로 셈(보수적)')
+ok(await run('service_role', null, `select public.ai_budget_settle($1, true)`, [h2]), '이미 정산된 것은 다시 바꾸지 않음')
+assert.equal(await used(), 55000000)
+assert.ok(await reserve(45000000), '정확히 한도까지'); assert.equal(await reserve(1), null, '한도 도달')
+await db.exec(`update public.translation_usage_daily set day = day - 40`) // 지난달 기록은 이번 달 사용액에 안 들어감
+assert.equal(await used(), 55000000, '지난달 집계 제외')
 
 // ── 요청 횟수(분·하루) ──
 no(await run('anon', null, `select public.translate_request_hit('i:abcdef0123', 2, 3)`), '익명은 횟수 함수 못 부름')

@@ -1,10 +1,11 @@
 import { threadTopic, type Realtime } from '../data/realtime'
 
 export type Signal =
-  | { type: 'offer'; threadId: string; from: string; media: 'voice' | 'video'; sdp: string }
+  | { type: 'offer'; threadId: string; from: string; media: 'voice' | 'video'; sdp: string; restart?: boolean }
   | { type: 'answer'; threadId: string; from: string; sdp: string }
   | { type: 'candidate'; threadId: string; from: string; candidate: RTCIceCandidateInit }
   | { type: 'hangup'; threadId: string; from: string }
+  | { type: 'decline'; threadId: string; from: string }
 
 export interface Signaling { send(s: Signal): void; onSignal(fn: (s: Signal) => void): () => void }
 

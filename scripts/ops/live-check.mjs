@@ -101,6 +101,17 @@ try {
   const send = await A.c.from('messages').insert({ thread_id: th.data, body: 'hello-live' }); ok('A 메시지 전송', !send.error)
   const rt = await Promise.race([msgSeen, got]); ok('B가 실시간으로 수신(다른 연결)', rt?.body === 'hello-live')
   await B.c.removeChannel(ch)
+  // 번역 저장·재사용(운영 검증): 실제 번역 서버(/api/translate)로 첫 번역 → 같은 메시지·언어 두 번째는 저장 결과(AI 재호출 없음) → 비참여자 거절 → 회원은 DB 번역 함수를 직접 못 부름
+  const site = (process.env.SITE_URL || 'https://korea-site-psi.vercel.app').replace(/\/$/, '')
+  const msgRow = await A.c.from('messages').select('id').eq('thread_id', th.data).eq('body', 'hello-live').limit(1).maybeSingle()
+  const tr = async (who, mid, to) => { const { data } = await who.c.auth.getSession(); const r = await fetch(`${site}/api/translate`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${data.session?.access_token}` }, body: JSON.stringify({ text: 'hello-live', to, messageId: mid }), signal: AbortSignal.timeout(40000) }).catch(() => null); return { status: r?.status ?? 0, body: await r?.json().catch(() => null) } }
+  const t1 = await tr(B, Number(msgRow.data?.id), 'vi'); console.log(`  (번역 1회차: HTTP ${t1.status} ${t1.body?.error ?? ''})`)
+  ok('번역 서버가 메시지를 번역·저장(운영 서버 열쇠·번역 키 정상)', t1.status === 200 && typeof t1.body?.text === 'string' && !t1.body?.stored)
+  const t2 = await tr(A, Number(msgRow.data?.id), 'vi'); ok('같은 메시지+같은 언어는 저장된 번역을 재사용(AI 재호출 없음)', t2.status === 200 && t2.body?.stored === true && t2.body?.text === t1.body?.text)
+  const t3 = await tr(C, Number(msgRow.data?.id), 'vi'); ok('비참여자는 번역 요청 거절', t3.status === 403)
+  const direct = await A.c.rpc('claim_translation', { m: Number(msgRow.data?.id), l: 'en', uid: A.id }); ok('회원은 번역 DB 함수를 직접 못 부름(위조 차단)', !!direct.error)
+  const trSeen = await A.c.from('message_translations').select('lang').eq('message_id', Number(msgRow.data?.id)); ok('참여자는 저장된 번역을 읽음', trSeen.data?.length === 1)
+  const trUnseen = await C.c.from('message_translations').select('lang').eq('message_id', Number(msgRow.data?.id)); ok('비참여자는 저장된 번역을 못 읽음', !trUnseen.data?.length)
   const nts = await B.c.from('notices').select('id,text').eq('member_id', B.id); ok('메시지가 상대에게 알림으로 쌓임(notices)', (nts.data?.length ?? 0) >= 1)
   const fav = await B.c.from('favorites').insert({ member_id: B.id, ref: `listing:${ins.data.id}` }); const favRead = await B.c.from('favorites').select('ref').eq('ref', `listing:${ins.data.id}`)
   ok('관심 저장·조회(favorites)', !fav.error && favRead.data?.length === 1)

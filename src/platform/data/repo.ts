@@ -1,7 +1,7 @@
 // 화면과 저장소 사이의 유일한 통로. 구현은 둘: LocalRepo(브라우저, 시험용) / SupabaseRepo(전용 DB).
 // 서비스(blocks/*)는 Supabase·localStorage를 직접 만지지 않고 이 인터페이스만 쓴다(자동 검사로 강제).
 import type { Realtime } from './realtime'
-import type { Character, ExchangeRate, Gender, Listing, ListingKind, Member, Message, Notice, Thread } from './types'
+import type { Character, ExchangeRate, Gender, Listing, ListingKind, Member, Message, MessageKind, Notice, Thread } from './types'
 
 export interface AuthUser { id: string; email: string | null }
 export interface ThreadSummary { thread: Thread; title: string; otherId: string | null; last: Message | null; unread: number; memberCount: number }
@@ -12,7 +12,9 @@ export interface SignUpExtra { country: string; language: string; nationality?: 
 /** 계정 화면에 보여 줄 로그인 정보(이메일·로그인 방식·메일 확인 여부) */
 export interface AuthInfo { email: string | null; providers: string[]; emailConfirmed: boolean }
 export interface PersonHit { character: Character; online: boolean }
-export interface ConversationData { thread: Thread; members: Member[]; messages: Message[] }
+/** reads: 구성원별 마지막으로 읽은 시각(ms). 내 글을 몇 명이 읽었는지 계산하는 데 쓴다. */
+export interface ChatFile { path: string; name: string; size: number; mime: string }
+export interface ConversationData { thread: Thread; members: Member[]; messages: Message[]; reads: Record<string, number> }
 export interface ReportRow { id: string; reporterId: string; targetKind: string; targetId: string; reason: string; status: string; createdAt: number }
 export interface ProfilePatch { nickname?: string; country?: string; language?: string; nationality?: string; phone?: string; avatarUrl?: string | null; /** true면 지금 약관에 동의한 것으로 기록 */ acceptTerms?: boolean; marketingOptIn?: boolean; bio?: string; seeker?: Member['seeker']; business?: Member['business'] }
 export interface ListingQuery { kinds?: ListingKind[]; query?: string; ownerId?: string; /** 지정하면 그 나라 등록물과 나라 미지정 등록물만 */ country?: string }
@@ -71,9 +73,22 @@ export interface ChatRepo {
   createRoom(title: string): Promise<string>
   joinRoom(threadId: string): Promise<void>
   leaveRoom(threadId: string): Promise<void>
+  /** 그룹 방장만: 내보내고 스스로 재참여 못 하게 함 */
+  kickMember(threadId: string, memberId: string): Promise<void>
+  /** 그룹 참여자가 수락된 친구를 초대(강퇴된 사람은 방장만 — 강퇴 해제) */
+  inviteToRoom(threadId: string, memberId: string): Promise<void>
   threads(): Promise<ThreadSummary[]>
   conversation(threadId: string): Promise<ConversationData | null>
   send(threadId: string, text: string): Promise<void>
+  /** 사진·파일·음성·일정·통화 기록·답장 */
+  sendRich(threadId: string, input: { kind: MessageKind; text?: string; replyTo?: string | null; meta?: Record<string, unknown> }): Promise<void>
+  editMessage(messageId: string, text: string): Promise<void>
+  deleteMessage(messageId: string): Promise<void>
+  respondAppointment(messageId: string, answer: 'accepted' | 'declined'): Promise<void>
+  /** 대화 첨부 업로드(비공개 저장소, 그 대화방 참여자만 읽음). 반환 값을 sendRich의 meta로 보낸다. */
+  uploadChatFile(threadId: string, file: File | Blob, name: string): Promise<ChatFile>
+  /** 첨부 열람 주소(짧은 시간만 유효) */
+  attachmentUrl(path: string): Promise<string>
   markRead(threadId: string): Promise<void>
 }
 /** 친구·차단·신고 */
@@ -111,10 +126,12 @@ export interface TranslateRepo {
   /** 등록물 제목·설명 번역(서버가 DB의 글을 읽어 번역하고, 같은 글은 저장된 번역을 다시 쓴다) */
   translateListing?(listingId: string, to: string): Promise<{ title: string; desc: string }>
 }
-/** 환율(급여 동 환산용). 누구나 읽고, 관리자만 넣는다. */
+/** 환율(급여 동 환산용). 누구나 읽는다(서버가 하루 한 번 저장). */
 export interface RateRepo {
   exchangeRates(): Promise<ExchangeRate[]>
 }
+/** 웹 푸시 알림(서버 연결 모드에서만 존재). publicKey가 null이면 서버 미설정 → 알림 켜기를 숨긴다. 새 메시지 푸시는 send·sendRich가 저장 뒤 스스로 요청한다. */
+export interface PushRepo { pushKey?(): Promise<string | null>; savePushSubscription?(sub: { endpoint: string; p256dh: string; auth: string }): Promise<void>; deletePushSubscription?(endpoint: string): Promise<void> }
 /** 주소 → 좌표(서버 연결 모드에서만 존재. 서버에 지도 키가 없으면 unsupported, 못 찾으면 not_found) */
 export interface GeoRepo { geocode?(address: string): Promise<{ lat: number; lng: number }> }
 /** 관리자 */
@@ -131,4 +148,4 @@ export interface AdminRepo {
   /** until=null이면 정지 해제 */
   adminSuspend(id: string, until: number | null, reason?: string): Promise<void>
 }
-export type Repo = CoreRepo & AccountRepo & PlazaRepo & ChatRepo & SocialRepo & ListingRepo & InboxRepo & FileRepo & TranslateRepo & RateRepo & GeoRepo & AdminRepo
+export type Repo = CoreRepo & AccountRepo & PlazaRepo & ChatRepo & SocialRepo & ListingRepo & InboxRepo & FileRepo & TranslateRepo & RateRepo & PushRepo & GeoRepo & AdminRepo

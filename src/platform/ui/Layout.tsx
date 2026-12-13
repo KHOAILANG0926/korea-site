@@ -3,6 +3,7 @@ import { Suspense, useEffect } from 'react'
 import { useI18n, type MsgKey } from '../i18n'
 import { useAsync, useRepo, useSession } from '../data/provider'
 import Toasts from './Toasts'
+import IncomingCall from '../calls/IncomingCall'
 import ErrorBoundary from './ErrorBoundary'
 import LangCountry from './LangCountry'
 import { Icon } from './icons'
@@ -20,11 +21,13 @@ export default function Layout() {
   const { t } = useI18n(); const repo = useRepo(); const { me } = useSession(); const home = useLocation().pathname === '/'
   // 서버 모드: 약관 동의 전(Google 첫 로그인·기존 회원)이면 프로필 완성 화면으로 한 번 보낸다.
   const nav = useNavigate(); const path = useLocation().pathname
+  // 대화 화면은 확정 시안 v2의 자체 머리(대화 허브·대화방)를 쓴다 → 사이트 머리를 숨기고, 휴대폰 대화방에서는 아래 메뉴도 숨긴다(입력줄 자리).
+  const chat = path === '/chat' || path.startsWith('/chat/'); const room = path.startsWith('/chat/')
   useEffect(() => { if (repo.mode === 'supabase' && me && !me.termsAcceptedAt && !['/welcome', '/auth/reset', '/terms', '/privacy'].includes(path)) nav('/welcome', { replace: true }) }, [repo.mode, me, path, nav])
   const unread = useAsync(async (r) => (me ? (await r.notices()).filter((n) => !n.read).length : 0), [me?.id]).data ?? 0
   return (
-    <div className="shell">
-      {!home && (
+    <div className={`shell${chat ? ' shell--chat' : ''}${room ? ' shell--room' : ''}`}>
+      {!home && !chat && (
         <header className="top">
           <Link to="/" className="brand">{t('app.name')}</Link>
           <div className="lang">
@@ -35,10 +38,11 @@ export default function Layout() {
       )}
       {me?.suspendedUntil && me.suspendedUntil > Date.now() && <div className="banner" role="alert" data-testid="suspended-banner">{t('me.suspended')}</div>}
       {repo.mode === 'local' && <div className="banner" data-testid="local-banner">{t('app.localMode')}</div>}
-      <main className={home ? 'main main--home' : 'main'}>
+      <main className={home ? 'main main--home' : chat ? 'main main--chat' : 'main'}>
         <ErrorBoundary resetKey={useLocation().pathname}><Suspense fallback={<p className="muted">{t('common.loading')}</p>}><Outlet /></Suspense></ErrorBoundary>
       </main>
       <Toasts />
+      {me && <IncomingCall meId={me.id} />}
       <nav className="tabs" aria-label="menu">
         {NAV.map((n) => <NavLink key={n.id} to={n.to} end={n.end} className={({ isActive }) => (isActive ? 'on' : '')} data-testid={`tab-${n.id}`}>{n.icon()}<span>{t(n.key)}</span></NavLink>)}
       </nav>
