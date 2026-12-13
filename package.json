@@ -10,7 +10,7 @@
     "check:boundaries": "node scripts/check-boundaries.mjs",
     "test": "vitest run",
     "preview": "vite preview",
-    "test:db": "node supabase/tests/platform_core.pglite.test.mjs && node supabase/tests/member_admin.pglite.test.mjs && node supabase/tests/message_translations.pglite.test.mjs && node supabase/tests/message_extension.pglite.test.mjs"
+    "test:db": "node supabase/tests/platform_core.pglite.test.mjs && node supabase/tests/member_admin.pglite.test.mjs && node supabase/tests/message_translations.pglite.test.mjs && node supabase/tests/message_extension.pglite.test.mjs && node supabase/tests/room_members.pglite.test.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",

@@ -56,6 +56,8 @@ describe('대화', () => {
     s.requestFriend(c); as(c); s.acceptFriend(a); as(a); s.inviteToRoom(room.id, c)
     expect(s.thread(room.id)!.memberIds).toContain(c); expect(s.thread(room.id)!.bannedIds).toEqual([])
     expect(() => s.inviteToRoom(room.id, c)).toThrowError(/forbidden/) // 이미 참여
+    as(a); s.leaveRoom(room.id); expect(() => s.kickMember(room.id, c)).toThrowError(/forbidden/) // 나간 방장
+    expect(s.thread(room.id)!.createdBy).toBe(b); as(b); s.kickMember(room.id, c); expect(s.thread(room.id)!.memberIds).toEqual([b])
   })
   it('채용·거래 대화는 개인 대화와 따로 만들어진다', () => {
     expect(s.openDirect(b, 'job', 'listing:x').id).not.toBe(s.openDirect(b).id)
