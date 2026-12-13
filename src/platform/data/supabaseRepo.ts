@@ -109,6 +109,13 @@ export function createSupabaseRepo(rawUrl: string, rawKey: string): Repo {
   }
   const mutate = async <T>(fn: () => PromiseLike<{ data?: T; error: any }>): Promise<T | undefined> => { const { data, error } = await fn(); fail(error); bump(); return data }
 
+  // 새 메시지 푸시: 저장된 메시지 번호로 서버에 한 번 요청(서버·DB가 받는 사람·중복을 정함). 실패해도 메시지 보내기는 성공으로 둔다.
+  const notifyPush = async (row: { id?: unknown } | null | undefined) => {
+    const id = Number(row?.id); if (!Number.isSafeInteger(id)) return
+    const token = (await sb.auth.getSession()).data.session?.access_token; if (!token) return
+    await fetch('/api/push', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: JSON.stringify({ messageId: id }) }).catch(() => null)
+  }
+
   const peopleQuery = async (online: boolean, q: { name?: string; gender?: string; city?: string } = {}): Promise<PersonHit[]> => {
     const me = await uid()
     let query = sb.from('characters').select('*, profiles!inner(last_seen)').neq('member_id', me).limit(100)
@@ -233,11 +240,13 @@ export function createSupabaseRepo(rawUrl: string, rawKey: string): Repo {
     async inviteToRoom(threadId, memberId) { const { error } = await sb.rpc('invite_to_room', { t: threadId, who: memberId }); fail(error); bump() },
     async send(threadId, text) {
       if (!text.trim()) throw new RepoError('empty')
-      await mutate(async () => sb.from('messages').insert({ thread_id: threadId, body: text.trim(), lang: await myLang() }))
+      const row = await mutate(async () => sb.from('messages').insert({ thread_id: threadId, body: text.trim(), lang: await myLang() }).select('id').single())
+      void notifyPush(row)
     },
     async sendRich(threadId, input) {
       const text = (input.text ?? '').trim(); if (input.kind === 'text' && !text) throw new RepoError('empty')
-      await mutate(async () => sb.from('messages').insert({ thread_id: threadId, body: text, lang: await myLang(), kind: input.kind, reply_to: input.replyTo ? Number(input.replyTo) : null, meta: input.kind === 'appointment' ? { ...input.meta, state: 'pending' } : input.meta ?? {} }))
+      const row = await mutate(async () => sb.from('messages').insert({ thread_id: threadId, body: text, lang: await myLang(), kind: input.kind, reply_to: input.replyTo ? Number(input.replyTo) : null, meta: input.kind === 'appointment' ? { ...input.meta, state: 'pending' } : input.meta ?? {} }).select('id').single())
+      void notifyPush(row)
     },
     async editMessage(messageId, text) { const { error } = await sb.rpc('edit_message', { m: Number(messageId), b: text }); fail(error); bump() },
     async deleteMessage(messageId) {
@@ -317,6 +326,13 @@ export function createSupabaseRepo(rawUrl: string, rawKey: string): Repo {
       if (r?.status === 503) throw new RepoError('unsupported'); if (r?.status === 401) throw new RepoError('not_signed_in'); if (r?.status === 404) throw new RepoError('not_found')
       const j = r?.ok ? await r.json().catch(() => null) : null; if (!validCoord(j?.lat, j?.lng)) throw new RepoError('unknown'); return { lat: j.lat, lng: j.lng }
     },
+    async pushKey() {
+      const r = await fetch('/api/push').catch(() => null)
+      const j = r?.ok ? await r.json().catch(() => null) : null
+      return typeof j?.publicKey === 'string' ? j.publicKey : null
+    },
+    async savePushSubscription(sub) { const { error } = await sb.rpc('save_push_subscription', { ep: sub.endpoint, k: sub.p256dh, a: sub.auth }); fail(error) },
+    async deletePushSubscription(endpoint) { const { error } = await sb.from('push_subscriptions').delete().eq('endpoint', endpoint); fail(error) },
     async translate(text, to, messageId) {
       const { data } = await sb.auth.getSession(); const token = data.session?.access_token; if (!token) throw new RepoError('not_signed_in')
       const mid = messageId !== undefined && /^\d+$/.test(messageId) ? Number(messageId) : undefined
