@@ -18,6 +18,7 @@ beforeEach(() => {
     calls.push({ url, body: init?.body ? JSON.parse(init.body) : null, auth: init?.headers?.Authorization ?? init?.headers?.['x-api-key'] ?? '' })
     if (url.endsWith('/auth/v1/user')) return { ok: true, status: 200, json: async () => ({ id: 'user-1' }) }
     if (url.includes('rpc/claim_translation')) return { ok: true, status: 200, json: async () => claim }
+    if (url.includes('rpc/ai_budget_reserve')) return { ok: true, status: 200, json: async () => 'hold-1' } // 월 예산 안
     if (url.includes('rpc/save_translation')) return { ok: true, status: 200, json: async () => true }
     return { ok: true, status: 200, json: async () => ({ content: [{ type: 'text', text: 'Xin chào' }] }) }
   }))

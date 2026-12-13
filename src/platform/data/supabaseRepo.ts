@@ -353,7 +353,7 @@ export function createSupabaseRepo(rawUrl: string, rawKey: string): Repo {
       const out = await pollWhileBusy(async () => { // 같은 번역이 이미 진행 중(409)이면 AI를 다시 부르지 않고 저장 결과를 받는다
         const r = await fetch('/api/translate', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: JSON.stringify({ text, to, messageId: mid }) }).catch(() => null)
         if (r?.status === 409) return { busy: true, value: '' }
-        if (r?.status === 503) throw new RepoError('unsupported'); if (r?.status === 401) throw new RepoError('not_signed_in')
+        if (r?.status === 503) throw new RepoError('unsupported', (await r.json().catch(() => null))?.error === 'budget_exhausted' ? 'budget_exhausted' : undefined); if (r?.status === 401) throw new RepoError('not_signed_in') // 월 번역 한도(공고 번역과 공유)
         const j = r?.ok ? await r.json().catch(() => null) : null; if (typeof j?.text !== 'string') throw new RepoError('unknown'); return { busy: false, value: j.text as string }
       })
       if (out !== undefined) return out

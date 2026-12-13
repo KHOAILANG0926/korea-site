@@ -1,7 +1,9 @@
 // 글 번역 서버 함수. 로그인한 회원만 쓸 수 있고(Supabase 세션 확인), AI(기본 Claude, TRANSLATE_MODEL로 교체)로 번역한다.
 // 서버 환경변수(Vercel): ANTHROPIC_API_KEY 또는 OPENAI_API_KEY(서버 전용), VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY. 없으면 503(= 번역 비활성).
 // 회원별 번역 횟수 제한은 두지 않는다(대표 2026-12-13). 대신 실제 AI 호출·토큰·비용·재사용을 translation_usage_daily에 날마다 모은다.
-import { callTranslateAi, costUsd, providerOf } from './_lib/translateAi.js'
+// 월 예산(대표 2026-12-13: Claude 구독 무료 API 크레딧 월 $100을 공고 번역과 공유): AI를 부르기 전에 최대 비용을 잡고(ai_budget_reserve, 공고 번역과 같은 함수),
+// 한도에 닿으면 새 AI 호출만 막는다(503 budget_exhausted). 저장된 번역(done)은 그대로 돌려준다. 끝나면 사용량 기록 뒤 잡은 금액을 푼다(ai_budget_settle).
+import { callTranslateAi, costUsd, providerOf, reserveMicro } from './_lib/translateAi.js'
 const LANGS = { ko: 'Korean', vi: 'Vietnamese', en: 'English' }
 const MAX_CHARS = 2000
 const AI_TIMEOUT_MS = 25000 // DB 신청 유효 시간(120초)보다 훨씬 짧게: 이어받는 시점에 앞 요청은 이미 끝났다
@@ -58,8 +60,13 @@ export default async function handler(req, res) {
     if (typeof claim.text !== 'string' || !claim.text) { await rpc('release_translation', { m: messageId, l: to, cid: claim.claim_id }); return res.status(502).json({ error: 'upstream_failed' }) }
     // 번역 대상은 DB 본문(브라우저가 보낸 text 아님). 앞 대화는 문맥으로만 넘긴다(못 읽으면 문맥 없이 번역).
     const context = await readContext(url, svc, messageId)
-    const r = await callTranslateAi({ model: MODEL, system: systemPrompt(to), prompt: buildPrompt(claim.text, context), timeoutMs: AI_TIMEOUT_MS })
-    await usage(r.text ? 'ai' : 'ai_failed', r)
+    const system = systemPrompt(to), prompt = buildPrompt(claim.text, context)
+    const hold = await rpc('ai_budget_reserve', { f: 'messenger', micro: reserveMicro(system + prompt, MODEL) }).then((x) => (x?.ok ? x.json() : null)).catch(() => null)
+    if (typeof hold !== 'string') { await rpc('release_translation', { m: messageId, l: to, cid: claim.claim_id }); return res.status(503).json({ error: 'budget_exhausted' }) }
+    const r = await callTranslateAi({ model: MODEL, system, prompt, timeoutMs: AI_TIMEOUT_MS })
+    // 성공: 실제 사용량을 기록하고 잡은 금액을 푼다. 실패: 비용이 났는지 모르므로 잡은 금액을 그대로 둔다(한도 쪽으로 보수적).
+    const rec = await usage(r.text ? 'ai' : 'ai_failed', r)
+    await rpc('ai_budget_settle', { hid: hold, recorded: !!r.text && !!rec?.ok })
     const out = r.text
     if (!out) { await rpc('release_translation', { m: messageId, l: to, cid: claim.claim_id }); return res.status(502).json({ error: 'upstream_failed' }) }
     const sv = await rpc('save_translation', { m: messageId, l: to, cid: claim.claim_id, b: out })
