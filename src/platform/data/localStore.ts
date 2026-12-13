@@ -137,6 +137,7 @@ export class LocalStore {
       .sort((a, b) => this.lastActivity(b.id) - this.lastActivity(a.id))
   }
   private lastActivity(threadId: string) { const ms = this.messagesOf(threadId); return ms.length ? ms[ms.length - 1].createdAt : (this.thread(threadId)?.createdAt ?? 0) }
+  findMessage(id: string): Message | null { return this.state.messages.find((m) => m.id === id) ?? null }
   messagesOf(threadId: string): Message[] { return this.state.messages.filter((m) => m.threadId === threadId) }
   lastMessage(threadId: string): Message | null { const ms = this.messagesOf(threadId); return ms.length ? ms[ms.length - 1] : null }
   send(threadId: string, text: string): Message {

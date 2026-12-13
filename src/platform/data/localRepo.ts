@@ -7,6 +7,7 @@ import { blobToDataUrl, resizeAvatar, shrinkImage } from './files'
 import { isListingRef, listingIdOf } from '../listings/ref'
 import type { Listing, Member } from './types'
 
+const translations = new Map<string, string>()
 export function createLocalRepo(storage: StorageLike, session: StorageLike | null = null, now: () => number = Date.now): Repo & { store: LocalStore } {
   const s = new LocalStore(storage, now, session)
   const needMe = () => { const m = s.me(); if (!m) throw new RepoError('not_signed_in'); return m }
@@ -64,6 +65,12 @@ export function createLocalRepo(storage: StorageLike, session: StorageLike | nul
     editMessage: (id, text) => ok(() => s.editMessage(id, text)),
     deleteMessage: (id) => ok(() => { const p = s.deleteMessage(id); const u = p ? files.get(p) : undefined; if (p && u) { URL.revokeObjectURL(u); files.delete(p) } }),
     respondAppointment: (id, a) => ok(() => s.respondAppointment(id, a)),
+    // 시험 모드 번역(가짜, 운영 아님): 서버처럼 메시지 본문(DB)을 쓰고 메시지×언어로 저장해 재사용한다. 결과 모양 `[언어] 본문`.
+    translate: (text, to, messageId) => ok(() => {
+      const m = messageId ? s.findMessage(messageId) : null; const src = m ? m.text : text
+      const k = `${messageId ?? ''}\u0000${to}\u0000${src}`; let v = translations.get(k); if (v === undefined) { v = `[${to}] ${src}`; translations.set(k, v) }
+      return v
+    }),
     uploadChatFile: (threadId, file, name) => ok(async () => { const path = `${threadId}/${s.me()?.id ?? ''}/local-${files.size + 1}`; files.set(path, URL.createObjectURL(file)); return { path, name, size: file.size, mime: file.type } }).then((p) => p),
     attachmentUrl: (path) => ok(() => files.get(path) ?? ''),
     markRead: (id) => ok(() => s.markRead(id)),
