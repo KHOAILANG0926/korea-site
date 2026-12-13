@@ -1,5 +1,13 @@
 # WORK_LOG (최근 10개만, 장기 이력은 git)
 
+## 2026-12-12 — 수집 항목 보내기 워크플로 + 실제 공고 1건 (그룹 #41)
+- 요청: 공고 원문을 직접 확보해 /api/ingest 등록·공개 판정 검증까지 진행(대표 12-12).
+- 변경: `.github/workflows/ingest-send.yml`(수동 실행, master 전용 — Vercel 운영 변수 INGEST_TOKEN 한 건만 읽어 기존 `send.mjs`로 보냄, 값 출력 없음), `send.mjs` 결과 줄에 공개·숨김 건수, 항목 파일 `scripts/crawl/items/work24-k130232612120001.json`(고용24 공개 공고, 원문 주소 없음), `docs/INGEST.md`.
+- 재사용한 기존 기능: 등록 입구 `api/ingest.js`·`send.mjs`, claude-task의 'Vercel 변수 한 건만 읽기' 방식.
+- 지운 것/합친 것: 없음 — 새 보내기 스크립트를 만들지 않고 기존 `send.mjs`를 그대로 씀.
+- 검증: vitest(항목 파일 변환 제외 0건, 워크플로 열쇠 범위 시험)·typecheck·build. 운영 입구 무열쇠 응답 401(서버 설정 완료 확인). 실제 등록은 병합 뒤 실행.
+- 남은 문제: INGEST_TOKEN이 Vercel Sensitive 변수면 워크플로가 값을 못 읽는다(실행해 봐야 확인).
+
 ## 2026-12-12 — 검증 뒤 승인 게이트 재판정 (그룹 #41)
 - 요청: PR #56·#57에서 독립 검증이 통과했는데 게이트 상태가 `독립 검증 결과 없음`에 머문 결함 수정.
 - 원인 [직접 확인 — 실행 기록 30건 대조]: 게이트가 GITHUB_TOKEN으로 시작한 claude-task 실행은 끝나도 workflow_run을 깨우지 않는다(봇이 시작한 실행 뒤 게이트 0번, 사람 토큰이 시작한 실행 4번은 1~2초 안에 게이트 실행).
