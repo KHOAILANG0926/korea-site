@@ -36,6 +36,11 @@ describe('대화', () => {
     as(b); expect(s.unreadCount(t1.id)).toBe(1); s.markRead(t1.id); expect(s.unreadCount(t1.id)).toBe(0)
     expect(s.unreadNotices()).toBe(1)
   })
+  it('글을 고치면 고친 글자로 언어를 다시 정한다(번역 대상 판정용)', () => {
+    const t = s.openDirect(b); const m = s.send(t.id, '안녕하세요')
+    expect(m.lang).toBe('ko'); s.editMessage(m.id, 'Chào anh nhé')
+    expect(s.messagesOf(t.id).find((x) => x.id === m.id)!.lang).toBe('vi')
+  })
   it('첨부 메시지를 지우면 내용·첨부 경로가 비고, 지운 첨부 경로를 돌려준다(파일 삭제용)', () => {
     const t = s.openDirect(b)
     const m = s.sendRich(t.id, { kind: 'image', meta: { path: `${t.id}/${a}/x.png` } })
