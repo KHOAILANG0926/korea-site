@@ -25,9 +25,9 @@ function Attachment({ m }: { m: Message }) {
   return <a href={url} target="_blank" rel="noreferrer" download={f.name} data-testid="msg-file">📎 {f.name ?? t('chat.file')}{f.size ? ` (${Math.max(1, Math.round(f.size / 1024))}KB)` : ''}</a>
 }
 
-export default function MessageBubble({ auto, m, mine, author, time, readLabel, quoted, quotedAuthor, onReply, onEdit, onDelete, onRespond }: {
+export default function MessageBubble({ auto, m, mine, author, time, readLabel, quoted, quotedAuthor, onReply, onForward, onEdit, onDelete, onRespond }: {
   auto: boolean; m: Message; mine: boolean; author: string; time: string; readLabel: string; quoted: Message | null; quotedAuthor: string
-  onReply: () => void; onEdit: (text: string) => void; onDelete: () => void; onRespond: (a: 'accepted' | 'declined') => void
+  onReply: () => void; onForward: () => void; onEdit: (text: string) => void; onDelete: () => void; onRespond: (a: 'accepted' | 'declined') => void
 }) {
   const { t, language } = useI18n(); const kind = m.kind ?? 'text'; const [editing, setEditing] = useState(false); const [draft, setDraft] = useState(m.text)
   const deleted = !!m.deletedAt; const canEdit = mine && !deleted && kind === 'text' && Date.now() - m.createdAt < EDIT_WINDOW_MS
@@ -58,6 +58,7 @@ export default function MessageBubble({ auto, m, mine, author, time, readLabel, 
       {!deleted && !editing && (
         <span className="cm-actions">
           <button type="button" className="link" data-testid="msg-reply" onClick={onReply}>{t('chat.reply')}</button>
+          {kind === 'text' && <button type="button" className="link" data-testid="msg-forward" onClick={onForward}>{t('chat.forward')}</button>}
           {canEdit && <button type="button" className="link" data-testid="msg-edit" onClick={() => { setDraft(m.text); setEditing(true) }}>{t('chat.edit')}</button>}
           {mine && <button type="button" className="link" data-testid="msg-delete" onClick={() => { if (window.confirm(t('chat.deleteAsk'))) onDelete() }}>{t('chat.delete')}</button>}
         </span>

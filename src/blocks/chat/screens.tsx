@@ -11,6 +11,7 @@ import Gate from '../../platform/ui/Gate'
 import Composer from './Composer'
 import MessageBubble from './MessageBubble'
 import RoomMembers from './RoomMembers'
+import ForwardPicker from './ForwardPicker'
 import type { Message } from '../../platform/data/types'
 import { errorKey } from '../../platform/ui/errorText'
 import './chat.css'
@@ -90,7 +91,7 @@ export function Conversation() {
   const { id = '' } = useParams(); const { t, language } = useI18n(); const repo = useRepo(); const nav = useNavigate(); const { me } = useSession(); const pathOf = useListingPath()
   const conv = useAsync((r) => r.conversation(id), [id], { needsLogin: true })
   const autoKey = `chat.auto.${id}`; const [auto, setAuto] = useState(() => readPref(autoKey) === true)
-  const [note, setNote] = useState(''); const [replyTo, setReplyTo] = useState<Message | null>(null); const endRef = useRef<HTMLDivElement>(null)
+  const [note, setNote] = useState(''); const [replyTo, setReplyTo] = useState<Message | null>(null); const [fwd, setFwd] = useState<Message | null>(null); const endRef = useRef<HTMLDivElement>(null)
   const count = conv.data?.messages.length ?? 0
   const otherId = conv.data && conv.data.thread.kind !== 'group' ? conv.data.thread.memberIds.find((x) => x !== me?.id) ?? '' : ''
   const refId = conv.data?.thread.ref?.startsWith('listing:') ? conv.data.thread.ref.slice(8) : ''
@@ -129,11 +130,12 @@ export function Conversation() {
                   {newDay && <div className="cm-day" data-testid="msg-day">{day}</div>}
                   <MessageBubble auto={auto && i >= all.length - 20} m={m} mine={mine} author={nameOf(m.senderId)} time={new Date(m.createdAt).toLocaleTimeString(language, { hour: '2-digit', minute: '2-digit' })}
                     readLabel={readers > 0 ? (direct ? t('chat.read') : t('chat.readN', { n: readers })) : ''} quoted={quoted} quotedAuthor={quoted ? nameOf(quoted.senderId) : ''}
-                    onReply={() => setReplyTo(m)} onEdit={(txt) => void act(repo.editMessage(m.id, txt))} onDelete={() => void act(repo.deleteMessage(m.id))} onRespond={(a) => void act(repo.respondAppointment(m.id, a))} />
+                    onReply={() => setReplyTo(m)} onForward={() => setFwd(m)} onEdit={(txt) => void act(repo.editMessage(m.id, txt))} onDelete={() => void act(repo.deleteMessage(m.id))} onRespond={(a) => void act(repo.respondAppointment(m.id, a))} />
                 </div>
               )
             })}<div ref={endRef} /></div>
-            {note && <p className="muted">{note}</p>}
+            {fwd && <ForwardPicker fromId={id} onCancel={() => setFwd(null)} onSend={(to) => { const text = fwd.text; setFwd(null); void act(repo.sendRich(to, { kind: 'text', text }).then(() => setNote(t('chat.forwarded')))) }} />}
+            {note && <p className="muted" data-testid="chat-note">{note}</p>}
 <Composer replyTo={replyTo} replyAuthor={replyTo ? nameOf(replyTo.senderId) : ''} onCancelReply={() => setReplyTo(null)} onNote={setNote}
               onText={async (v) => { try { await repo.sendRich(id, { kind: 'text', text: v, replyTo: replyTo?.id ?? null }); setReplyTo(null); setNote('') } catch (e) { setNote(t(errorKey(e))); throw e } }}
               onRich={async (o) => { try { await repo.sendRich(id, { ...o, replyTo: replyTo?.id ?? null }); setReplyTo(null); setNote('') } catch (e) { setNote(t(errorKey(e))); throw e } }}

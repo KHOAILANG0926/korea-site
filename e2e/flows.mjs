@@ -73,6 +73,12 @@ try {
   ok('친구 초대 → 참여자 2명', await A.getByTestId('room-member').nth(1).waitFor({ timeout: 8000 }).then(() => true, () => false))
   A.once('dialog', (d) => void d.accept()); await A.getByTestId('member-kick').first().click()
   ok('방장이 내보내면 참여자 1명', await A.waitForFunction(() => document.querySelectorAll('[data-testid=room-member]').length === 1, null, { timeout: 8000 }).then(() => true, () => false))
+  // 전달: 그룹방 글을 1:1 대화로
+  await A.getByTestId('chat-input').fill('전달할 글'); await A.getByTestId('chat-send').click(); await seen(A, 'msg-forward', 12000)
+  await A.getByTestId('msg-forward').last().click(); await A.getByTestId('forward-pick').selectOption({ label: 'Seeker' }); await A.getByTestId('forward-send').click()
+  ok('글 전달 완료 안내', await seen(A, 'chat-note', 12000))
+  await B.goto(base + '/chat'); await B.getByTestId('thread').first().getByRole('link').click()
+  ok('전달된 글이 받는 대화방에 보임', await B.getByText('전달할 글').first().waitFor({ timeout: 12000 }).then(() => true, () => false))
   // 차단
   await B.goto(base + '/chat'); await B.getByTestId('thread').first().getByRole('link').click(); await seen(B, 'block'); await B.getByTestId('block').click()
   await B.waitForURL('**/chat'); ok('차단 후 대화 목록으로', true)
