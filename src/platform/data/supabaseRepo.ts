@@ -218,13 +218,13 @@ export function createSupabaseRepo(rawUrl: string, rawKey: string): Repo {
       return out.sort((a, b) => (b.last?.createdAt ?? b.thread.createdAt) - (a.last?.createdAt ?? a.thread.createdAt))
     },
     async conversation(threadId): Promise<ConversationData | null> {
-      const th = await sb.from('threads').select('*, thread_members(member_id)').eq('id', threadId).maybeSingle(); fail(th.error)
+      const th = await sb.from('threads').select('*, thread_members(member_id, last_read_at)').eq('id', threadId).maybeSingle(); fail(th.error)
       if (!th.data) return null
       const me = await uid(); const ids = (th.data.thread_members as Row[]).map((x) => x.member_id as string)
       if (!ids.includes(me)) return null
       const ms = await sb.from('messages').select('*').eq('thread_id', threadId).order('id', { ascending: true }).limit(500); fail(ms.error)
       const map = await members(ids)
-      return { thread: { id: th.data.id, kind: th.data.kind, title: th.data.title, memberIds: ids, ref: th.data.ref ?? null, createdAt: t(th.data.created_at) }, members: [...map.values()], messages: (ms.data ?? []).map(toMessage) }
+      return { thread: { id: th.data.id, kind: th.data.kind, title: th.data.title, memberIds: ids, ref: th.data.ref ?? null, createdAt: t(th.data.created_at) }, members: [...map.values()], messages: (ms.data ?? []).map(toMessage), reads: Object.fromEntries((th.data.thread_members as Row[]).map((x) => [x.member_id as string, t(x.last_read_at)])) }
     },
     async send(threadId, text) {
       if (!text.trim()) throw new RepoError('empty')

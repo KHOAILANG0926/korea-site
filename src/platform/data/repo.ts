@@ -12,7 +12,8 @@ export interface SignUpExtra { country: string; language: string; nationality?: 
 /** 계정 화면에 보여 줄 로그인 정보(이메일·로그인 방식·메일 확인 여부) */
 export interface AuthInfo { email: string | null; providers: string[]; emailConfirmed: boolean }
 export interface PersonHit { character: Character; online: boolean }
-export interface ConversationData { thread: Thread; members: Member[]; messages: Message[] }
+/** reads: 구성원별 마지막으로 읽은 시각(ms). 내 글을 몇 명이 읽었는지 계산하는 데 쓴다. */
+export interface ConversationData { thread: Thread; members: Member[]; messages: Message[]; reads: Record<string, number> }
 export interface ReportRow { id: string; reporterId: string; targetKind: string; targetId: string; reason: string; status: string; createdAt: number }
 export interface ProfilePatch { nickname?: string; country?: string; language?: string; nationality?: string; phone?: string; avatarUrl?: string | null; /** true면 지금 약관에 동의한 것으로 기록 */ acceptTerms?: boolean; marketingOptIn?: boolean; bio?: string; seeker?: Member['seeker']; business?: Member['business'] }
 export interface ListingQuery { kinds?: ListingKind[]; query?: string; ownerId?: string; /** 지정하면 그 나라 등록물과 나라 미지정 등록물만 */ country?: string }

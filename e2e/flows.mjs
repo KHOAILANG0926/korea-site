@@ -48,6 +48,7 @@ try {
   // 알림 → 대화로 이동
   await A.goto(base + '/notices'); ok('상대에게 알림 도착', await seen(A, 'notice')); await A.getByTestId('notice').first().getByRole('link').click()
   ok('알림 → 대화 화면', await seen(A, 'msg')); ok('상대 메시지 내용', (await A.getByTestId('msg').first().innerText()).includes('지원합니다'))
+  await B.reload(); ok('상대가 읽으면 내 글에 읽음 표시', await seen(B, 'msg-read'))
   // 광장 → 친구 → 대화
   await A.goto(base + '/plaza'); await A.getByTestId('char-name').fill('오너'); await A.getByTestId('char-save').click()
   await B.goto(base + '/plaza'); await B.getByTestId('char-name').fill('시커'); await B.getByTestId('char-save').click()

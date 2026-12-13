@@ -54,7 +54,7 @@ export function createLocalRepo(storage: StorageLike, session: StorageLike | nul
     }),
     conversation: (id) => ok((): ConversationData | null => {
       const thread = s.thread(id); const me = s.me(); if (!thread || !me || !thread.memberIds.includes(me.id)) return null
-      return { thread, members: thread.memberIds.map((x) => s.member(x)).filter((m): m is Member => !!m), messages: s.messagesOf(id) }
+      return { thread, members: thread.memberIds.map((x) => s.member(x)).filter((m): m is Member => !!m), messages: s.messagesOf(id), reads: Object.fromEntries(thread.memberIds.map((x) => [x, s.readAt(id, x)])) }
     }),
     send: (id, t) => ok(() => void s.send(id, t)),
     markRead: (id) => ok(() => s.markRead(id)),

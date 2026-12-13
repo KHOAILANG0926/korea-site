@@ -140,6 +140,7 @@ export class LocalStore {
     this.state.reads[`${threadId}:${me.id}`] = this.now() + 1
     this.save()
   }
+  readAt(threadId: string, memberId: string): number { return this.state.reads[`${threadId}:${memberId}`] ?? 0 }
   unreadCount(threadId: string): number {
     const me = this.state.currentMemberId; if (!me) return 0
     const seen = this.state.reads[`${threadId}:${me}`] ?? 0

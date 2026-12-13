@@ -115,11 +115,19 @@ export function Conversation() {
             )}
             {!direct && <div className="row"><small>{t('chat.members')}: {conv.data.members.map((m) => m.nickname).join(', ')}</small><button onClick={() => void act(repo.leaveRoom(id).then(() => nav('/plaza')))}>{t('chat.leave')}</button></div>}
             <CallPanel threadId={id} meId={me.id} />
-            <div className="msgs" data-testid="msgs">{conv.data.messages.map((m) => (
-              <p key={m.id} className={m.senderId === me.id ? 'mine' : 'theirs'} data-testid="msg"><small>{nameOf(m.senderId)} · {new Date(m.createdAt).toLocaleTimeString(language, { hour: '2-digit', minute: '2-digit' })}</small><br /><MessageText text={m.text} messageId={m.id} /></p>
-            ))}<div ref={endRef} /></div>
+            <div className="msgs" data-testid="msgs">{conv.data.messages.map((m, i, all) => {
+              const mine = m.senderId === me.id; const day = new Date(m.createdAt).toLocaleDateString(language); const newDay = i === 0 || new Date(all[i - 1].createdAt).toLocaleDateString(language) !== day
+              const readers = mine ? conv.data!.members.filter((x) => x.id !== me.id && (conv.data!.reads[x.id] ?? 0) >= m.createdAt).length : 0
+              return (
+                <div key={m.id} className="cm-item">
+                  {newDay && <div className="cm-day" data-testid="msg-day">{day}</div>}
+                  <p className={mine ? 'mine' : 'theirs'} data-testid="msg"><small>{mine ? '' : `${nameOf(m.senderId)} · `}{new Date(m.createdAt).toLocaleTimeString(language, { hour: '2-digit', minute: '2-digit' })}</small><br /><MessageText text={m.text} messageId={m.id} />
+                    {mine && readers > 0 && <small className="cm-read" data-testid="msg-read"> {direct ? t('chat.read') : t('chat.readN', { n: readers })}</small>}</p>
+                </div>
+              )
+            })}<div ref={endRef} /></div>
             {note && <p className="muted">{note}</p>}
-            <form className="row" onSubmit={(e) => { e.preventDefault(); const v = text; if (v.trim()) { setText(''); void act(repo.send(id, v).then(() => setNote(''))) } }}>
+            <form className="row" onSubmit={(e) => { e.preventDefault(); const v = text; if (v.trim()) { setText(''); repo.send(id, v).then(() => setNote(''), (err) => { setText((cur) => cur || v); setNote(t(errorKey(err))) }) } }}>
               <input data-testid="chat-input" placeholder={t('chat.input')} value={text} onChange={(e) => setText(e.target.value)} /><button data-testid="chat-send">{t('common.send')}</button>
             </form>
           </section>
