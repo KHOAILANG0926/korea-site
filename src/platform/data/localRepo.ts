@@ -9,6 +9,8 @@ import type { Listing, Member } from './types'
 
 export function createLocalRepo(storage: StorageLike, session: StorageLike | null = null, now: () => number = Date.now): Repo & { store: LocalStore } {
   const s = new LocalStore(storage, now, session)
+  // 다른 탭이 저장분을 바꾸면 바로 다시 읽어 화면에 알린다(시험 모드의 탭 간 실시간 — 바뀐 것이 있을 때만 갱신)
+  if (typeof window !== 'undefined' && storage === window.localStorage) window.addEventListener('storage', () => s.sync())
   const needMe = () => { const m = s.me(); if (!m) throw new RepoError('not_signed_in'); return m }
   const ok = async <T>(fn: () => T): Promise<T> => { s.sync(); return fn() }
   const hits = (cs: ReturnType<LocalStore['findPeople']>): PersonHit[] => cs.map((character) => ({ character, online: s.isOnline(character.memberId) }))

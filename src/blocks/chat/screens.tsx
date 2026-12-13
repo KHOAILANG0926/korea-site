@@ -29,7 +29,9 @@ export function Conversation() {
   const count = conv.data?.messages.length ?? 0
   const otherId = conv.data && conv.data.thread.kind !== 'group' ? conv.data.thread.memberIds.find((x) => x !== me?.id) ?? '' : ''
   const fstatus = useAsync(async (r) => (otherId ? r.friendStatus(otherId) : 'none'), [otherId])
-  useEffect(() => { if (count >= 0 && conv.data) void repo.markRead(id).catch(() => undefined) }, [id, count, repo, conv.data])
+  // 새 메시지가 올 때만 읽음 기록: 다시 불러올 때마다 쓰면 그 기록(thread_members 변경)이 실시간으로 다시 불러오기를 일으켜 끝없이 반복된다
+  const loaded = !!conv.data
+  useEffect(() => { if (loaded) void repo.markRead(id).catch(() => undefined) }, [id, count, repo, loaded])
   useEffect(() => { endRef.current?.scrollIntoView?.() }, [count])
   const act = (p: Promise<unknown>) => p.catch((e) => setNote(t(errorKey(e))))
   return (
