@@ -131,6 +131,12 @@ describe('병합 뒤 자동 재개·완료 판정', () => {
 describe('작업 큐 착수 판정(pickable)', () => {
   const plain = (number: number, title: string, body = '') => ({ number, title, body, state: 'open', labels: [{ name: 'ai-task' }] })
   it('작업 그룹 소속이 아닌 단독 이슈는 시작(코드 0)', () => { const t = setup({ issues: [plain(5, '무관한 단독 작업')], pulls: [] }); expect(t.run('pickable', '--issue', '5').status).toBe(0) })
+  it('대표 결정 대기(needs-lee) 이슈는 통합돼도 `(대기: 대표)` 항목으로 남아 큐가 시작하지 않는다(라벨이 사라져 일반 항목이 되지 않게)', () => {
+    const held = { ...plain(5, '새 기능 방향', '- 작업 그룹: #1'), labels: [{ name: 'ai-task' }, { name: 'needs-lee' }] }
+    const t = setup({ issues: [grp(1, '- [x] a'), held], pulls: [] })
+    expect(t.run('pickable', '--issue', '5').status).toBe(3); expect(t.st().issues[0].body).toMatch(/#5 새 기능 방향 \(통합된 추가 지시\) \(대기: 대표\)/)
+    expect(t.run('pickable', '--issue', '1').status).toBe(5)   // 그 그룹에 실행 가능 항목 없음 → 큐가 집지 않음
+  })
   it('`작업 그룹: #N`을 적은 새 이슈는 그 그룹 체크리스트에 통합하고 닫음(코드 3)', () => {
     const t = setup({ issues: [grp(1, '- [x] a'), plain(5, '추가 지시', '- 작업 그룹: #1')], pulls: [] })
     expect(t.run('pickable', '--issue', '5').status).toBe(3); const s = t.st(); expect(s.issues[0].body).toContain('#5 추가 지시'); expect(s.issues[1].state).toBe('closed')
