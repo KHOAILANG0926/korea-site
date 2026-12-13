@@ -108,6 +108,7 @@ describe('독립 검증: 개발과 분리, 현재 커밋 기준, 통과해야 �
   it('결과 없음 → missing, 현재 커밋 통과 결과 → pass', () => { expect(rv([]).status).toBe('missing'); expect(rv([rec(SHA)]).status).toBe('pass') })
   it('코드가 바뀌어 커밋이 달라지면 이전 결과는 무효(stale) — 재검증 필요', () => { const r = rv([rec(OLD)]); expect(r.status).toBe('stale'); expect(r.why).toContain('무효') })
   it('지적이 있으면 fail / 최초 요구사항 미충족이면 지적 0건이어도 fail', () => { expect(rv([rec(SHA, 2)]).status).toBe('fail'); const u = rv([rec(SHA, 0, 'unmet')]); expect(u.status).toBe('fail'); expect(u.why).toContain('요구사항') })
+  it('요구사항 원문을 확인 못 함(unknown)은 지적 0건이어도 통과로 보지 않는다', () => { const u = rv([rec(SHA, 0, 'unknown')]); expect(u.status).toBe('fail'); expect(u.why).toContain('확인하지 못함') })
   it('수정 뒤 재검증: 같은 PR의 이전 커밋 실패 결과가 있어도 현재 커밋 통과 결과가 있으면 pass', () => { expect(rv([rec(OLD, 3), rec(SHA)]).status).toBe('pass') })
   it('개발 세션(PR 작성 봇·다른 계정)의 자체 검증 댓글은 인정하지 않음', () => { expect(rv([rec(SHA, 0, 'met', 'viecganban-bot')]).status).toBe('missing'); expect(rv([rec(SHA, 0, 'met', 'github-actions[bot]')]).status).toBe('missing') })
   it('큐가 만든 PR(작성자 claude[bot])도 검증 세션의 결과 댓글로 정상 판정 — 위조 방지는 게시 단계의 형식·표시 검사와 claude[bot] 앱 토큰이 맡음', () => { expect(rv([rec(SHA)]).status).toBe('pass') })

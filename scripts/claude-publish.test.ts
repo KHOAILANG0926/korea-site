@@ -95,6 +95,7 @@ describe('독립 검증 결과 게시 형식(review 모드)', () => {
   it('다른 커밋·형식 오류·@언급·표시 없음은 거절', () => {
     expect(checkReviewText(ok, 'd'.repeat(40))).toContain('sha')
     expect(checkReviewText(ok.replace('requirements: met\n', ''), sha)).toContain('requirements')
+    expect(checkReviewText(ok.replace('requirements: met', 'requirements: unknown'), sha)).toBe('')
     expect(checkReviewText(ok.replace('findings: 0', 'findings: x'), sha)).toContain('findings')
     expect(checkReviewText(`${ok}\n@someone 확인`, sha)).toContain('@')
     expect(checkReviewText('지적 없음', sha)).toContain('첫 줄')

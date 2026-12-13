@@ -235,7 +235,7 @@ export const CODEX_BOT = 'chatgpt-codex-connector[bot]'          // Codex는 Lee
 export function independentReview({ comments = [], codexReviews = [], codexComments = [], headSha }) {
   const recs = comments.filter((c) => c.user?.login === REVIEW_BOT && String(c.body ?? '').startsWith(REVIEW_MARKER)).map((c) => {
     const l = String(c.body).split('\n').map((x) => x.trim())
-    return { sha: (l[1] ?? '').replace(/^sha:\s*/, ''), findings: Number((l[2] ?? '').match(/^findings:\s*(\d+)$/)?.[1] ?? NaN), req: (l[3] ?? '').match(/^requirements:\s*(met|unmet)$/)?.[1] ?? null, body: String(c.body) }
+    return { sha: (l[1] ?? '').replace(/^sha:\s*/, ''), findings: Number((l[2] ?? '').match(/^findings:\s*(\d+)$/)?.[1] ?? NaN), req: (l[3] ?? '').match(/^requirements:\s*(met|unmet|unknown)$/)?.[1] ?? null, body: String(c.body) }
   })
   const codexVeto = codexComments.some((c) => c.user?.login === CODEX_BOT && c.commit_id === headSha && /\bP[12]\b/.test(String(c.body ?? ''))) || codexReviews.some((r) => r.user?.login === CODEX_BOT && r.commit_id === headSha && r.state === 'CHANGES_REQUESTED')
   const mine = recs.filter((r) => r.sha === headSha).pop()
@@ -243,6 +243,7 @@ export function independentReview({ comments = [], codexReviews = [], codexComme
   if (!mine) return recs.length ? { status: 'stale', why: '코드가 바뀌어 이전 커밋의 독립 검증 결과가 무효 — 현재 커밋 재검증 필요' } : { status: 'missing', why: '독립 검증 결과 없음' }
   if (!Number.isFinite(mine.findings) || !mine.req) return { status: 'fail', why: '독립 검증 결과 형식 오류' }
   if (mine.req === 'unmet') return { status: 'fail', why: '최초 요구사항 미충족(독립 검증 판정)' }
+  if (mine.req === 'unknown') return { status: 'fail', why: '최초 요구사항 원문을 확인하지 못함(독립 검증) — 충족으로 보지 않음' }
   if (mine.findings > 0) return { status: 'fail', why: `독립 검증 지적 ${mine.findings}건` }
   return { status: 'pass', why: '독립 검증 통과(지적 0건·요구사항 충족)' }
 }

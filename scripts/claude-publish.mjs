@@ -224,7 +224,7 @@ export function parseArgs(argv) {
 }
 
 export const REVIEW_MARKER = '<!-- claude-fallback-review -->'
-/** 독립 검증 결과 글 형식(승인 게이트가 같은 형식을 읽는다): 1줄 표시, 2줄 `sha: 검증한 커밋`, 3줄 `findings: 수`, 4줄 `requirements: met|unmet`. */
+/** 독립 검증 결과 글 형식(승인 게이트가 같은 형식을 읽는다): 1줄 표시, 2줄 `sha: 검증한 커밋`, 3줄 `findings: 수`, 4줄 `requirements: met|unmet|unknown`(unknown = 요구사항 원문을 읽지 못함, 게이트는 통과로 보지 않음). */
 export function checkReviewText(text, headSha, known = []) {
   const t = String(text ?? '').replace(/\r\n/g, '\n').trim(); const lines = t.split('\n')
   if (!t) return '글이 비어 있음'
@@ -232,7 +232,7 @@ export function checkReviewText(text, headSha, known = []) {
   if (lines[0].trim() !== REVIEW_MARKER) return `첫 줄이 ${REVIEW_MARKER}가 아님`
   if (lines[1]?.trim() !== `sha: ${headSha}`) return '둘째 줄이 검증한 커밋(sha)과 다름'
   if (!/^findings: \d{1,3}$/.test(lines[2]?.trim() ?? '')) return '셋째 줄 findings 형식 아님'
-  if (!/^requirements: (met|unmet)$/.test(lines[3]?.trim() ?? '')) return '넷째 줄 requirements: met|unmet 형식 아님'
+  if (!/^requirements: (met|unmet|unknown)$/.test(lines[3]?.trim() ?? '')) return '넷째 줄 requirements: met|unmet|unknown 형식 아님'
   const men = mentionFinding(t); if (men) return `@언급 금지: ${men}`
   const mk = markerFinding(lines.slice(1).join('\n')); if (mk) return mk
   const sec = secretFinding(t, known); return sec ? `비밀값 의심: ${sec}` : ''
