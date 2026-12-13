@@ -1,13 +1,15 @@
 # 승인 자동 판정 + 자동 병합(scripts/approval-gate.mjs). 판정 코드는 항상 기준 브랜치(master) 사본을 쓴다(PR이 판정기를 바꿔 통과하지 못하게).
-# 열린 PR을 필수 검사(ci·vercel-deploy) 결과·Lee 리뷰가 바뀔 때마다 다시 판정한다. 별도 예약·감시 없음.
+# 열린 PR을 필수 검사(vercel-deploy의 checks·deploy) 결과·Lee 리뷰가 바뀔 때마다 다시 판정한다. 별도 예약·감시 없음.
+# 비용 절감(대표 2026-12-13): 새 커밋·PR 열림(opened·synchronize) 때는 검사가 아직 진행 중이라 판정할 것이 없어 깨우지 않는다 — 검사 완료(workflow_run)가 판정한다.
+# 본문 수정(edited)은 판정에 쓰지 않는다. 취소된 실행(새 커밋에 밀림)의 완료는 건너뛴다.
 name: approval-gate
 on:
   pull_request_target:
-    types: [opened, synchronize, reopened, ready_for_review, edited, labeled, unlabeled]
+    types: [reopened, ready_for_review, labeled, unlabeled]
   pull_request_review:
     types: [submitted, dismissed]
   workflow_run:
-    workflows: [ci, vercel-deploy, claude-task]   # claude-task = 독립 검증 실행 완료(통과 뒤 승인 요청·실패 뒤 재요청·보류를 바로 판정)
+    workflows: [vercel-deploy, claude-task]   # claude-task = 독립 검증 실행 완료(통과 뒤 승인 요청·실패 뒤 재요청·보류를 바로 판정)
     types: [completed]
   workflow_dispatch:
 concurrency:
@@ -22,6 +24,7 @@ permissions:
   issues: write          # 작업 그룹 이슈 기록(병합 뒤 승인·병합 기록)
 jobs:
   gate:
+    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion != 'cancelled' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

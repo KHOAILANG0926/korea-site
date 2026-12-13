@@ -2,10 +2,16 @@
 # 격리 구조(Lee 2026-12-12, 독립 검증 #47): 검증되지 않은 브랜치 코드(설치·빌드 훅 포함)가 실행되는 잡(build)에는 배포 열쇠도 쓰기 토큰도 없고,
 # 열쇠를 쓰는 잡(prepare·deploy)은 브랜치 코드를 체크아웃·실행하지 않는다. 둘 사이는 파일(아티팩트)만 오가며 deploy가 검증 뒤 올리기만 한다.
 #   prepare(열쇠, 코드 없음) → build(코드, 열쇠 없음) → deploy(열쇠, 코드 없음; 필수 검사 이름 `deploy`) → pickup(master만, 쓰기 토큰, master 코드)
+# 비용 절감(대표 2026-12-13): 예전 ci.yml의 필수 검사 `checks`를 같은 워크플로의 잡으로 옮겼다(검사 내용·이름 그대로).
+#   - PR 커밋마다 이 워크플로 한 번 = checks + 미리보기 배포 → 승인 게이트도 완료 1번에 한 번만 깨어난다(예전: ci·배포 완료마다 2번).
+#   - PR에 새 커밋이 오면 같은 PR의 이전 실행(검사 포함)은 취소된다(concurrency). PR 없는 브랜치 push는 실행하지 않는다.
+#   - 운영 배포는 master에서만(병합 뒤 push 또는 승인 게이트의 병합 뒤 호출). PR 실행은 항상 미리보기다.
+#   - master push 때 같은 내용을 다시 검사하던 ci(push) 실행은 없앴다(PR 단계에서 병합 결과를 이미 검사함).
 name: vercel-deploy
 on:
+  pull_request:
   push:
-    branches: ['**']
+    branches: [master]
   workflow_dispatch:
 permissions:
   contents: read
@@ -17,6 +23,25 @@ env:
   PROJECT_NAME: korea-site
   VERCEL_CLI: vercel@69.1.0   # 버전 고정(공급망) — 올릴 때는 이 줄만 바꾼다
 jobs:
+  # 필수 검사(예전 ci.yml 그대로): 타입·경계·단위 시험·DB 시험·빌드. PR에서만(master는 PR 단계에서 검사한 병합 결과).
+  checks:
+    if: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run check:boundaries
+      - run: npm test
+      - run: npm run test:db
+      - run: npm run build
+
   prepare:
     runs-on: ubuntu-latest
     permissions:
@@ -66,7 +91,7 @@ jobs:
       - name: 종류
         id: kind
         run: |
-          if [ "${GITHUB_REF_NAME}" = "master" ]; then echo "env=production" >> "$GITHUB_OUTPUT"; echo "prod=--prod" >> "$GITHUB_OUTPUT";
+          if [ "$GITHUB_EVENT_NAME" != "pull_request" ] && [ "$GITHUB_REF" = "refs/heads/master" ]; then echo "env=production" >> "$GITHUB_OUTPUT"; echo "prod=--prod" >> "$GITHUB_OUTPUT";
           else echo "env=preview" >> "$GITHUB_OUTPUT"; echo "prod=" >> "$GITHUB_OUTPUT"; fi
       - name: 환경 변수 받기(vercel pull — 저장소 코드가 없는 빈 폴더에서)
         env:
@@ -118,6 +143,7 @@ jobs:
       # 이 잡에는 배포 열쇠도 쓰기 토큰도 비밀값도 두지 않는다(워크플로 시험이 강제). 브랜치 코드가 여기서 실행된다.
       - uses: actions/checkout@v4
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}   # 미리보기는 PR 머리 커밋(예전 브랜치 push와 같은 내용)
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
