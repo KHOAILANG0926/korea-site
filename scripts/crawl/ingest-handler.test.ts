@@ -27,7 +27,7 @@ describe('POST /api/ingest 전체 흐름', () => {
     const b = res(); await handler(req([item]) as any, b as any)
     expect(b.body.inserted).toBe(0); expect(b.body.skipped.already_registered).toBe(1); expect(stored.length).toBe(1)
     // 원문에 마감일이 없으면 마감일을 만들지 않는다(재수집해도 그대로)
-    expect(stored[0].expires_at ?? null).toBeNull(); expect(b.body.renewed).toBe(0); expect(patches.length).toBe(0)
+    expect(stored[0].expires_at).toBeNull(); expect(stored[0].always_open).toBe(false); expect(b.body.renewed).toBe(0); expect(patches.length).toBe(0)
     // 원문에 마감일이 새로 적히면 그 날짜를 따른다(등록자 글만, 칸은 expires_at 하나), 같은 날짜면 다시 고치지 않음
     const d = res(); await handler(req([{ ...item, deadline: '2099-03-31' }]) as any, d as any)
     expect(d.body.renewed).toBe(1); expect(patches[0]).toContain('owner_id=eq.owner-1'); expect(stored[0].expires_at).toBe('2099-03-31T14:59:59.000Z')

@@ -21,7 +21,7 @@ function toMember(r: Row): Member {
   return { id: r.id, nickname: r.nickname, country: r.country, language: r.language, bio: r.bio ?? '', nationality: r.nationality ?? undefined, avatarUrl: r.avatar_url ?? null, phone: r.phone ?? undefined, termsAcceptedAt: r.terms_accepted_at ? t(r.terms_accepted_at) : null, marketingOptIn: !!r.marketing_opt_in, seeker: r.seeker ?? null, business: r.business ?? null, role: r.role === 'admin' ? 'admin' : 'user', createdAt: t(r.created_at), lastSeen: t(r.last_seen) }
 }
 const toChar = (r: Row): Character => ({ memberId: r.member_id, name: r.name, age: r.age, gender: r.gender, city: r.city ?? '', updatedAt: t(r.updated_at) })
-const toListing = (r: Row): Listing => ({ id: r.id, kind: r.kind, ownerId: r.owner_id, title: r.title, desc: r.description ?? '', price: r.price ?? '', city: r.city ?? '', country: r.country ?? '', attrs: r.attrs ?? {}, imageUrl: r.image_url ?? null, address: r.address ?? '', lat: r.lat ?? null, lng: r.lng ?? null, hidden: !!r.hidden, createdAt: t(r.created_at), expiresAt: r.expires_at ? t(r.expires_at) : null })
+const toListing = (r: Row): Listing => ({ id: r.id, kind: r.kind, ownerId: r.owner_id, title: r.title, desc: r.description ?? '', price: r.price ?? '', city: r.city ?? '', country: r.country ?? '', attrs: r.attrs ?? {}, imageUrl: r.image_url ?? null, address: r.address ?? '', lat: r.lat ?? null, lng: r.lng ?? null, hidden: !!r.hidden, createdAt: t(r.created_at), expiresAt: r.expires_at ? t(r.expires_at) : null, alwaysOpen: !!r.always_open })
 const toApplication = (r: Row): Application => ({ id: r.id, listingId: r.listing_id, applicantId: r.applicant_id, ownerId: r.owner_id, message: r.message ?? '', status: r.status, createdAt: t(r.created_at), updatedAt: t(r.updated_at) })
 const toMessage = (r: Row): Message => ({ id: String(r.id), threadId: r.thread_id, senderId: r.sender_id, text: r.body, lang: r.lang, createdAt: t(r.created_at) })
 const toNotice = (r: Row): Notice => ({ id: r.id, memberId: r.member_id, text: r.text, link: r.link ?? null, read: !!r.read, createdAt: t(r.created_at) })
@@ -254,7 +254,7 @@ export function createSupabaseRepo(rawUrl: string, rawKey: string): Repo {
 
     async createListing(i) {
       if (!i.title.trim()) throw new RepoError('empty')
-      const { data, error } = await sb.from('listings').insert({ owner_id: await uid(), kind: i.kind, title: i.title.trim(), description: i.desc.trim(), price: i.price.trim(), city: i.city.trim(), country: i.country ?? '', attrs: i.attrs ?? {}, image_url: i.imageUrl ?? null, address: (i.address ?? '').trim(), lat: i.lat ?? null, lng: i.lng ?? null, ...(i.expiresAt ? { expires_at: new Date(i.expiresAt).toISOString() } : {}) }).select().single()
+      const { data, error } = await sb.from('listings').insert({ owner_id: await uid(), kind: i.kind, title: i.title.trim(), description: i.desc.trim(), price: i.price.trim(), city: i.city.trim(), country: i.country ?? '', attrs: i.attrs ?? {}, image_url: i.imageUrl ?? null, address: (i.address ?? '').trim(), lat: i.lat ?? null, lng: i.lng ?? null, ...(i.expiresAt ? { expires_at: new Date(i.expiresAt).toISOString() } : {}), ...(i.alwaysOpen && !i.expiresAt ? { always_open: true } : {}) }).select().single()
       fail(error); bump(); return toListing(data!)
     },
     async listings(q: ListingQuery = {}) {
@@ -268,7 +268,7 @@ export function createSupabaseRepo(rawUrl: string, rawKey: string): Repo {
     },
     async listing(id) { const { data, error } = await sb.from('listings').select('*').eq('id', id).maybeSingle(); fail(error); return data ? toListing(data) : null },
     async hideListing(id) { await mutate(() => sb.from('listings').update({ hidden: true }).eq('id', id)) },
-    async setListingExpiry(id, at) { await mutate(() => sb.from('listings').update({ expires_at: at === null ? null : new Date(at).toISOString() }).eq('id', id)) },
+    async setRecruitPeriod(id, p) { await mutate(() => sb.from('listings').update({ expires_at: p.expiresAt === null ? null : new Date(p.expiresAt).toISOString(), always_open: p.expiresAt === null && p.alwaysOpen }).eq('id', id)) },
     async apply(listingId, message = '') {
       const { data, error } = await sb.rpc('apply_listing', { l: listingId, msg: message.trim() })
       if (error?.code === 'PGRST202') throw new RepoError('unsupported', 'apply_listing')

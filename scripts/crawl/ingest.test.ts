@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 // @ts-expect-error 서버 함수 쪽 순수 JS 모듈
-import { normalizeItem, planBatch, readDeadline, sourceKey } from '../../api/_lib/ingest.js'
+import { normalizeItem, planBatch, readAlwaysOpen, readDeadline, sourceKey } from '../../api/_lib/ingest.js'
 
 const ok = { source: 'facebook', source_id: 'p1', text: '인천 물류센터 포장 직원 모집\n월 250만원\n연락 010-1234-5678', region: '인천' }
 
@@ -51,6 +51,17 @@ describe('보낼 항목 파일(scripts/crawl/items) — ingest-send 워크플로
 
 describe('접수 마감일 → 게시 기간', () => {
   it('항목 칸·원문(한국어·베트남어)에서 마감일을 읽어 그날 끝(한국 시각)까지', () => {
+    // 상시 채용은 원문이 그렇게 적은 것만, 아무 말 없으면 마감일 미기재(상시로 추정하지 않음)
+    expect(readAlwaysOpen({}, '생산직 상시채용 문의 010-1234-5678')).toBe(true)
+    expect(readAlwaysOpen({}, 'Công ty tuyển dụng thường xuyên công nhân')).toBe(true)
+    expect(readAlwaysOpen({ deadline: 'always' }, '')).toBe(true)
+    expect(readAlwaysOpen({}, '생산직 모집 010-1234-5678')).toBe(false)
+    const none = normalizeItem({ source: 'facebook', source_id: 'n1', text: '인천 포장 직원 모집 010-1234-5678', company: '가나다' }) as any
+    expect(none.row.expires_at).toBeNull(); expect(none.row.always_open).toBe(false)
+    const always = normalizeItem({ source: 'facebook', source_id: 'n2', text: '인천 포장 직원 상시모집 010-1234-5678', company: '가나다' }) as any
+    expect(always.row.expires_at).toBeNull(); expect(always.row.always_open).toBe(true)
+    const both = normalizeItem({ source: 'facebook', source_id: 'n3', text: '상시모집 마감일: 2099.12.26 010-1234-5678', company: '가나다' }) as any
+    expect(both.row.expires_at).toBe('2099-12-26T14:59:59.000Z'); expect(both.row.always_open).toBe(false)
     expect(readDeadline({ deadline: '2099-01-31' }, '')).toBe('2099-01-31T14:59:59.000Z')
     expect(readDeadline({}, '접수 마감일: 2099.12.26 (토) 24:00')).toBe('2099-12-26T14:59:59.000Z')
     expect(readDeadline({}, 'Hạn nộp hồ sơ: 05/02/2099')).toBe('2099-02-05T14:59:59.000Z')
@@ -61,6 +72,6 @@ describe('접수 마감일 → 게시 기간', () => {
     const base = { source: 'worknet', source_id: 'd1', text: '포장 직원 모집 010-1234-5678\n접수 마감일: 2099.12.26' }
     expect(normalizeItem(base).row?.expires_at).toBe('2099-12-26T14:59:59.000Z')
     expect(normalizeItem({ ...base, text: '포장 직원 모집 010-1234-5678\n접수 마감일: 2020.01.01' }).skip).toBe('expired')
-    expect(normalizeItem({ ...base, text: '포장 직원 모집 010-1234-5678' }).row && 'expires_at' in normalizeItem({ ...base, text: '포장 직원 모집 010-1234-5678' }).row!).toBe(false)
+    expect((normalizeItem({ ...base, text: '포장 직원 모집 010-1234-5678' }).row as any).expires_at).toBeNull() // 마감일 미기재: 만들지 않음
   })
 })

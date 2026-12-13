@@ -11,5 +11,7 @@ begin
   if has_function_privilege('anon', 'public.apply_listing(uuid,text)', 'execute') or has_function_privilege('anon', 'public.set_application_status(uuid,text)', 'execute') then missing := missing || '익명이 지원 함수 실행 가능'::text; end if;
   if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'listings' and policyname = 'listings_read' and qual like '%expires_at%') then missing := missing || '만료 읽기 정책 없음'::text; end if;
   if exists (select 1 from pg_trigger where tgname = 'trg_listings_check_expiry') then missing := missing || '기간 상한 트리거가 있음'::text; end if;
+  if not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'listings' and column_name = 'always_open') then missing := missing || '칸 없음: listings.always_open'::text; end if;
+  if not exists (select 1 from pg_constraint where conname = 'listings_period_one') then missing := missing || '제약 없음: listings_period_one'::text; end if;
   if array_length(missing, 1) > 0 then raise exception '운영 확인 실패(지원·만료): %', array_to_string(missing, ' / '); end if;
 end $$;

@@ -39,6 +39,13 @@ export function readDeadline(raw, text) {
   return ''
 }
 
+// 상시 채용: 원문(또는 항목 deadline 칸 'always')이 상시라고 적은 것만. 아무 말도 없으면 '마감일 미기재'로 남긴다(상시로 추정하지 않음).
+const ALWAYS_KO = /상시\s*(?:채용|모집)/
+const ALWAYS_VI = /tuyển\s*(?:dụng\s*)?(?:thường\s*xuyên|liên\s*tục)/i
+export function readAlwaysOpen(raw, text) {
+  return String(raw?.deadline ?? '').trim().toLowerCase() === 'always' || ALWAYS_KO.test(text) || ALWAYS_VI.test(text)
+}
+
 /** 한 항목을 등록물로 바꾼다. 못 쓰면 { skip: 이유 }. */
 export function normalizeItem(raw) {
   if (!raw || typeof raw !== 'object') return { skip: 'bad_item' }
@@ -68,7 +75,9 @@ export function normalizeItem(raw) {
       kind, title, description,
       price: priceText, address,
       city: regionText,
-      ...(deadline ? { expires_at: deadline } : {}), // 원문에 마감일이 없으면 비워 둔다(상시)
+      // 원문 마감일 → 그 날짜, 원문이 상시라고 하면 상시 채용, 둘 다 없으면 마감일 미기재(비워 둠). 마감일이 적혀 있으면 마감일이 먼저.
+      // 여러 줄을 한 번에 넣을 때 줄마다 칸이 같아야 하므로(PostgREST) 두 칸을 항상 적는다.
+      expires_at: deadline || null, always_open: !deadline && readAlwaysOpen(raw, text),
       country: String(raw.country ?? 'KR').trim().slice(0, 2).toUpperCase(),
       // 수집 당시 원문(description)과 추출 결과(extracted)를 따로 남긴다 — 나중에 판독 오류가 났을 때 어느 단계인지 가릴 수 있게.
       attrs: { source, source_id: sourceId, source_key: sourceKey(source, sourceId), collected_at: new Date().toISOString(), content_key: contentKey(title, `${contact}\n${text}`, company, regionText || address), extracted: { title, company, region: regionText, address, price: priceText, contact: contact.slice(0, 60) }, ...(company ? { company } : {}) },

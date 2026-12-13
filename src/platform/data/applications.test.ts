@@ -15,16 +15,20 @@ beforeEach(() => {
   s.switchTo(own); job = s.createListing({ kind: 'job', title: 'Kho hàng', desc: '', price: '', city: '' }).id
 })
 
-describe('모집 기간(업체가 정함, 기본 기간·상한 없음)', () => {
-  it('마감일 없이 등록하면 상시(마감일을 만들지 않음), 업체가 정한 날짜는 상한 없이 반영, 마감하면 남에게 안 보이고 작성자에게는 남음', () => {
-    expect(s.listing(job)!.expiresAt).toBeNull()
+describe('모집 기간(업체·원문이 정한 그대로, 기본 기간·상한 없음)', () => {
+  it('아무것도 안 정하면 마감일 미기재(상시로 바꾸지 않음), 상시 채용은 따로, 날짜는 상한 없이, 마감하면 남에게 안 보임', () => {
+    expect(s.listing(job)!.expiresAt).toBeNull(); expect(s.listing(job)!.alwaysOpen).toBe(false)
+    const always = s.createListing({ kind: 'job', title: '상시', desc: '', price: '', city: '', alwaysOpen: true })
+    expect(always.alwaysOpen).toBe(true); expect(always.expiresAt).toBeNull()
+    const far = s.createListing({ kind: 'job', title: 'x', desc: '', price: '', city: '', expiresAt: clock + 500 * DAY, alwaysOpen: true })
+    expect(far.expiresAt).toBe(clock + 500 * DAY); expect(far.alwaysOpen).toBe(false) // 마감일과 상시는 함께 두지 않음
     clock += 400 * DAY; s.switchTo(a); expect(s.listings().map((l) => l.id)).toContain(job)
-    s.switchTo(own); const far = s.createListing({ kind: 'job', title: 'x', desc: '', price: '', city: '', expiresAt: clock + 500 * DAY }); expect(far.expiresAt).toBe(clock + 500 * DAY)
-    s.setListingExpiry(job, clock); clock += 1
+    s.switchTo(own); s.setRecruitPeriod(job, { expiresAt: clock, alwaysOpen: false }); clock += 1
     expect(s.listings().map((l) => l.id)).toContain(job)
     s.switchTo(a); expect(s.listings().map((l) => l.id)).not.toContain(job)
-    expect(code(() => s.setListingExpiry(job, null))).toBe('not_found')
-    s.switchTo(own); s.setListingExpiry(job, null)
+    expect(code(() => s.setRecruitPeriod(job, { expiresAt: null, alwaysOpen: true }))).toBe('not_found')
+    s.switchTo(own); s.setRecruitPeriod(job, { expiresAt: null, alwaysOpen: true }); expect(s.listing(job)!.alwaysOpen).toBe(true)
+    s.setRecruitPeriod(job, { expiresAt: null, alwaysOpen: false }); expect(s.listing(job)!.alwaysOpen).toBe(false)
     s.switchTo(a); expect(s.listings().map((l) => l.id)).toContain(job)
   })
 })
@@ -38,7 +42,7 @@ describe('간편 지원·지원 현황·채용 관리', () => {
     s.switchTo(own); expect(s.receivedApplications()).toHaveLength(1); expect(s.notices()[0].link).toBe('/jobs/hiring')
     const ext = s.createListing({ kind: 'job', title: '수집', desc: '', price: '', city: '', attrs: { source: 'worknet' } }).id
     s.switchTo(b); expect(code(() => s.apply(ext))).toBe('external_listing')
-    s.switchTo(own); s.setListingExpiry(job, clock); clock += 1; s.switchTo(b); expect(code(() => s.apply(job))).toBe('not_found')
+    s.switchTo(own); s.setRecruitPeriod(job, { expiresAt: clock, alwaysOpen: false }); clock += 1; s.switchTo(b); expect(code(() => s.apply(job))).toBe('not_found')
   })
   it('상태: 작성자 확인·결정(알림), 지원자 취소(결정 전만), 취소 뒤 다시 지원', () => {
     s.switchTo(a); const id = s.apply(job)

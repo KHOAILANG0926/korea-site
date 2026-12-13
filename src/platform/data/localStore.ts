@@ -203,9 +203,9 @@ export class LocalStore {
   }
 
   // ── 등록(일자리·생활 공통) ──
-  createListing(input: { kind: ListingKind; title: string; desc: string; price: string; city: string; country?: string; attrs?: Record<string, unknown>; imageUrl?: string | null; address?: string; lat?: number | null; lng?: number | null; expiresAt?: number | null }): Listing {
+  createListing(input: { kind: ListingKind; title: string; desc: string; price: string; city: string; country?: string; attrs?: Record<string, unknown>; imageUrl?: string | null; address?: string; lat?: number | null; lng?: number | null; expiresAt?: number | null; alwaysOpen?: boolean }): Listing {
     const me = this.requireMe(); this.requireActive(me); if (!input.title.trim()) throw new StoreError('empty')
-    const l: Listing = { id: newId('l'), kind: input.kind, ownerId: me.id, title: input.title.trim(), desc: input.desc.trim(), price: input.price.trim(), city: input.city.trim(), country: input.country ?? '', attrs: input.attrs ?? {}, imageUrl: input.imageUrl ?? null, address: (input.address ?? '').trim(), lat: input.lat ?? null, lng: input.lng ?? null, hidden: false, createdAt: this.now(), expiresAt: input.expiresAt ?? null }
+    const l: Listing = { id: newId('l'), kind: input.kind, ownerId: me.id, title: input.title.trim(), desc: input.desc.trim(), price: input.price.trim(), city: input.city.trim(), country: input.country ?? '', attrs: input.attrs ?? {}, imageUrl: input.imageUrl ?? null, address: (input.address ?? '').trim(), lat: input.lat ?? null, lng: input.lng ?? null, hidden: false, createdAt: this.now(), expiresAt: input.expiresAt ?? null, alwaysOpen: !input.expiresAt && !!input.alwaysOpen }
     this.state.listings.push(l); this.save(); return l
   }
   listings(kind?: ListingKind, query = ''): Listing[] {
@@ -214,10 +214,10 @@ export class LocalStore {
   }
   listing(id: string) { return this.state.listings.find((l) => l.id === id) ?? null }
   hideListing(id: string) { const me = this.requireMe(); const l = this.listing(id); if (l && l.ownerId === me.id) { l.hidden = true; this.save() } }
-  /** 모집 마감 시각을 업체(작성자)가 정한다: 날짜(연장·변경, 상한 없음) / null(상시 채용) / 지금(채용 마감) */
-  setListingExpiry(id: string, at: number | null) {
+  /** 모집 기간을 업체(작성자)가 정한다: 날짜(연장·변경, 상한 없음) / 상시 채용 / 미기재 / 지금(채용 마감). 상시와 마감일은 함께 두지 않는다(DB 제약과 같음). */
+  setRecruitPeriod(id: string, p: { expiresAt: number | null; alwaysOpen: boolean }) {
     const me = this.requireMe(); const l = this.listing(id); if (!l || l.ownerId !== me.id) throw new StoreError('not_found')
-    l.expiresAt = at; this.save()
+    l.expiresAt = p.expiresAt; l.alwaysOpen = p.expiresAt === null && p.alwaysOpen; this.save()
   }
 
   // ── 지원(DB 함수 apply_listing·set_application_status와 같은 규칙) ──

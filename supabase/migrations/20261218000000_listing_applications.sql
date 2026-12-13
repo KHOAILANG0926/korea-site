@@ -1,16 +1,20 @@
 -- B03 일자리(대표 2026-12-13): ① 공고 자동 만료·갱신 ② 간편 지원 · 지원 현황 · 채용 관리(하나로 연결된 지원 기록).
 -- 병합되면 migrations-apply 가 자동 적용하고 listing_applications_production_check.sql 을 실행한다. 시험: npm run test:db (PGlite).
--- 변경 성격: 추가(칸 1개·표 1개·함수 2개)와 읽기 정책 강화(모집 기간이 끝난 등록물은 작성자·관리자만 봄). 데이터 삭제·권한 완화 없음.
+-- 변경 성격: 추가(칸 2개·표 1개·함수 2개)와 읽기 정책 강화(모집 기간이 끝난 등록물은 작성자·관리자만 봄). 데이터 삭제·권한 완화 없음.
 -- 모집 기간 정책(대표 2026-12-13): 기본 기간·최대 기간을 두지 않는다. 직접 등록 = 업체가 정한 모집 기간, 수집 = 원문의 마감일,
--- 상시 채용·마감일 없음 = 빈 값(임의로 만들지 않음, 업체가 채용을 끝내면 마감). 기존 줄은 빈 값 그대로(상시).
+-- 상시 채용(always_open)과 마감일 미기재(둘 다 빈 값)는 구분한다 — 원문·업체가 상시라고 한 것만 상시, 아무것도 없으면 '미기재'(임의로 만들지 않음).
+-- 업체가 채용을 끝내면 마감(expires_at = 그 시각). 기존 줄은 미기재 그대로.
 
 -- ───────── ① 모집 기간(마감) ─────────
 alter table public.listings add column if not exists expires_at timestamptz;
+alter table public.listings add column if not exists always_open boolean not null default false;
+-- 상시 채용이면 마감일이 없다(둘이 동시에 있으면 어느 쪽인지 알 수 없음).
+alter table public.listings add constraint listings_period_one check (not (always_open and expires_at is not null));
 create index if not exists listings_expires_idx on public.listings (expires_at);
 -- 연장·마감 = 작성자가 마감 시각을 다시 정함(기존 listings_update 정책: 본인 또는 관리자). 상한 없음.
-grant update (expires_at) on public.listings to authenticated;
+grant update (expires_at, always_open) on public.listings to authenticated;
 
--- 모집 기간이 끝난 등록물은 작성자·관리자만 본다(빈 값 = 상시, 나머지 조건은 기존 정책 그대로).
+-- 모집 기간이 끝난 등록물은 작성자·관리자만 본다(마감일이 없으면 = 상시·미기재 모두 계속 보임, 나머지 조건은 기존 정책 그대로).
 drop policy if exists listings_read on public.listings;
 create policy listings_read on public.listings for select to anon, authenticated using (
   owner_id = auth.uid() or public.is_admin() or (not hidden and (expires_at is null or expires_at > now()) and not public.is_blocked(auth.uid(), owner_id)));

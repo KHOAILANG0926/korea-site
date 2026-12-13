@@ -49,7 +49,7 @@ try {
   ok('통합 검색에 결과', await seen(B, 'search-hit')); await B.getByTestId('search-hit').first().click()
   ok('결과 → 상세', await seen(B, 'listing-detail'))
   // 간편 지원 → 채용 관리(작성자 확인·합격) → 지원 현황(지원자)에 결과, 게시 마감 표시
-  const detailUrl = B.url(); ok('마감일 없이 등록한 공고는 상시 채용(마감일을 만들지 않음)', (await B.getByTestId('detail-expiry-text').innerText().catch(() => '')).includes('상시'))
+  const detailUrl = B.url(); ok('마감일 없이 등록한 공고는 마감일 미기재(상시로 바꾸지 않음)', (await B.getByTestId('detail-expiry-text').innerText().catch(() => '')).includes('미기재'))
   await B.getByTestId('apply-open').click(); await B.getByTestId('apply-message').fill('Visa D-10, 2 năm kinh nghiệm'); await B.getByTestId('apply-send').click()
   ok('간편 지원 → 상태 표시', (await B.getByTestId('app-status').first().innerText().catch(() => '')).length > 0)
   await A.goto(base + '/jobs/hiring'); ok('채용 관리에 지원자', await seen(A, 'applicant'))
@@ -60,6 +60,7 @@ try {
   await A.goto(base + '/jobs/hiring'); await A.getByTestId('expiry-close').first().click(); await A.waitForTimeout(300)
   await B.goto(base + '/jobs'); await seen(B, 'listing-count'); ok('채용 마감한 공고는 남의 목록에 안 보임', !(await B.locator('.jb-list').innerText().catch(() => '')).includes('Kho hàng Incheon'))
   await A.goto(base + '/jobs/hiring'); await A.getByTestId('expiry-open').first().click(); await A.waitForTimeout(300)
+  ok('업체가 상시 채용으로 정하면 상시 표시', (await A.getByTestId('hiring-expiry-text').first().innerText().catch(() => '')).includes('상시'))
   await B.goto(base + '/jobs'); await seen(B, 'listing-count'); ok('상시 채용으로 바꾸면 다시 보임', (await B.locator('.jb-list').innerText().catch(() => '')).includes('Kho hàng Incheon'))
   await B.goto(detailUrl); await seen(B, 'listing-detail')
   // 관심 → 관심 목록 → 상세

@@ -34,12 +34,13 @@ export default async function handler(req, res) {
   const fresh = rows.filter((r) => !haveKey.has(r.attrs.source_key) && !(r.attrs.content_key && haveContent.has(r.attrs.content_key)))
   if (rows.length - fresh.length) skipped.already_registered = rows.length - fresh.length
   // 마감일 반영: 같은 출처·같은 글이 다시 수집되면 원문에 적힌 마감일을 따른다(원문 마감일이 바뀌었거나 새로 적혔을 때만 고침).
-  // 원문에 마감일이 없으면 아무것도 만들지 않는다(임의 기간 없음, 대표 2026-12-13). 이 열쇠의 등록자(INGEST_OWNER_ID) 글만, 칸은 expires_at 하나. 실패해도 등록은 계속한다.
+  // 원문에 마감일도 상시 문구도 없으면 아무것도 만들지 않는다(마감일 미기재, 대표 2026-12-13). 이 열쇠의 등록자(INGEST_OWNER_ID) 글만, 칸은 expires_at·always_open. 실패해도 등록은 계속한다.
   let renewed = 0
-  for (const r of rows.filter((x) => haveKey.has(x.attrs.source_key) && x.expires_at)) {
-    const until = r.expires_at
-    const differs = encodeURIComponent(`(expires_at.is.null,expires_at.neq.${until})`)
-    const p = await fetch(`${url}/rest/v1/listings?attrs-%3E%3Esource_key=eq.${r.attrs.source_key}&owner_id=eq.${encodeURIComponent(owner)}&or=${differs}`, { method: 'PATCH', headers: { ...H, Prefer: 'return=representation' }, body: JSON.stringify({ expires_at: until }) }).catch(() => null)
+  for (const r of rows.filter((x) => haveKey.has(x.attrs.source_key) && (x.expires_at || x.always_open))) {
+    // 원문 마감일 → 그 날짜(상시 표시는 끔), 원문이 상시라고 하면 → 상시(마감일이 없는 줄만, 업체·원문이 정한 날짜를 지우지 않음)
+    const where = r.expires_at ? `or=${encodeURIComponent(`(expires_at.is.null,expires_at.neq.${r.expires_at})`)}` : 'expires_at=is.null&always_open=is.false'
+    const body = r.expires_at ? { expires_at: r.expires_at, always_open: false } : { always_open: true }
+    const p = await fetch(`${url}/rest/v1/listings?attrs-%3E%3Esource_key=eq.${r.attrs.source_key}&owner_id=eq.${encodeURIComponent(owner)}&${where}`, { method: 'PATCH', headers: { ...H, Prefer: 'return=representation' }, body: JSON.stringify(body) }).catch(() => null)
     if (p?.ok) renewed += ((await p.json().catch(() => [])) ?? []).length
   }
   // 위치 확인 → 공개 판정: 회사·연락처(이미 필수)·급여를 읽었고 주소가 건물·번지 수준 좌표로 확인된 글만 공개, 나머지는 숨김으로 두고 이유를 남긴다(대략 위치로 대신하지 않음).
