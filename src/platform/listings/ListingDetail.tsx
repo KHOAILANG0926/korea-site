@@ -10,6 +10,8 @@ import { useI18n } from '../i18n'
 import { errorKey } from '../ui/errorText'
 import { WageText, useRates } from './WageText'
 import { WAGE_KEYS } from './wage'
+import { ApplyBox, ExpiryLine } from './Applications'
+import './jobMessages'
 
 /** 등록물 상세: 대화하기·관심·신고. 일자리·생활이 같은 화면을 쓴다. */
 export default function ListingDetail({ basePath }: { basePath: string }) {
@@ -46,6 +48,8 @@ export default function ListingDetail({ basePath }: { basePath: string }) {
       </>}
       <p style={{ whiteSpace: 'pre-wrap' }} data-testid="detail-desc">{desc}</p>
       <p><button className="link" data-testid="detail-translate" disabled={trBusy} onClick={() => void translate()}>{showTr ? t('listing.original') : t('listing.translate')}</button></p>
+      {kind?.apply && <ExpiryLine listing={x} mine={mine} testid="detail-expiry" onDone={setMsg} />}
+      {kind?.apply && <ApplyBox listing={x} basePath={basePath} />}
       <p className="muted">{owner.data?.nickname}</p>
       <div className="row">
         {mine ? <span className="muted">{t('detail.mine')}</span> : <button data-testid="detail-chat" onClick={() => act(() => openChat(repo, nav, x.ownerId, kind?.chatKind ?? 'trade', listingRef(x.id)))}>💬 {t('detail.chat')}</button>}

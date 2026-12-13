@@ -11,7 +11,7 @@ import { blobToDataUrl, imagePath, resizeAvatar, shrinkImage } from './files'
 import { reportError } from './errorBus'
 import { sanitizeInternalRedirect } from '../auth/redirect'
 import { isListingRef, listingIdOf } from '../listings/ref'
-import type { Character, ExchangeRate, Listing, Member, Message, Notice, Thread } from './types'
+import { isExpired, type Application, type Character, type ExchangeRate, type Listing, type Member, type Message, type Notice, type Thread } from './types'
 import { ONLINE_MS } from './types'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -24,7 +24,8 @@ function toMember(r: Row): Member {
 /** 다른 회원도 읽을 수 있는 프로필 칸(#89 — 전화·약관·수신 동의는 본인 전용 함수로만). */
 const PROFILE_COLS = 'id,nickname,country,language,bio,seeker,business,role,last_seen,created_at,nationality,avatar_url'
 const toChar = (r: Row): Character => ({ memberId: r.member_id, name: r.name, age: r.age, gender: r.gender, city: r.city ?? '', updatedAt: t(r.updated_at) })
-const toListing = (r: Row): Listing => ({ id: r.id, kind: r.kind, ownerId: r.owner_id, title: r.title, desc: r.description ?? '', price: r.price ?? '', city: r.city ?? '', country: r.country ?? '', attrs: r.attrs ?? {}, imageUrl: r.image_url ?? null, address: r.address ?? '', lat: r.lat ?? null, lng: r.lng ?? null, hidden: !!r.hidden, createdAt: t(r.created_at) })
+const toListing = (r: Row): Listing => ({ id: r.id, kind: r.kind, ownerId: r.owner_id, title: r.title, desc: r.description ?? '', price: r.price ?? '', city: r.city ?? '', country: r.country ?? '', attrs: r.attrs ?? {}, imageUrl: r.image_url ?? null, address: r.address ?? '', lat: r.lat ?? null, lng: r.lng ?? null, hidden: !!r.hidden, createdAt: t(r.created_at), expiresAt: r.expires_at ? t(r.expires_at) : null, alwaysOpen: !!r.always_open })
+const toApplication = (r: Row): Application => ({ id: r.id, listingId: r.listing_id, applicantId: r.applicant_id, ownerId: r.owner_id, message: r.message ?? '', status: r.status, createdAt: t(r.created_at), updatedAt: t(r.updated_at) })
 const toMessage = (r: Row): Message => ({ id: String(r.id), threadId: r.thread_id, senderId: r.sender_id, text: r.body, lang: r.lang, createdAt: t(r.created_at), kind: r.kind ?? 'text', replyTo: r.reply_to == null ? null : String(r.reply_to), meta: r.meta ?? {}, editedAt: r.edited_at ? t(r.edited_at) : null, deletedAt: r.deleted_at ? t(r.deleted_at) : null })
 const toNotice = (r: Row): Notice => ({ id: r.id, memberId: r.member_id, text: r.text, link: r.link ?? null, read: !!r.read, createdAt: t(r.created_at) })
 
@@ -42,7 +43,7 @@ function authFail(error: { message: string; code?: string; status?: number } | n
 function fail(error: { message: string; code?: string } | null): void {
   if (!error) return
   const m = error.message ?? ''
-  const known: RepoErrorCode[] = ['last_admin', 'not_signed_in', 'blocked', 'self', 'not_found', 'empty', 'forbidden']
+  const known: RepoErrorCode[] = ['already_applied', 'own_listing', 'external_listing', 'decided', 'withdrawn', 'last_admin', 'not_signed_in', 'blocked', 'self', 'not_found', 'empty', 'forbidden']
   const hit = known.find((k) => m.includes(k))
   if (hit) throw new RepoError(hit)
   if (/suspended/.test(m)) throw new RepoError('suspended', m)
@@ -61,7 +62,7 @@ export function createSupabaseRepo(rawUrl: string, rawKey: string): Repo {
   const listeners = new Set<() => void>()
   const bump = () => listeners.forEach((l) => l())
   const rt = createSupabaseRealtime(sb)
-  const TABLES = ['messages', 'notices', 'thread_members', 'threads', 'friends', 'listings', 'favorites'] as const
+  const TABLES = ['messages', 'notices', 'thread_members', 'threads', 'friends', 'listings', 'favorites'] as const // 지원 기록은 상대에게 알림(notices)이 같이 생겨 그 변경으로 갱신된다
   let started = false
   let trackedId = ''; let untrack: (() => void) | null = null
   let present = new Set<string>() // 광장 접속자(presence). 공통 실시간 연결 'app' 주제.
@@ -291,7 +292,7 @@ export function createSupabaseRepo(rawUrl: string, rawKey: string): Repo {
 
     async createListing(i) {
       if (!i.title.trim()) throw new RepoError('empty')
-      const { data, error } = await sb.from('listings').insert({ owner_id: await uid(), kind: i.kind, title: i.title.trim(), description: i.desc.trim(), price: i.price.trim(), city: i.city.trim(), country: i.country ?? '', attrs: i.attrs ?? {}, image_url: i.imageUrl ?? null, address: (i.address ?? '').trim(), lat: i.lat ?? null, lng: i.lng ?? null }).select().single()
+      const { data, error } = await sb.from('listings').insert({ owner_id: await uid(), kind: i.kind, title: i.title.trim(), description: i.desc.trim(), price: i.price.trim(), city: i.city.trim(), country: i.country ?? '', attrs: i.attrs ?? {}, image_url: i.imageUrl ?? null, address: (i.address ?? '').trim(), lat: i.lat ?? null, lng: i.lng ?? null, ...(i.expiresAt ? { expires_at: new Date(i.expiresAt).toISOString() } : {}), ...(i.alwaysOpen && !i.expiresAt ? { always_open: true } : {}) }).select().single()
       fail(error); bump(); return toListing(data!)
     },
     async listings(q: ListingQuery = {}) {
@@ -300,10 +301,20 @@ export function createSupabaseRepo(rawUrl: string, rawKey: string): Repo {
       if (q.ownerId) query = query.eq('owner_id', q.ownerId)
       if (q.country) query = query.or(`country.eq.${clean(q.country)},country.eq.`)
       for (const w of tokens(q.query ?? '')) query = query.ilike('search_text', `%${w}%`) // 낱말마다 AND(성조 무시: DB search_text)
-      const { data, error } = await query; fail(error); return (data ?? []).map(toListing)
+      const { data, error } = await query; fail(error); const all = (data ?? []).map(toListing)
+      return q.ownerId ? all : all.filter((l) => !isExpired(l)) // 내 글 조회는 만료된 것도(갱신하려고), 그 밖에는 만료 제외
     },
     async listing(id) { const { data, error } = await sb.from('listings').select('*').eq('id', id).maybeSingle(); fail(error); return data ? toListing(data) : null },
     async hideListing(id) { await mutate(() => sb.from('listings').update({ hidden: true }).eq('id', id)) },
+    async setRecruitPeriod(id, p) { await mutate(() => sb.from('listings').update({ expires_at: p.expiresAt === null ? null : new Date(p.expiresAt).toISOString(), always_open: p.expiresAt === null && p.alwaysOpen }).eq('id', id)) },
+    async apply(listingId, message = '') {
+      const { data, error } = await sb.rpc('apply_listing', { l: listingId, msg: message.trim() })
+      if (error?.code === 'PGRST202') throw new RepoError('unsupported', 'apply_listing')
+      fail(error); bump(); return String(data)
+    },
+    async myApplications() { const { data, error } = await sb.from('listing_applications').select('*').eq('applicant_id', await uid()).order('created_at', { ascending: false }).limit(200); fail(error); return (data ?? []).map(toApplication) },
+    async receivedApplications() { const { data, error } = await sb.from('listing_applications').select('*').eq('owner_id', await uid()).order('created_at', { ascending: false }).limit(500); fail(error); return (data ?? []).map(toApplication) },
+    async setApplicationStatus(id, status) { await rpc('set_application_status', { a: id, s: status }) },
 
     async favoriteIds() { const { data, error } = await sb.from('favorites').select('ref'); fail(error); return (data ?? []).map((r: Row) => r.ref as string) },
     async toggleFavorite(ref) {

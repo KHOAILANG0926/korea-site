@@ -39,7 +39,15 @@ export interface Message { id: string; threadId: string; senderId: string; text:
 export interface Friend { a: string; b: string; status: 'pending' | 'accepted' } // a가 요청한 쪽
 export interface Block { by: string; target: string }
 export interface Report { id: string; reporterId: string; targetKind: 'member' | 'message' | 'listing'; targetId: string; reason: string; status?: 'open' | 'resolved'; createdAt: number }
-export interface Listing { id: string; kind: ListingKind; ownerId: string; title: string; desc: string; price: string; city: string; /** 등록물이 속한 나라(빈 값 = 미지정) */ country: string; /** 서비스별 추가 칸(BlockKind.fields) */ attrs: Record<string, unknown>; imageUrl?: string | null; /** 주소 글자 */ address: string; /** 확인된 좌표(없으면 null) */ lat?: number | null; lng?: number | null; hidden: boolean; createdAt: number }
+export interface Listing { id: string; kind: ListingKind; ownerId: string; title: string; desc: string; price: string; city: string; /** 등록물이 속한 나라(빈 값 = 미지정) */ country: string; /** 서비스별 추가 칸(BlockKind.fields) */ attrs: Record<string, unknown>; imageUrl?: string | null; /** 주소 글자 */ address: string; /** 확인된 좌표(없으면 null) */ lat?: number | null; lng?: number | null; hidden: boolean; createdAt: number; /** 만료 시각(지나면 작성자·관리자만 봄, 작성자가 갱신). 없으면 만료 없음 */ expiresAt?: number | null; /** 상시 채용(원문·업체가 상시라고 함). 마감일도 상시도 없으면 '마감일 미기재' */ alwaysOpen?: boolean }
+/** 지원 상태: 지원 → 작성자 확인 → 합격/불합격, 지원자가 취소(다시 지원 가능) */
+export type ApplicationStatus = 'submitted' | 'viewed' | 'accepted' | 'rejected' | 'withdrawn'
+/** 지원 기록 한 줄. 간편 지원·지원 현황(지원자)·채용 관리(작성자)가 같은 줄을 본다. */
+export interface Application { id: string; listingId: string; applicantId: string; ownerId: string; message: string; status: ApplicationStatus; createdAt: number; updatedAt: number }
+/** 만료됐는지(만료 시각이 없으면 만료 없음). 목록은 작성자 본인 조회가 아니면 만료된 글을 뺀다(DB도 남에게는 안 보여 줌). */
+/** 모집 기간: 마감일 / 상시 채용 / 미기재 — 셋을 섞지 않는다 */
+export interface RecruitPeriod { expiresAt: number | null; alwaysOpen: boolean }
+export const isExpired = (l: Pick<Listing, 'expiresAt'>, now = Date.now()) => !!l.expiresAt && l.expiresAt <= now
 export interface Favorite { memberId: string; ref: string } // ref = "kind:id" (예 listing:abc)
 export interface Notice { id: string; memberId: string; text: string; link: string | null; read: boolean; createdAt: number }
 
@@ -58,10 +66,11 @@ export interface State {
   listings: Listing[]
   favorites: Favorite[]
   notices: Notice[]
+  applications: Application[]
   rates?: ExchangeRate[]
   currentMemberId: string | null
 }
 export const emptyState = (): State => ({
   members: [], characters: [], threads: [], messages: [], reads: {}, friends: [], blocks: [], reports: [],
-  listings: [], favorites: [], notices: [], currentMemberId: null,
+  listings: [], favorites: [], notices: [], applications: [], currentMemberId: null,
 })

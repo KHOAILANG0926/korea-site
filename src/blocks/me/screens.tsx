@@ -8,6 +8,7 @@ import PhoneField from '../../platform/auth/PhoneField'
 import { dialFor, joinPhone, splitPhone } from '../../platform/auth/rules'
 import { useListingPath } from '../../platform/blocks'
 import { listingRef } from '../../platform/listings/ref'
+import '../../platform/listings/jobMessages'
 import { openChat } from '../../platform/chat/openChat'
 
 export function Me() {
@@ -43,6 +44,7 @@ export function Me() {
             <span>{status === 'pending-in' && <button data-testid="friend-accept" onClick={() => void repo.acceptFriend(member.id)}>{t('me.accept')}</button>}{status === 'accepted' && <button onClick={() => void openChat(repo, nav, member.id)}>{t('plaza.dm')}</button>}<button onClick={() => void repo.removeFriend(member.id)}>{t('me.remove')}</button></span></li>)}</ul>
         </div>
         <div className="card"><h3>{t('me.blocked')}</h3><ul className="list">{(blocked.data ?? []).map((m) => <li key={m.id}><span>{m.nickname}</span><button onClick={() => void repo.unblock(m.id)}>{t('common.unblock')}</button></li>)}</ul></div>
+        <div className="card"><h3>{t('nav.jobs')}</h3><p><Link to="/jobs/applied" data-testid="me-applied">{t('apply.mine')}</Link> · <Link to="/jobs/hiring" data-testid="me-hiring">{t('apply.hiring')}</Link></p></div>
         <div className="card"><h3>{t('me.activity')} · {t('common.mine')}</h3>
           <ul className="list">{(mine.data ?? []).map((l) => <li key={l.id} data-testid="my-listing"><Link to={pathOf(l)}>{l.title}</Link><button onClick={() => void repo.hideListing(l.id)}>{t('common.hide')}</button></li>)}</ul></div>
         <button type="button" className="btn btn--ghost" data-testid="me-signout" onClick={() => void repo.signOut().then(() => nav('/', { replace: true }))}>{t('auth.signout')}</button>

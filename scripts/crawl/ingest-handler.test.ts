@@ -11,9 +11,13 @@ afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs() })
 describe('POST /api/ingest 전체 흐름', () => {
   it('열쇠가 맞으면 숨김으로 한 건 등록하고, 같은 글을 다시 보내면 등록하지 않는다', async () => {
     vi.stubEnv('INGEST_TOKEN', 't0k'); vi.stubEnv('INGEST_OWNER_ID', 'owner-1'); vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'k'); vi.stubEnv('VITE_SUPABASE_URL', 'https://db.test')
-    const stored: any[] = []
+    const stored: any[] = []; const patches: string[] = []
     vi.stubGlobal('fetch', vi.fn(async (url: string, init?: any) => {
       if (init?.method === 'POST') { stored.push(...JSON.parse(init.body)); return { ok: true } }
+      if (init?.method === 'PATCH') { // 다시 수집된 글: 원문 마감일이 다를 때만 고침
+        const k = /source_key=eq\.(\w+)/.exec(url)![1]; const neq = /expires_at\.neq\.([^)]+)\)/.exec(decodeURIComponent(url))![1]; const hit = stored.filter((r) => r.attrs.source_key === k && r.expires_at !== neq)
+        hit.forEach((r) => { r.expires_at = JSON.parse(init.body).expires_at }); patches.push(url); return { ok: true, json: async () => hit }
+      }
       const field = /attrs-%3E%3E(\w+)=in/.exec(url)![1]
       return { ok: true, json: async () => stored.filter((r) => (url as string).includes(r.attrs[field])).map((r) => ({ attrs: r.attrs })) }
     }))
@@ -22,6 +26,12 @@ describe('POST /api/ingest 전체 흐름', () => {
     expect(stored[0].hidden).toBe(true); expect(stored[0].attrs.review).toEqual(['no_price', 'no_address']); expect(stored[0].owner_id).toBe('owner-1'); expect(stored[0].attrs.extracted.company).toBe('가나다산업')
     const b = res(); await handler(req([item]) as any, b as any)
     expect(b.body.inserted).toBe(0); expect(b.body.skipped.already_registered).toBe(1); expect(stored.length).toBe(1)
+    // 원문에 마감일이 없으면 마감일을 만들지 않는다(재수집해도 그대로)
+    expect(stored[0].expires_at).toBeNull(); expect(stored[0].always_open).toBe(false); expect(b.body.renewed).toBe(0); expect(patches.length).toBe(0)
+    // 원문에 마감일이 새로 적히면 그 날짜를 따른다(등록자 글만, 칸은 expires_at 하나), 같은 날짜면 다시 고치지 않음
+    const d = res(); await handler(req([{ ...item, deadline: '2099-03-31' }]) as any, d as any)
+    expect(d.body.renewed).toBe(1); expect(patches[0]).toContain('owner_id=eq.owner-1'); expect(stored[0].expires_at).toBe('2099-03-31T14:59:59.000Z')
+    const e = res(); await handler(req([{ ...item, deadline: '2099-03-31' }]) as any, e as any); expect(e.body.renewed).toBe(0)
     // 다른 출처 같은 글
     const c = res(); await handler(req([{ ...item, source: 'daangn', source_id: 'z' }]) as any, c as any)
     expect(c.body.inserted).toBe(0); expect(stored.length).toBe(1)

@@ -3,7 +3,7 @@ import { messages } from './messages'
 
 export const jobsBlock = listingService({
   id: 'jobs', path: 'jobs', labelKey: 'nav.jobs', icon: '💼', messages, titleKey: 'jobs.title', variant: 'job',
-  kinds: [{ id: 'job', labelKey: 'kind.job', chatKind: 'job', fields: [
+  kinds: [{ id: 'job', labelKey: 'kind.job', chatKind: 'job', apply: true, fields: [
     { key: 'visa', labelKey: 'jobs.visa' }, { key: 'korean', labelKey: 'jobs.korean' },
     { key: 'dorm', labelKey: 'jobs.dorm' }, { key: 'hours', labelKey: 'jobs.hours' },
     // 급여 숫자+단위: 원래 급여와 베트남 동 환산을 함께 보인다(platform/listings/wage)

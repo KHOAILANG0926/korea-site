@@ -13,7 +13,7 @@ export interface BlockRoute { path: string; element: ReactNode }
 /** 추가 칸. select는 options 중 하나(화면 글자 = `${labelKey}.${option}`). */
 export interface KindField { key: string; labelKey: string; type?: 'text' | 'number' | 'select'; options?: readonly string[] }
 /** 이 블록이 소유하는 등록물 종류. 등록물 주소·종류 이름·문의 대화 종류·추가 칸을 여기서 정한다. */
-export interface BlockKind { id: string; labelKey: string; chatKind?: 'job' | 'trade'; fields?: KindField[] }
+export interface BlockKind { id: string; labelKey: string; chatKind?: 'job' | 'trade'; fields?: KindField[]; /** 간편 지원을 받는 종류(직접 등록 글만 — 수집 글은 지원 대상 아님) */ apply?: boolean }
 /** 메인 화면 바로가기 한 칸. order가 작은 것부터 앞 4칸을 쓴다. */
 export interface ShortcutDef { id: string; to: string; icon: IconName; labelKey: string; order: number }
 /** 메인 '오늘의 추천' 카드: 해당 종류 최신 등록물을 보여 주고, 없으면 등록 안내. */

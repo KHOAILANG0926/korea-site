@@ -91,6 +91,11 @@ export function createLocalRepo(storage: StorageLike, session: StorageLike | nul
     listings: (q: ListingQuery = {}) => ok(() => s.listings(undefined, q.query ?? '').filter((l) => (!q.kinds || q.kinds.includes(l.kind)) && (!q.ownerId || l.ownerId === q.ownerId) && (!q.country || !l.country || l.country === q.country))),
     listing: (id) => ok(() => s.listing(id)),
     hideListing: (id) => ok(() => s.hideListing(id)),
+    setRecruitPeriod: (id, p) => ok(() => s.setRecruitPeriod(id, p)),
+    apply: (id, m) => ok(() => s.apply(id, m)),
+    myApplications: () => ok(() => s.myApplications()),
+    receivedApplications: () => ok(() => s.receivedApplications()),
+    setApplicationStatus: (id, st) => ok(() => s.setApplicationStatus(id, st)),
 
     favoriteIds: () => ok(() => s.favorites()),
     toggleFavorite: (ref) => ok(() => s.toggleFavorite(ref)),
