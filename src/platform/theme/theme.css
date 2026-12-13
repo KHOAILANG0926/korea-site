@@ -10,7 +10,8 @@ body { margin:0; background:var(--bg); color:var(--ink) }
 .banner { background:#fff1cc; color:#6b4e00; font-size:12px; padding:6px 14px }
 .main { flex:1; padding:14px 14px 90px }
 .tabs { position:fixed; bottom:10px; left:10px; right:10px; max-width:500px; margin:0 auto; display:grid; grid-template-columns:repeat(5,1fr); gap:4px; padding:6px; background:#fff; border:1px solid var(--line); border-radius:28px; box-shadow:0 4px 18px rgba(40,50,30,.16); z-index:10 }
-.ring-bar { position:fixed; top:10px; left:10px; right:10px; max-width:500px; margin:0 auto; display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:10px 14px; background:#fff; border:1px solid var(--line); border-radius:18px; box-shadow:0 6px 24px rgba(40,50,30,.22); z-index:30 }
+.ring-bar { position:fixed; top:10px; left:10px; right:10px; max-width:500px; margin:0 auto; display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:12px 14px; background:#0F172A; color:#fff; border-radius:18px; box-shadow:0 10px 30px rgba(15,23,42,.45); z-index:30 }
+.ring-bar button { flex:1; border-radius:12px; font-weight:700; background:#10B981 } .ring-bar button[data-testid=ring-decline] { background:#E11D48 }
 .ring-bar strong { flex:1 1 100%; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
 .tabs a { display:flex; flex-direction:column; align-items:center; gap:2px; font-size:12px; padding:7px 0; color:#3b3b33; text-decoration:none; border-radius:20px } .tabs a.on { color:var(--primary); font-weight:700; background:#e3f1e0 } .tabs svg { width:24px; height:24px }
 h1,h2,h3 { margin:.4em 0 } input,select,textarea,button { font:inherit; padding:8px 10px; border:1px solid var(--line); border-radius:10px; background:#fff } textarea { width:100%; min-height:70px }
@@ -163,3 +164,33 @@ label { display:block; margin:8px 0; font-size:14px } label input,label select {
 .jb-title { font-size:15px; line-height:1.35; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden }
 .jb-loc { color:var(--muted); font-size:13px; margin-top:auto } .jb-pay { font-style:normal; color:#d84315; font-weight:700; font-size:14px }
 .jb-star { position:absolute; top:6px; right:6px; z-index:1; background:transparent; color:var(--muted); font-size:20px; padding:2px 6px }
+
+/* ===== 메신저 틀(확정 시안 v2): 대화 화면은 자체 머리를 쓰고 화면 높이를 꽉 채운다. 통화는 어두운 전체 화면 ===== */
+.shell--chat { height:100vh; height:100dvh; min-height:0; max-width:none; background:#F8FAFC }
+.main--chat { flex:1; min-height:0; padding:0; display:flex; flex-direction:column; overflow:hidden }
+@media (max-width:899px) { .shell--room .tabs { display:none } }
+@media (min-width:900px) { .shell--chat .tabs { left:0; right:auto; bottom:0; width:392px; max-width:none; margin:0; border-radius:0; border:0; border-top:1px solid #E2E8F0; box-shadow:none; padding:6px 10px } }
+.call .call-ic, .cx-tools .call-ic { width:34px; height:34px; padding:0; border-radius:12px; background:#F1F5F9; color:#334155; display:inline-flex; align-items:center; justify-content:center }
+.call .call-ic:hover, .cx-tools .call-ic:hover { background:#EFF6FF; color:#2563EB } .cx-tools .call-ic.on { background:#EFF6FF; color:#2563EB }
+.call-screen { position:fixed; inset:0; z-index:50; display:flex; flex-direction:column; justify-content:space-between; padding:24px; background:linear-gradient(#090D16,#0F172A 45%,#020617); color:#fff; text-align:center }
+.call-screen[hidden] { display:none }
+.cs-top { display:flex; flex-direction:column; align-items:center; padding-top:32px }
+.cs-badge { padding:4px 12px; border-radius:999px; background:rgba(255,255,255,.1); border:1px solid rgba(255,255,255,.1); color:#BFDBFE; font-size:12px; font-weight:600 }
+.cs-av { position:relative; margin:24px 0 16px; width:96px; height:96px }
+.cs-av b { position:relative; width:96px; height:96px; border-radius:50%; background:#2563EB; border:2px solid rgba(255,255,255,.3); display:flex; align-items:center; justify-content:center; font-size:26px; font-weight:800; box-shadow:0 20px 25px rgba(0,0,0,.3) }
+.cs-halo { position:absolute; inset:0; border-radius:50%; background:rgba(59,130,246,.3); animation:cs-halo 1.9s infinite } @keyframes cs-halo { 0% { transform:scale(.95); opacity:.75 } 70% { transform:scale(1.32); opacity:0 } 100% { opacity:0 } }
+.cs-top h2 { margin:0; font-size:20px; font-weight:700 } .cs-top p { margin:4px 0 0; font-size:14px; font-weight:500; color:#93C5FD }
+.call-screen.is-video .cs-av { width:64px; height:64px; margin:16px 0 10px } .call-screen.is-video .cs-av b { width:64px; height:64px; font-size:20px }
+.call-screen .videos { position:relative; margin:12px auto; width:100%; max-width:560px; flex:1; min-height:0; display:block }
+.call-screen .videos[hidden] { display:none }
+.call-screen .videos video:first-child { width:100%; height:100%; object-fit:cover; border-radius:24px; background:#0F172A; border:1px solid rgba(255,255,255,.15) }
+.call-screen .videos video:last-child { position:absolute; right:12px; bottom:12px; width:28%; max-width:120px; aspect-ratio:2/3; object-fit:cover; border-radius:16px; border:1px solid rgba(255,255,255,.3); background:#1E293B }
+.cs-bottom { padding-bottom:24px }
+.cs-grid { display:flex; justify-content:center; gap:28px; margin-bottom:28px }
+.call-screen .cs-btn { display:flex; flex-direction:column; align-items:center; gap:6px; padding:0; border:0; background:none; color:#fff }
+.call-screen .cs-btn > span { width:48px; height:48px; border-radius:50%; background:rgba(255,255,255,.15); display:flex; align-items:center; justify-content:center; font-size:15px }
+.call-screen .cs-btn.on > span { background:#fff; color:#0F172A } .call-screen .cs-btn small { font-size:11px; color:#CBD5E1 }
+.cs-end { display:flex; justify-content:center; gap:56px }
+.call-screen .cs-btn.red > span, .call-screen .cs-btn.green > span { width:64px; height:64px; box-shadow:0 10px 20px rgba(0,0,0,.35) }
+.call-screen .cs-btn.red > span { background:#E11D48 } .call-screen .cs-btn.red svg { transform:rotate(135deg) } .call-screen .cs-btn.green > span { background:#10B981 }
+.call-toast { position:fixed; left:50%; top:16px; transform:translateX(-50%); z-index:40; margin:0; padding:8px 14px; border-radius:999px; background:#0F172A; color:#fff; font-size:12px; box-shadow:0 6px 20px rgba(15,23,42,.3) }
