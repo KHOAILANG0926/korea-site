@@ -16,10 +16,20 @@ describe('api/translate', () => {
     let r = res(); await handler(req({ body: { text: 'a', to: 'xx' } }), r); expect(r.code).toBe(400)
     r = res(); await handler(req({ body: { text: 'a'.repeat(2001), to: 'vi' } }), r); expect(r.code).toBe(413)
   })
-  it('번역 결과를 돌려준다', async () => {
-    const f = vi.fn(async (u: string) => (u.includes('/auth/v1/user') ? { ok: true } : { ok: true, json: async () => ({ content: [{ type: 'text', text: ' Xin chào ' }] }) }))
+  it('메시지 번호 없는 번역은 받지 않는다(저장 없는 반복 번역 차단, AI 미호출)', async () => {
+    const f = vi.fn(async (u: string) => (u.includes('/auth/v1/user') ? { ok: true } : { ok: true, json: async () => ({ content: [{ type: 'text', text: 'Xin chào' }] }) }))
     vi.stubGlobal('fetch', f); const r = res(); await handler(req(), r)
+    expect(r.code).toBe(400); expect(f.mock.calls.some((c) => String(c[0]).includes('anthropic'))).toBe(false)
+  })
+  it('번역 결과를 돌려준다(메시지 번역, 대상 언어 지시)', async () => {
+    vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 's')
+    const f = vi.fn(async (u: string) => (u.includes('/auth/v1/user') ? { ok: true, json: async () => ({ id: 'u1' }) }
+      : u.includes('rpc/claim_translation') ? { ok: true, json: async () => ({ status: 'claimed', claim_id: 'c', text: '안녕' }) }
+      : u.includes('rpc/') ? { ok: true, json: async () => true }
+      : { ok: true, json: async () => ({ content: [{ type: 'text', text: ' Xin chào ' }] }) }))
+    vi.stubGlobal('fetch', f); const r = res(); await handler(req({ body: { text: '안녕', to: 'vi', messageId: 3 } }), r)
     expect(r.code).toBe(200); expect(r.body).toEqual({ text: 'Xin chào' })
-    expect(JSON.parse((f.mock.calls[1] as any)[1].body).system).toContain('Vietnamese')
+    const ai = f.mock.calls.find((c) => String(c[0]).includes('anthropic')) as any
+    expect(JSON.parse(ai[1].body).system).toContain('Vietnamese')
   })
 })

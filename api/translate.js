@@ -32,7 +32,9 @@ export default async function handler(req, res) {
 
   // 대화 메시지 번역: 같은 메시지+같은 언어는 저장된 번역을 쓰고, 번역 중이면 AI를 다시 부르지 않는다(서버 열쇠로 DB 함수 실행 — 회원은 직접 못 부름).
   const svc = process.env.SUPABASE_SERVICE_ROLE_KEY
-  if (messageId !== undefined) {
+  // 번역은 저장되는 대화 메시지에만 한다. 메시지 번호 없는 번역(저장 없음)은 같은 글을 몇 번이고 다시 번역하게 하므로 받지 않는다(화면은 늘 메시지 번호를 보냄).
+  if (messageId === undefined) return res.status(400).json({ error: 'message_required' })
+  {
     if (!svc) return res.status(503).json({ error: 'store_unavailable' }) // 저장 없이 번역하면 같은 메시지를 매번 다시 번역하게 됨(재사용 원칙 위반)
     const uid = (await who.json().catch(() => null))?.id
     if (!uid || !Number.isSafeInteger(messageId)) return res.status(400).json({ error: 'bad_request' })
@@ -48,7 +50,4 @@ export default async function handler(req, res) {
     if (!out || !sv?.ok) { await rpc('release_translation', { m: messageId, l: to, cid: claim.claim_id }); return res.status(502).json({ error: 'upstream_failed' }) }
     return res.status(200).json({ text: out })
   }
-  const out = await ai(text)
-  if (!out) return res.status(502).json({ error: 'upstream_failed' })
-  return res.status(200).json({ text: out })
 }
