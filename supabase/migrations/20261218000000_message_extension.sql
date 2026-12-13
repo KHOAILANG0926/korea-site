@@ -36,7 +36,7 @@ end $$;
 create function public.edit_message(m bigint, b text) returns void language plpgsql security definer set search_path = public as $$
 declare msg public.messages;
 begin
-  select * into msg from public.messages where id = m;
+  select * into msg from public.messages where id = m for update; -- 같은 메시지의 수정·삭제·응답·번역 신청을 차례로(동시 요청이 옛 값을 보고 덮어쓰지 않게)
   if not found or msg.sender_id <> auth.uid() or not public.is_member(msg.thread_id) then raise exception 'forbidden'; end if;
   if public.is_suspended() then raise exception 'suspended'; end if;
   if msg.kind <> 'text' or msg.deleted_at is not null then raise exception 'not_editable'; end if;
@@ -49,7 +49,7 @@ end $$;
 create function public.delete_message(m bigint) returns void language plpgsql security definer set search_path = public as $$
 declare msg public.messages;
 begin
-  select * into msg from public.messages where id = m;
+  select * into msg from public.messages where id = m for update; -- 같은 메시지의 수정·삭제·응답·번역 신청을 차례로(동시 요청이 옛 값을 보고 덮어쓰지 않게)
   if not found or msg.sender_id <> auth.uid() or not public.is_member(msg.thread_id) then raise exception 'forbidden'; end if;
   update public.messages set body = '', meta = '{}'::jsonb, deleted_at = coalesce(deleted_at, now()) where id = m;
   delete from public.message_translations where message_id = m;
@@ -58,7 +58,7 @@ end $$;
 create function public.respond_appointment(m bigint, answer text) returns void language plpgsql security definer set search_path = public as $$
 declare msg public.messages;
 begin
-  select * into msg from public.messages where id = m;
+  select * into msg from public.messages where id = m for update; -- 같은 메시지의 수정·삭제·응답·번역 신청을 차례로(동시 요청이 옛 값을 보고 덮어쓰지 않게)
   if not found or msg.kind <> 'appointment' or msg.sender_id = auth.uid() or not public.is_member(msg.thread_id) then raise exception 'forbidden'; end if;
   if public.is_suspended() then raise exception 'suspended'; end if;
   if answer not in ('accepted','declined') then raise exception 'invalid_answer'; end if;
@@ -67,3 +67,27 @@ begin
 end $$;
 revoke all on function public.edit_message(bigint,text), public.delete_message(bigint), public.respond_appointment(bigint,text) from public, anon;
 grant execute on function public.edit_message(bigint,text), public.delete_message(bigint), public.respond_appointment(bigint,text) to authenticated;
+
+-- 번역 신청(#66)이 메시지를 잠그고 읽게 한다: 수정·삭제와 동시에 오면 둘 중 하나가 끝난 뒤 다른 쪽이 진행된다.
+-- 그래서 수정 전 본문으로 받은 신청은 수정이 지우고(저장 불가), 수정 뒤 신청은 새 본문을 번역한다. 삭제된 메시지는 번역하지 않는다.
+create or replace function public.claim_translation(m bigint, l text, uid uuid) returns jsonb language plpgsql security definer set search_path = public as $$
+declare t uuid; gone timestamptz; got public.message_translations; n int; cid uuid := gen_random_uuid();
+begin
+  select thread_id, deleted_at into t, gone from public.messages where id = m for share;
+  if t is null or not exists (select 1 from public.thread_members where thread_id = t and member_id = uid) then raise exception 'forbidden'; end if;
+  if gone is not null then raise exception 'forbidden'; end if;
+  if exists (select 1 from public.member_suspensions where member_id = uid and until > now()) then raise exception 'suspended'; end if;
+  if l not in ('ko','vi','en') then raise exception 'invalid_lang'; end if;
+  select * into got from public.message_translations where message_id = m and lang = l;
+  if found and got.body is not null then return jsonb_build_object('status','done','body',got.body); end if;
+  insert into public.message_translations(message_id, lang, claim_id) values (m, l, cid)
+    on conflict (message_id, lang) do update set claimed_at = now(), claim_id = cid
+    where public.message_translations.body is null and public.message_translations.claimed_at < now() - interval '120 seconds';
+  get diagnostics n = row_count;
+  if n = 1 then return jsonb_build_object('status','claimed','claim_id',cid,'text',(select body from public.messages where id = m)); end if;
+  select * into got from public.message_translations where message_id = m and lang = l;
+  if got.body is not null then return jsonb_build_object('status','done','body',got.body); end if;
+  return jsonb_build_object('status','busy');
+end $$;
+revoke all on function public.claim_translation(bigint,text,uuid) from public, anon, authenticated;
+grant execute on function public.claim_translation(bigint,text,uuid) to service_role;
