@@ -376,6 +376,7 @@ jobs:
       head_sha: ${{ steps.guard.outputs.head_sha }}
       claude: ${{ steps.claude.outcome }}
       req_code: ${{ steps.guard.outputs.req_code }}
+      req_complete: ${{ steps.guard.outputs.req_complete }}
     steps:
       - name: 대상 확인 (같은 저장소·master 대상·열린 PR, 이 커밋 결과가 이미 있으면 생략)
         id: guard
@@ -404,6 +405,8 @@ jobs:
           done
           { echo; echo "요구사항 확인 번호: $code"; } >> "$f"
           echo "req_code=$code" >> "$GITHUB_OUTPUT"
+          # 일부만 전달됐는지(잘림·전달 실패 표시가 한 줄이라도 있음)를 게시 단계에 넘긴다 — 그때는 검증관이 충족으로 적어도 게시 단계가 미확인으로 바꾼다(통과 아님).
+          if grep -qE '^\[(잘림|전달 실패)' "$f"; then echo "req_complete=false" >> "$GITHUB_OUTPUT"; else echo "req_complete=true" >> "$GITHUB_OUTPUT"; fi
       - name: 기준(master) 도구 꺼내기
         if: steps.guard.outputs.stop != 'true'
         uses: actions/checkout@v4
@@ -516,7 +519,8 @@ jobs:
           PR: ${{ inputs.review_pr }}
           HEAD_SHA: ${{ needs.review.outputs.head_sha }}
           REQ_CODE: ${{ needs.review.outputs.req_code }}
-        run: node scripts/claude-publish.mjs review --repo "$GITHUB_REPOSITORY" --number "$PR" --head-sha "$HEAD_SHA" --req-code "$REQ_CODE" --out "$RUNNER_TEMP/claude-result"
+          REQ_COMPLETE: ${{ needs.review.outputs.req_complete }}
+        run: node scripts/claude-publish.mjs review --repo "$GITHUB_REPOSITORY" --number "$PR" --head-sha "$HEAD_SHA" --req-code "$REQ_CODE" --req-complete "$REQ_COMPLETE" --out "$RUNNER_TEMP/claude-result"
 
   # 검증 실행이 끝나면(통과·지적·결과 없음 모두) 승인 게이트를 바로 다시 판정시킨다. 게이트가 GITHUB_TOKEN으로 시작한 실행은 끝나도 workflow_run을 깨우지 않는다
   # (실측 2026-12-12: 봇이 시작한 검증 실행 뒤 게이트 실행 0번 — PR #56·#57이 '독립 검증 결과 없음'에 머묾 / 사람 토큰이 시작한 실행 뒤에는 1~2초 안에 실행). workflow_dispatch는 허용된다.

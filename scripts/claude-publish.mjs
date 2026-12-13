@@ -240,14 +240,24 @@ export function checkReviewText(text, headSha, known = [], reqCode = '') {
   const sec = secretFinding(t, known); return sec ? `비밀값 의심: ${sec}` : ''
 }
 
+/** 요구사항 파일이 일부만 전달됐으면(잘림·전달 실패 — 검증 잡이 `--req-complete`로 알림) 충족(met) 판정을 미확인(unknown)으로 바꾼다. 검증관의 판단에 맡기지 않는다.
+ *  값이 'true'가 아니면(옛 실행·누락 포함) 일부 전달로 본다. unknown은 승인 게이트에서 통과가 아니다. */
+export function enforceComplete(text, complete) {
+  const lines = String(text ?? '').replace(/\r\n/g, '\n').trim().split('\n')
+  if (complete === 'true' || lines[3]?.trim() !== 'requirements: met') return lines.join('\n')
+  lines[3] = 'requirements: unknown'; lines[4] = 'requirements-read: none'
+  return `${lines.join('\n')}\n\n_자동 변경: 요구사항 파일이 일부만 전달돼(잘림·전달 실패) 충족 판정을 미확인으로 바꿈 — 통과 아님._`
+}
+
 async function publishReview(a, known) {
   if (!/^\d+$/.test(a.number ?? '')) throw new Error('--number 형식 오류')
   const text = readDraft(a.out, 'review.md')
   const e = text === null ? 'review.md 없음' : checkReviewText(text, a.headSha, known, a.reqCode ?? '')
   if (e) { console.log(`::error title=검증 결과 거절::${e}`); return { ok: false, problems: [e] } }
-  if (a.dryRun) { console.log('검증 통과(시험 실행 — 게시 안 함): review'); return { ok: true, problems: [], dryRun: true } }
+  const out = enforceComplete(text, a.reqComplete ?? '')
+  if (a.dryRun) { console.log(`검증 통과(시험 실행 — 게시 안 함): review ${out.split('\n')[3]}`); return { ok: true, problems: [], dryRun: true } }
   const token = await appToken()
-  try { await gh(token, 'POST', `repos/${a.repo}/issues/${a.number}/comments`, { body: String(text).replace(/\r\n/g, '\n').trim() }); return { ok: true, problems: [] } }
+  try { await gh(token, 'POST', `repos/${a.repo}/issues/${a.number}/comments`, { body: out }); return { ok: true, problems: [] } }
   finally { await fetch('https://api.github.com/installation/token', { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } }).catch(() => {}) }
 }
 
