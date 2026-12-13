@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 // @ts-expect-error mjs
-import { classify, decide as rawDecide, leeApprovedAt, forbiddenFindings, approvalCommentAction, independentReview, reviewRequestPlan, syncFixItem, postMergeWorkflows, MIGRATION_PATHS, settleReviewRun } from './approval-gate.mjs'
+import { classify, decide as rawDecide, leeApprovedAt, forbiddenFindings, approvalCommentAction, independentReview, reviewRequestPlan, syncFixItem, postMergeWorkflows, MIGRATION_PATHS, settleReviewRun, statusNeedsPost } from './approval-gate.mjs'
 import { readFileSync } from 'node:fs'
 
 // 기존 시험은 독립 검증이 통과한 상태를 기본으로 둔다(독립 검증 자체는 아래 별도 시험이 단독으로 다룬다).
@@ -195,4 +195,15 @@ describe('검증 실행이 끝났는지: 게이트를 부르는 잡이 같은 �
     const second = settleReviewRun({ ...run, id: 10, created_at: '2026-12-12T00:11:00Z' }, jobs)
     expect(reviewRequestPlan({ comments: [mark(1, '2026-12-12T00:00:00Z'), mark(2, '2026-12-12T00:10:00Z')], runs: [second], sha: SHA })).toEqual({ action: 'blocked', attempt: 2, cause: 'failure/skipped' })
   })
+})
+
+describe('statusNeedsPost — 같은 판정 상태를 반복해 올리지 않음', () => {
+  const st = (state: string, description: string, context = 'approval-gate') => ({ state, description, context })
+  it('이전 상태가 없으면 올린다', () => { expect(statusNeedsPost([], 'failure', 'a')).toBe(true); expect(statusNeedsPost(null, 'failure', 'a')).toBe(true) })
+  it('가장 최근 approval-gate 상태와 같으면 올리지 않는다', () => { expect(statusNeedsPost([st('failure', 'a'), st('pending', 'b')], 'failure', 'a')).toBe(false) })
+  it('state나 설명이 바뀌면 올린다', () => {
+    expect(statusNeedsPost([st('failure', 'a')], 'pending', 'a')).toBe(true)
+    expect(statusNeedsPost([st('failure', 'a')], 'failure', 'b')).toBe(true)
+  })
+  it('다른 context 상태는 보지 않는다', () => { expect(statusNeedsPost([st('failure', 'a', 'ci'), st('pending', 'x')], 'failure', 'a')).toBe(true) })
 })
