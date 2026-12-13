@@ -104,7 +104,8 @@ export function Conversation() {
   const refId = conv.data?.thread.ref?.startsWith('listing:') ? conv.data.thread.ref.slice(8) : ''
   const about = useAsync(async (r) => (refId ? r.listing(refId) : null), [refId])
   const fstatus = useAsync(async (r) => (otherId ? r.friendStatus(otherId) : 'none'), [otherId])
-  useEffect(() => { if (count >= 0 && conv.data) void repo.markRead(id).catch(() => undefined) }, [id, count, repo, conv.data])
+  const loaded = !!conv.data
+  useEffect(() => { if (loaded) void repo.markRead(id).catch(() => undefined) }, [id, count, repo, loaded]) // 새 메시지가 올 때만 읽음 기록(다시 불러올 때마다 쓰지 않음)
   useEffect(() => { endRef.current?.scrollIntoView?.() }, [count])
   const act = (p: Promise<unknown>) => p.catch((e) => setNote(t(errorKey(e))))
   const presence = (seen: number) => { const ago = Date.now() - seen; if (ago < ONLINE_MS) return `● ${t('chat.online')}`; const m = Math.floor(ago / 60000); return m < 60 ? t('chat.seenMin', { n: m }) : m < 1440 ? t('chat.seenHour', { n: Math.floor(m / 60) }) : t('chat.seenDay', { n: Math.floor(m / 1440) }) }

@@ -91,9 +91,16 @@ try {
   await B.goto(base + '/chat'); await B.getByTestId('thread').first().getByRole('link').click()
   ok('전달된 글이 받는 대화방에 보임', await B.getByText('전달할 글').first().waitFor({ timeout: 12000 }).then(() => true, () => false))
   ok('1:1 대화 상대 접속 상태 표시', await seen(B, 'presence', 8000))
+  // 연결 복구: 끊김 → 재연결·화면 복귀 신호 뒤에도 대화를 다시 불러와 같은 메시지를 보인다
+  { const before = await B.getByTestId('msg').count(); await B.evaluate(() => { window.dispatchEvent(new Event('offline')); window.dispatchEvent(new Event('online')); document.dispatchEvent(new Event('visibilitychange')) })
+    ok('재연결 뒤 대화 다시 불러옴(메시지 유지)', await B.waitForFunction((n) => document.querySelectorAll('[data-testid=msg]').length >= n && !!document.querySelector('[data-testid=chat-input]'), before, { timeout: 8000 }).then(() => true, () => false)) }
   // 차단
-  await B.goto(base + '/chat'); await B.getByTestId('thread').first().getByRole('link').click(); await seen(B, 'block'); await B.getByTestId('block').click()
+  await B.goto(base + '/chat'); await B.getByTestId('thread').first().getByRole('link').click(); await seen(B, 'block'); const blockedUrl = B.url(); await B.getByTestId('block').click()
   await B.waitForURL('**/chat'); ok('차단 후 대화 목록으로', true)
+  // 전송 실패 복구: 보내기가 거절되면(차단됨) 쓴 글이 입력칸에 남고 안내가 보인다
+  await A.goto(blockedUrl); await seen(A, 'chat-input')
+  await A.getByTestId('chat-input').fill('차단 뒤 보내기'); await A.getByTestId('chat-send').click()
+  ok('전송 실패 안내', await seen(A, 'chat-note', 8000)); ok('실패한 글이 입력칸에 남음', (await A.getByTestId('chat-input').inputValue()) === '차단 뒤 보내기')
   // 오류 격리: 한 서비스(일자리) 화면을 못 불러와도 상단·하단 메뉴와 다른 서비스는 계속 쓸 수 있다
   const C = await ctx.newPage(); await C.goto(base + '/auth'); await C.getByTestId('nick').fill('Iso'); await C.getByTestId('signup').click(); await seen(C, 'home-search')
   await C.route('**/assets/*.js', (r) => r.abort())
