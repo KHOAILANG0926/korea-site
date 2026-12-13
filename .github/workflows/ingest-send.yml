@@ -1,0 +1,57 @@
+# 수집 항목 보내기(수동 실행): master의 scripts/crawl/items/<이름>.json을 등록 입구(/api/ingest)로 보낸다 — 기존 scripts/crawl/send.mjs 그대로.
+# 수집 열쇠(INGEST_TOKEN)는 Vercel Sensitive 변수라 값을 읽을 수 없다. "수집 열쇠 확보" 단계 한 곳에서만 VERCEL_TOKEN으로 같은 값을 다시 만들고(scripts/ops/ingest-token.mjs, ingest-setup이 넣은 값과 같음),
+# 값은 출력하지 않으며 보내기 단계 하나에만 넘긴다. 401이 나오면 ingest-setup 실행 → 재배포가 먼저다. 열쇠로 할 수 있는 일은 '등록'뿐이다(입구에 읽기·삭제 경로 없음).
+name: ingest-send
+on:
+  workflow_dispatch:
+    inputs:
+      name:
+        description: '보낼 항목 파일 이름(scripts/crawl/items/<이름>.json, 영문 소문자·숫자·-)'
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency: ingest-send
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/master'
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 항목 파일 확인
+        id: item
+        env:
+          NAME: ${{ inputs.name }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$NAME" | grep -qE '^[a-z0-9][a-z0-9-]{0,60}$' || { echo "::error::파일 이름은 영문 소문자·숫자·- 만"; exit 1; }
+          f="scripts/crawl/items/$NAME.json"
+          [ -f "$f" ] || { echo "::error::$f 없음"; exit 1; }
+          echo "file=$f" >> "$GITHUB_OUTPUT"
+      - name: 수집 열쇠 확보(값은 출력하지 않음)
+        id: key
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}   # 이 단계 한 곳에서만 쓴다
+        run: |
+          set -euo pipefail
+          [ -n "$VERCEL_TOKEN" ] || { echo "::error::VERCEL_TOKEN 없음"; exit 1; }
+          # Vercel에서 값을 읽지 않는다(Sensitive 변수는 값을 돌려주지 않음) — ingest-setup이 넣은 것과 같은 값을 같은 방법으로 다시 만든다.
+          k=$(node scripts/ops/ingest-token.mjs)
+          echo "::add-mask::$k"
+          echo "key=$k" >> "$GITHUB_OUTPUT"
+          echo "수집 열쇠 확보(길이 ${#k})"
+      - name: 등록 입구로 보내기
+        env:
+          INGEST_TOKEN: ${{ steps.key.outputs.key }}
+          FILE: ${{ steps.item.outputs.file }}
+        run: |
+          set -euo pipefail
+          out=$(node scripts/crawl/send.mjs "$FILE")
+          echo "$out"
+          { echo "### 수집 항목 보내기"; echo "- 파일: $FILE"; echo "- 결과: $out"; } >> "$GITHUB_STEP_SUMMARY"

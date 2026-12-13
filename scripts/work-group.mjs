@@ -76,6 +76,7 @@ export function linkedIssues(body = '') {
 }
 
 /** 작업 항목의 고정 키: 판정(큐가 고른 항목)·실행(PR 본문 `작업 항목: 키`)·실패(보류)·완료(병합 때 완료 표시)가 모두 같은 항목을 가리키게 한다. 대기·범위·병합 기록 같은 상태 표시는 키에 넣지 않는다. */
+const keyOf = (text = '') => itemKey(text)
 export const itemKey = (text = '') => createHash('sha1').update(String(text).replace(/\((?:대기|범위)[^)]*\)/g, '').replace(/\s*—\s*병합됨\(자동 기록\)/, '').replace(/\s+/g, ' ').trim()).digest('hex').slice(0, 8)
 /** PR 본문의 `작업 항목: 키`. */
 export const linkedItem = (body = '') => String(body).match(/(?:^|\n)\s*(?:[-*]\s+)?작업 항목[:：]?\s*([0-9a-f]{8})\b/)?.[1] ?? null
@@ -300,6 +301,41 @@ export function nextItem(repo, number) {
   return it ? { key: itemKey(it.text), text: it.text } : null
 }
 
+/** 대표 결정 대기로 읽는 글(라벨이 아닌 글) — 낱말 목록을 늘리는 대신 줄 단위 한 규칙: 한 줄에 대표(대표·Lee)와 결정·승인·판단·확인·대기·보류·Approve가 함께 있으면 대기로 본다
+ *  (정식 표기 `(대기: 대표 …)`·needs-lee 포함). 넓게 잡는다 — 잘못 잡으면 초안으로 남을 뿐이고(사람이 Ready), 놓치면 대표 결정 없이 병합된다. 제목·본문·항목 글 모두 같은 기준. */
+const OWNER = /대표|\bLee\b/i, DECIDE = /결정|승인|판단|확인|대기|보류|approve/i
+export const ownerWait = (text = '') => String(text).split('\n').some((l) => /needs-lee/i.test(l) || (OWNER.test(l) && DECIDE.test(l)))
+/** PR을 초안으로 묶어 둔다는 본문 문장: 한 줄에 PR과 Draft(초안)가 함께 있으면 그룹 전체 보류로 본다('모든 PR은 Draft' 등 — 표현이 달라도). */
+const groupDraft = (body = '') => String(body).split('\n').some((l) => /PR/i.test(l) && /draft|초안/i.test(l))
+
+/** 작업 큐가 집은 작업(이슈 + 그룹이면 항목 키)이 일반 작업인지 — 아니면 보류 사유, 일반 작업이면 null.
+ *  큐가 집을 때(기록)와 승인 게이트가 Ready 전환·병합 직전(현재 상태 재확인)에 같은 함수를 쓴다. 확인할 수 없으면 보류다.
+ *  입력은 큐 코드가 아는 것(이슈 번호로 조회한 현재 이슈, 큐가 정한 항목 키)뿐이다 — AI가 쓴 PR 본문·댓글은 보지 않는다. */
+export function taskHold(issue, itemKey = '') {
+  if (!issue || issue.pull_request) return '이슈를 확인할 수 없음'
+  if (issue.state && issue.state !== 'open') return `#${issue.number} 닫힘`
+  if (names(issue).includes('needs-lee')) return `#${issue.number} \`needs-lee\`(대표 결정 대기)`
+  if (ownerWait(issue.title)) return `#${issue.number} 제목에 대표 결정 대기 표시`
+  const body = String(issue.body ?? '').replace(/<!--[\s\S]*?-->/g, '')
+  const items = parseChecklist(body)
+  if (groupDraft(body)) return `#${issue.number} 본문이 PR을 Draft(초안)로 두라고 적음`
+  if (!names(issue).includes('work-group') && !items.length) return ownerWait(body) ? `#${issue.number} 본문에 대표 결정 대기 표시` : null
+  // 그룹 본문의 항목 밖 글(머리말·맺음말)에 대표 결정 대기가 적혀 있으면 그룹 전체를 보류로 본다(어느 항목에 걸리는지 코드가 알 수 없다).
+  if (ownerWait(body.split('\n').filter((l) => !ITEM.test(l)).join('\n'))) return `작업 그룹 #${issue.number} 본문(항목 밖)에 대표 결정 대기 표시`
+  if (!/^[0-9a-f]{8}$/.test(itemKey)) return `작업 그룹 #${issue.number}: 어느 항목인지 기록 없음`
+  const same = items.filter((i) => keyOf(i.text) === itemKey); const it = same[0]
+  if (same.length > 1) return `작업 그룹 #${issue.number}: 항목 ${itemKey}이(가) 여러 개(어느 것인지 알 수 없음)`
+  if (!it) return `작업 그룹 #${issue.number}: 항목 ${itemKey}을(를) 찾을 수 없음`
+  if (it.done) return `작업 그룹 #${issue.number}: 항목 ${itemKey}은(는) 이미 완료 표시`
+  if (it.wait || ownerWait(it.text)) return `작업 그룹 #${issue.number}: 항목 ${itemKey}이(가) 대기 중(${it.wait?.kind ?? '대표'})`
+  return null
+}
+/** 이슈를 그룹에 통합할 때 그룹에 넣는 항목 줄 — 대표 결정 대기(라벨·제목·본문 표시)는 `(대기: 대표)`로 옮겨 적는다(통합으로 보류가 사라지지 않게: 큐가 집지 않고, 자동 Ready도 하지 않는다). */
+export function integratedLine(issue) {
+  const hold = names(issue).includes('needs-lee') || ownerWait(issue.title) || ownerWait(issue.body)
+  return `- [ ] #${issue.number} ${issue.title} (통합된 추가 지시)${hold ? ' (대기: 대표)' : ''}`
+}
+
 /** 큐가 이 이슈를 시작해도 되는지: 0 가능 / 3 기존 그룹에 통합함 / 4 같은 목적 그룹이 있어 보류 / 5 실행 가능 항목 없음. */
 export function pickable(repo, number) {
   const issue = get(`repos/${repo}/issues/${number}`)
@@ -308,7 +344,7 @@ export function pickable(repo, number) {
     const d = splitDecision(issue, groups)
     if (d.action === 'integrate') {
       const g = get(`repos/${repo}/issues/${d.group}`)
-      const body = `${g.body ?? ''}\n- [ ] #${number} ${issue.title} (통합된 추가 지시)\n`
+      const body = `${g.body ?? ''}\n${integratedLine(issue)}\n`
       call('PATCH', `repos/${repo}/issues/${d.group}`, { body })
       call('POST', `repos/${repo}/issues/${number}/comments`, { body: `같은 목적의 작업이라 작업 그룹 #${d.group}의 체크리스트에 통합했습니다(따로 시작하지 않음). 진행은 #${d.group}에서 봅니다.` })
       call('PATCH', `repos/${repo}/issues/${number}`, { state: 'closed', state_reason: 'not_planned' })
@@ -401,6 +437,11 @@ if (isMain) {
       const r = nextItem(repo, Number(opt('issue'))); if (r) { console.log(`${r.key}\t${r.text}`) }
     } else if (cmd === 'record-failure') {
       const r = recordFailure(repo, Number(opt('issue')), opt('cause') ?? 'unknown', opt('item') ?? ''); console.log(r.held ? `같은 원인(${r.key}) 2회 실패 — 보류` : `실패 기록(${r.key})`)
+    } else if (cmd === 'task-hold') {
+      // 큐가 집은 작업이 일반 작업인지(종료 코드 0 = 일반, 7 = 보류). 조회 실패는 아래 catch가 아니라 여기서 보류로 끝낸다(확인 못 하면 자동 진행 권한을 주지 않는다).
+      let why
+      try { why = taskHold(get(`repos/${repo}/issues/${Number(opt('issue'))}`), opt('item') ?? '') } catch (e) { why = `조회 실패: ${String(e.message).split('\n')[0]}` }
+      console.log(why ?? '일반 작업'); process.exit(why ? 7 : 0)
     } else if (cmd === 'pickable') {
       const r = pickable(repo, Number(opt('issue')))
       console.log(r.why); process.exit(r.code)

@@ -106,7 +106,7 @@ export interface InboxRepo {
 /** 파일 */
 export interface FileRepo { uploadImage(file: File): Promise<string> }
 /** 글 번역(서버 연결 모드에서만 존재. 서버에 번역 키가 없으면 unsupported 오류) */
-export interface TranslateRepo { translate?(text: string, to: string): Promise<string> }
+export interface TranslateRepo { translate?(text: string, to: string, messageId?: string): Promise<string> }
 /** 주소 → 좌표(서버 연결 모드에서만 존재. 서버에 지도 키가 없으면 unsupported, 못 찾으면 not_found) */
 export interface GeoRepo { geocode?(address: string): Promise<{ lat: number; lng: number }> }
 /** 관리자 */
