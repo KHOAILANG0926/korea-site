@@ -1,6 +1,6 @@
 // DB가 연결되기 전의 저장소(브라우저 localStorage). 실제 DB 어댑터가 같은 메서드를 구현해 갈아끼운다.
 // 화면은 이 파일을 직접 쓰지 않고 core/index.ts의 store만 쓴다.
-import { emptyState, type Character, type Favorite, type Gender, type Listing, type ListingKind, type Member, type Message, type State, type Thread, type ThreadKind } from './types'
+import { emptyState, isExpired, type Application, type ApplicationStatus, type Character, type Favorite, type Gender, type Listing, type ListingKind, type Member, type Message, type State, type Thread, type ThreadKind } from './types'
 
 export interface StorageLike { getItem(k: string): string | null; setItem(k: string, v: string): void }
 const KEY = 'gh_local_state_v1'
@@ -13,6 +13,7 @@ import { matchesQuery } from './searchText'
 
 let seq = 0
 const newId = (p: string) => `${p}${Date.now().toString(36)}${(seq++).toString(36)}${Math.random().toString(36).slice(2, 6)}`
+const DAY = 86400000
 
 export class LocalStore {
   private state: State
@@ -203,17 +204,54 @@ export class LocalStore {
   }
 
   // ── 등록(일자리·생활 공통) ──
-  createListing(input: { kind: ListingKind; title: string; desc: string; price: string; city: string; country?: string; attrs?: Record<string, unknown>; imageUrl?: string | null; address?: string; lat?: number | null; lng?: number | null }): Listing {
+  createListing(input: { kind: ListingKind; title: string; desc: string; price: string; city: string; country?: string; attrs?: Record<string, unknown>; imageUrl?: string | null; address?: string; lat?: number | null; lng?: number | null; expiresAt?: number | null }): Listing {
     const me = this.requireMe(); this.requireActive(me); if (!input.title.trim()) throw new StoreError('empty')
-    const l: Listing = { id: newId('l'), kind: input.kind, ownerId: me.id, title: input.title.trim(), desc: input.desc.trim(), price: input.price.trim(), city: input.city.trim(), country: input.country ?? '', attrs: input.attrs ?? {}, imageUrl: input.imageUrl ?? null, address: (input.address ?? '').trim(), lat: input.lat ?? null, lng: input.lng ?? null, hidden: false, createdAt: this.now() }
+    if (input.expiresAt && input.expiresAt > this.now() + 90 * DAY) throw new StoreError('expiry_too_far')
+    const l: Listing = { id: newId('l'), kind: input.kind, ownerId: me.id, title: input.title.trim(), desc: input.desc.trim(), price: input.price.trim(), city: input.city.trim(), country: input.country ?? '', attrs: input.attrs ?? {}, imageUrl: input.imageUrl ?? null, address: (input.address ?? '').trim(), lat: input.lat ?? null, lng: input.lng ?? null, hidden: false, createdAt: this.now(), expiresAt: input.expiresAt ?? this.now() + 30 * DAY }
     this.state.listings.push(l); this.save(); return l
   }
   listings(kind?: ListingKind, query = ''): Listing[] {
     const me = this.state.currentMemberId
-    return this.state.listings.filter((l) => !l.hidden && !this.isBlockedEither(me, l.ownerId) && (!kind || l.kind === kind) && matchesQuery(`${l.title} ${l.desc} ${l.city}`, query)).sort((a, b) => b.createdAt - a.createdAt)
+    return this.state.listings.filter((l) => !l.hidden && (l.ownerId === me || !isExpired(l, this.now())) && !this.isBlockedEither(me, l.ownerId) && (!kind || l.kind === kind) && matchesQuery(`${l.title} ${l.desc} ${l.city}`, query)).sort((a, b) => b.createdAt - a.createdAt)
   }
   listing(id: string) { return this.state.listings.find((l) => l.id === id) ?? null }
   hideListing(id: string) { const me = this.requireMe(); const l = this.listing(id); if (l && l.ownerId === me.id) { l.hidden = true; this.save() } }
+  /** 만료 갱신(작성자만, DB 트리거와 같은 90일 한도) */
+  renewListing(id: string, days = 30) {
+    const me = this.requireMe(); const l = this.listing(id); if (!l || l.ownerId !== me.id) throw new StoreError('not_found')
+    l.expiresAt = this.now() + Math.min(90, Math.max(1, Math.round(days))) * DAY; this.save()
+  }
+
+  // ── 지원(DB 함수 apply_listing·set_application_status와 같은 규칙) ──
+  apply(listingId: string, message = ''): string {
+    const me = this.requireMe(); this.requireActive(me); const l = this.listing(listingId); const msg = message.trim()
+    if (msg.length > 1000) throw new StoreError('empty')
+    if (!l || l.hidden || isExpired(l, this.now()) || this.isBlockedEither(me.id, l.ownerId)) throw new StoreError('not_found')
+    if (l.ownerId === me.id) throw new StoreError('own_listing')
+    if ('source' in l.attrs) throw new StoreError('external_listing')
+    const apps = (this.state.applications ??= []); const old = apps.find((a) => a.listingId === l.id && a.applicantId === me.id)
+    if (old && old.status !== 'withdrawn') throw new StoreError('already_applied')
+    const now = this.now(); const a: Application = old ?? { id: newId('a'), listingId: l.id, applicantId: me.id, ownerId: l.ownerId, message: '', status: 'submitted', createdAt: now, updatedAt: now }
+    Object.assign(a, { message: msg, status: 'submitted', createdAt: now, updatedAt: now }); if (!old) apps.push(a)
+    this.state.notices.push({ id: newId('n'), memberId: l.ownerId, text: `📝 ${l.title}`.slice(0, 80), link: '/jobs/hiring', read: false, createdAt: now })
+    this.save(); return a.id
+  }
+  myApplications(): Application[] { const me = this.state.currentMemberId; return (this.state.applications ?? []).filter((a) => a.applicantId === me).sort((a, b) => b.createdAt - a.createdAt) }
+  receivedApplications(): Application[] { const me = this.state.currentMemberId; return (this.state.applications ?? []).filter((a) => a.ownerId === me).sort((a, b) => b.createdAt - a.createdAt) }
+  setApplicationStatus(id: string, s: ApplicationStatus) {
+    const me = this.requireMe(); const a = (this.state.applications ?? []).find((x) => x.id === id)
+    if (!a || (me.id !== a.ownerId && me.id !== a.applicantId)) throw new StoreError('not_found')
+    if (me.id === a.ownerId && (s === 'viewed' || s === 'accepted' || s === 'rejected')) {
+      if (a.status === 'withdrawn') throw new StoreError('withdrawn')
+      if (s === 'viewed' && a.status !== 'submitted') return
+    } else if (me.id === a.applicantId && s === 'withdrawn') {
+      if (a.status !== 'submitted' && a.status !== 'viewed') throw new StoreError('decided')
+    } else throw new StoreError('forbidden')
+    if (a.status === s) return
+    a.status = s; a.updatedAt = this.now()
+    if (s === 'accepted' || s === 'rejected') this.state.notices.push({ id: newId('n'), memberId: a.applicantId, text: `${s === 'accepted' ? '✅' : '❌'} ${this.listing(a.listingId)?.title ?? ''}`.slice(0, 80), link: '/jobs/applied', read: false, createdAt: this.now() })
+    this.save()
+  }
   myListings(): Listing[] { const me = this.state.currentMemberId; return this.state.listings.filter((l) => l.ownerId === me && !l.hidden) }
 
   // ── 관심·알림 ──

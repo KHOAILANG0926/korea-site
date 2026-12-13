@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 // @ts-expect-error 서버 함수 쪽 순수 JS 모듈
-import { normalizeItem, planBatch, sourceKey } from '../../api/_lib/ingest.js'
+import { normalizeItem, planBatch, readDeadline, sourceKey } from '../../api/_lib/ingest.js'
 
 const ok = { source: 'facebook', source_id: 'p1', text: '인천 물류센터 포장 직원 모집\n월 250만원\n연락 010-1234-5678', region: '인천' }
 
@@ -46,5 +46,21 @@ describe('보낼 항목 파일(scripts/crawl/items) — ingest-send 워크플로
     const { rows, skipped } = planBatch(items)
     expect(skipped).toEqual({}); expect(rows).toHaveLength(items.length)
     for (const r of rows) { expect(r.attrs.extracted.company).toBeTruthy(); expect(r.price).toBeTruthy(); expect(r.address).toBeTruthy() }
+  })
+})
+
+describe('접수 마감일 → 게시 기간', () => {
+  it('항목 칸·원문(한국어·베트남어)에서 마감일을 읽어 그날 끝(한국 시각)까지', () => {
+    expect(readDeadline({ deadline: '2099-01-31' }, '')).toBe('2099-01-31T14:59:59.000Z')
+    expect(readDeadline({}, '접수 마감일: 2099.12.26 (토) 24:00')).toBe('2099-12-26T14:59:59.000Z')
+    expect(readDeadline({}, 'Hạn nộp hồ sơ: 05/02/2099')).toBe('2099-02-05T14:59:59.000Z')
+    expect(readDeadline({}, '마감 2099-02-30')).toBe('') // 없는 날짜
+    expect(readDeadline({}, '상시 모집')).toBe('')
+  })
+  it('마감일이 있으면 그날까지, 이미 지났으면 등록하지 않음', () => {
+    const base = { source: 'worknet', source_id: 'd1', text: '포장 직원 모집 010-1234-5678\n접수 마감일: 2099.12.26' }
+    expect(normalizeItem(base).row?.expires_at).toBe('2099-12-26T14:59:59.000Z')
+    expect(normalizeItem({ ...base, text: '포장 직원 모집 010-1234-5678\n접수 마감일: 2020.01.01' }).skip).toBe('expired')
+    expect(normalizeItem({ ...base, text: '포장 직원 모집 010-1234-5678' }).row && 'expires_at' in normalizeItem({ ...base, text: '포장 직원 모집 010-1234-5678' }).row!).toBe(false)
   })
 })

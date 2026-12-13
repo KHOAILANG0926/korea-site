@@ -48,6 +48,15 @@ try {
   await B.goto(base + '/'); await B.getByTestId('home-search').fill('Incheon'); await B.getByTestId('home-search').press('Enter')
   ok('통합 검색에 결과', await seen(B, 'search-hit')); await B.getByTestId('search-hit').first().click()
   ok('결과 → 상세', await seen(B, 'listing-detail'))
+  // 간편 지원 → 채용 관리(작성자 확인·합격) → 지원 현황(지원자)에 결과, 게시 마감 표시
+  const detailUrl = B.url(); ok('상세에 게시 마감 표시', await seen(B, 'detail-expiry'))
+  await B.getByTestId('apply-open').click(); await B.getByTestId('apply-message').fill('Visa D-10, 2 năm kinh nghiệm'); await B.getByTestId('apply-send').click()
+  ok('간편 지원 → 상태 표시', (await B.getByTestId('app-status').first().innerText().catch(() => '')).length > 0)
+  await A.goto(base + '/jobs/hiring'); ok('채용 관리에 지원자', await seen(A, 'applicant'))
+  ok('지원 메시지가 작성자에게 보임', (await A.getByTestId('applicant').first().innerText()).includes('D-10'))
+  await A.getByTestId('applicant-accept').first().click(); await A.waitForTimeout(300)
+  await B.goto(base + '/jobs/applied'); ok('지원 현황에 합격 표시', await seen(B, 'applied') && (await B.getByTestId('app-status').first().innerText()).includes('합격'))
+  await B.goto(detailUrl); await seen(B, 'listing-detail')
   // 관심 → 관심 목록 → 상세
   await B.getByTestId('detail-fav').click(); await B.goto(base + '/favorites')
   ok('관심 목록에 표시', await seen(B, 'favorite')); await B.getByTestId('favorite').first().getByRole('link').click(); ok('관심 → 상세', await seen(B, 'listing-detail'))

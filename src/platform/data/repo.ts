@@ -1,7 +1,7 @@
 // 화면과 저장소 사이의 유일한 통로. 구현은 둘: LocalRepo(브라우저, 시험용) / SupabaseRepo(전용 DB).
 // 서비스(blocks/*)는 Supabase·localStorage를 직접 만지지 않고 이 인터페이스만 쓴다(자동 검사로 강제).
 import type { Realtime } from './realtime'
-import type { Character, Gender, Listing, ListingKind, Member, Message, Notice, Thread } from './types'
+import type { Application, ApplicationStatus, Character, Gender, Listing, ListingKind, Member, Message, Notice, Thread } from './types'
 
 export interface AuthUser { id: string; email: string | null }
 export interface ThreadSummary { thread: Thread; title: string; otherId: string | null; last: Message | null; unread: number; memberCount: number }
@@ -16,7 +16,7 @@ export interface ConversationData { thread: Thread; members: Member[]; messages:
 export interface ReportRow { id: string; reporterId: string; targetKind: string; targetId: string; reason: string; status: string; createdAt: number }
 export interface ProfilePatch { nickname?: string; country?: string; language?: string; nationality?: string; phone?: string; avatarUrl?: string | null; /** true면 지금 약관에 동의한 것으로 기록 */ acceptTerms?: boolean; marketingOptIn?: boolean; bio?: string; seeker?: Member['seeker']; business?: Member['business'] }
 export interface ListingQuery { kinds?: ListingKind[]; query?: string; ownerId?: string; /** 지정하면 그 나라 등록물과 나라 미지정 등록물만 */ country?: string }
-export interface NewListing { kind: ListingKind; title: string; desc: string; price: string; city: string; country?: string; attrs?: Record<string, unknown>; imageUrl?: string | null; address?: string; lat?: number | null; lng?: number | null }
+export interface NewListing { kind: ListingKind; title: string; desc: string; price: string; city: string; country?: string; attrs?: Record<string, unknown>; imageUrl?: string | null; address?: string; lat?: number | null; lng?: number | null; /** 만료 시각(없으면 30일 뒤, 최대 90일) */ expiresAt?: number | null }
 export interface PeopleQuery { name?: string; gender?: Gender | ''; city?: string }
 
 /** 저장소는 영역별 인터페이스의 합이다. 서비스(블록)는 필요한 영역만 쓰고, 영역을 나눠 만들거나 시험용 가짜로 바꿀 수 있다. */
@@ -94,6 +94,19 @@ export interface ListingRepo {
   listings(q?: ListingQuery): Promise<Listing[]>
   listing(id: string): Promise<Listing | null>
   hideListing(id: string): Promise<void>
+  /** 만료 갱신(작성자): 지금부터 days일 뒤로(1~90일) */
+  renewListing(id: string, days?: number): Promise<void>
+}
+/** 간편 지원 · 지원 현황 · 채용 관리(하나의 지원 기록을 지원자·작성자가 같이 본다) */
+export interface ApplicationRepo {
+  /** 간편 지원(메시지는 선택). 취소했던 지원은 다시 지원된다. 지원 번호를 돌려준다. */
+  apply(listingId: string, message?: string): Promise<string>
+  /** 내가 낸 지원(지원 현황) */
+  myApplications(): Promise<Application[]>
+  /** 내 글에 온 지원(채용 관리) */
+  receivedApplications(): Promise<Application[]>
+  /** 작성자: viewed·accepted·rejected / 지원자: withdrawn */
+  setApplicationStatus(id: string, status: ApplicationStatus): Promise<void>
 }
 /** 관심·알림 */
 export interface InboxRepo {
@@ -123,4 +136,4 @@ export interface AdminRepo {
   /** until=null이면 정지 해제 */
   adminSuspend(id: string, until: number | null, reason?: string): Promise<void>
 }
-export type Repo = CoreRepo & AccountRepo & PlazaRepo & ChatRepo & SocialRepo & ListingRepo & InboxRepo & FileRepo & TranslateRepo & GeoRepo & AdminRepo
+export type Repo = CoreRepo & AccountRepo & PlazaRepo & ChatRepo & SocialRepo & ListingRepo & ApplicationRepo & InboxRepo & FileRepo & TranslateRepo & GeoRepo & AdminRepo

@@ -1,5 +1,5 @@
 // 수집 데이터 → 등록물(listings) 변환. 모든 출처(페이스북·공공 API 등)가 같은 모양으로 들어와 한 곳에서 판정한다.
-// 들어오는 항목: { source, source_id, text, title?, kind?, company?, region?, price?, contact?, country? }
+// 들어오는 항목: { source, source_id, text, title?, kind?, company?, region?, price?, contact?, country?, deadline?(YYYY-MM-DD) }
 // 원문 주소(URL)는 받지도 저장하지도 않는다(사용자에게 경쟁 사이트 연결 금지). 내부 확인·갱신용으로 출처 이름과 글 번호(링크 아님)는 attrs에 보존한다.
 import { createHash } from 'node:crypto'
 import { readPost } from './read.js'
@@ -20,6 +20,23 @@ export function contentKey(title, text, company = '', region = '') {
   const c = m[0].toLowerCase().replace(/[^0-9a-z@.]/g, '')
   const t = title.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '').slice(0, 30)
   return createHash('sha256').update(`${c}|${norm(company)}|${norm(region)}|${t}`).digest('hex').slice(0, 32)
+}
+
+// 접수 마감일: 항목의 deadline 칸 → 원문의 '마감일: 2026.12.26' / 'Hạn nộp hồ sơ: 26/12/2026'. 그날 끝(한국 시각)까지 게시한다.
+const DEADLINE_KO = /마감\s*(?:일|기한)?\s*[:：]?\s*(\d{4})\s*[.\-/년]\s*(\d{1,2})\s*[.\-/월]\s*(\d{1,2})/
+const DEADLINE_VI = /hạn\s*(?:chót\s*)?(?:nộp\s*(?:hồ\s*sơ)?)?\s*[:：]?\s*(\d{1,2})\s*[/.\-]\s*(\d{1,2})\s*[/.\-]\s*(\d{4})/i
+const ymdEnd = (y, m, d) => {
+  const t = new Date(`${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}T23:59:59+09:00`)
+  const c = new Date(Date.UTC(+y, +m - 1, +d)) // 없는 날짜(2월 30일 등)는 다음 달로 넘어가므로 월·일이 그대로인지 본다
+  return Number.isNaN(t.getTime()) || c.getUTCMonth() !== +m - 1 || c.getUTCDate() !== +d ? '' : t.toISOString()
+}
+/** 마감일(ISO, 그날 끝 한국 시각). 못 읽으면 '' → DB 기본(30일 뒤). */
+export function readDeadline(raw, text) {
+  const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(raw?.deadline ?? '').trim())
+  if (d) return ymdEnd(d[1], d[2], d[3])
+  const k = DEADLINE_KO.exec(text); if (k) return ymdEnd(k[1], k[2], k[3])
+  const v = DEADLINE_VI.exec(text); if (v) return ymdEnd(v[3], v[2], v[1])
+  return ''
 }
 
 /** 한 항목을 등록물로 바꾼다. 못 쓰면 { skip: 이유 }. */
@@ -43,12 +60,15 @@ export function normalizeItem(raw) {
   const address = String(raw.address ?? '').trim().slice(0, 200) || read.address
   const priceText = String(raw.price ?? '').trim().slice(0, 60) || read.price
   const regionText = String(raw.region ?? '').trim().slice(0, 60)
+  const deadline = readDeadline(raw, text)
+  if (deadline && Date.parse(deadline) <= Date.now()) return { skip: 'expired' } // 이미 마감된 공고는 등록하지 않는다
   return {
     key: sourceKey(source, sourceId),
     row: {
       kind, title, description,
       price: priceText, address,
       city: regionText,
+      ...(deadline ? { expires_at: deadline } : {}), // 없으면 DB 기본(30일 뒤)
       country: String(raw.country ?? 'KR').trim().slice(0, 2).toUpperCase(),
       // 수집 당시 원문(description)과 추출 결과(extracted)를 따로 남긴다 — 나중에 판독 오류가 났을 때 어느 단계인지 가릴 수 있게.
       attrs: { source, source_id: sourceId, source_key: sourceKey(source, sourceId), collected_at: new Date().toISOString(), content_key: contentKey(title, `${contact}\n${text}`, company, regionText || address), extracted: { title, company, region: regionText, address, price: priceText, contact: contact.slice(0, 60) }, ...(company ? { company } : {}) },

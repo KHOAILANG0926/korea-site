@@ -33,6 +33,14 @@ export default async function handler(req, res) {
   if (!haveKey || !haveContent) return res.status(502).json({ error: 'lookup_failed' })
   const fresh = rows.filter((r) => !haveKey.has(r.attrs.source_key) && !(r.attrs.content_key && haveContent.has(r.attrs.content_key)))
   if (rows.length - fresh.length) skipped.already_registered = rows.length - fresh.length
+  // 자동 갱신: 같은 출처·같은 글이 다시 수집되면(아직 원문이 게시 중) 게시 기간을 마감일(없으면 30일 뒤)까지 늘린다. 줄이지는 않는다(지금보다 늦을 때만).
+  // 이 열쇠의 등록자(INGEST_OWNER_ID) 글만 바꾸고, 바꾸는 칸은 expires_at 하나다. 실패해도 등록은 계속한다(다음 수집 때 다시).
+  let renewed = 0
+  for (const r of rows.filter((x) => haveKey.has(x.attrs.source_key))) {
+    const until = r.expires_at ?? new Date(Date.now() + 30 * 86400000).toISOString()
+    const p = await fetch(`${url}/rest/v1/listings?attrs-%3E%3Esource_key=eq.${r.attrs.source_key}&owner_id=eq.${encodeURIComponent(owner)}&expires_at=lt.${encodeURIComponent(until)}`, { method: 'PATCH', headers: { ...H, Prefer: 'return=representation' }, body: JSON.stringify({ expires_at: until }) }).catch(() => null)
+    if (p?.ok) renewed += ((await p.json().catch(() => [])) ?? []).length
+  }
   // 위치 확인 → 공개 판정: 회사·연락처(이미 필수)·급여를 읽었고 주소가 건물·번지 수준 좌표로 확인된 글만 공개, 나머지는 숨김으로 두고 이유를 남긴다(대략 위치로 대신하지 않음).
   const gkey = process.env.GOOGLE_PLACES_API_KEY
   let published = 0
@@ -56,5 +64,5 @@ export default async function handler(req, res) {
     if (!ins?.ok) return res.status(502).json({ error: 'insert_failed' })
     inserted = fresh.length
   }
-  return res.status(200).json({ received: items.length, inserted, published, hidden: inserted - published, skipped })
+  return res.status(200).json({ received: items.length, inserted, published, hidden: inserted - published, renewed, skipped })
 }

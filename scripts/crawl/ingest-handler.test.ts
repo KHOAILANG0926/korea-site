@@ -11,9 +11,13 @@ afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs() })
 describe('POST /api/ingest 전체 흐름', () => {
   it('열쇠가 맞으면 숨김으로 한 건 등록하고, 같은 글을 다시 보내면 등록하지 않는다', async () => {
     vi.stubEnv('INGEST_TOKEN', 't0k'); vi.stubEnv('INGEST_OWNER_ID', 'owner-1'); vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'k'); vi.stubEnv('VITE_SUPABASE_URL', 'https://db.test')
-    const stored: any[] = []
+    const stored: any[] = []; const patches: string[] = []
     vi.stubGlobal('fetch', vi.fn(async (url: string, init?: any) => {
       if (init?.method === 'POST') { stored.push(...JSON.parse(init.body)); return { ok: true } }
+      if (init?.method === 'PATCH') { // 다시 수집된 글의 게시 기간 연장(지금보다 늦을 때만)
+        const k = /source_key=eq\.(\w+)/.exec(url)![1]; const lt = decodeURIComponent(/expires_at=lt\.([^&]+)/.exec(url)![1]); const hit = stored.filter((r) => r.attrs.source_key === k && (!r.expires_at || r.expires_at < lt))
+        hit.forEach((r) => { r.expires_at = JSON.parse(init.body).expires_at }); patches.push(url); return { ok: true, json: async () => hit }
+      }
       const field = /attrs-%3E%3E(\w+)=in/.exec(url)![1]
       return { ok: true, json: async () => stored.filter((r) => (url as string).includes(r.attrs[field])).map((r) => ({ attrs: r.attrs })) }
     }))
@@ -22,6 +26,8 @@ describe('POST /api/ingest 전체 흐름', () => {
     expect(stored[0].hidden).toBe(true); expect(stored[0].attrs.review).toEqual(['no_price', 'no_address']); expect(stored[0].owner_id).toBe('owner-1'); expect(stored[0].attrs.extracted.company).toBe('가나다산업')
     const b = res(); await handler(req([item]) as any, b as any)
     expect(b.body.inserted).toBe(0); expect(b.body.skipped.already_registered).toBe(1); expect(stored.length).toBe(1)
+    // 자동 갱신: 같은 글이 다시 오면 게시 기간을 늘린다(등록자 글만, 칸은 expires_at 하나)
+    expect(b.body.renewed).toBe(1); expect(patches[0]).toContain('owner_id=eq.owner-1'); expect(Date.parse(stored[0].expires_at)).toBeGreaterThan(Date.now() + 29 * 86400000)
     // 다른 출처 같은 글
     const c = res(); await handler(req([{ ...item, source: 'daangn', source_id: 'z' }]) as any, c as any)
     expect(c.body.inserted).toBe(0); expect(stored.length).toBe(1)
