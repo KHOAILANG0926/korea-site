@@ -5,12 +5,15 @@ import type { Signal } from './signaling'
 import { CallSession, type CallState } from './session'
 import { useI18n } from '../i18n'
 
-export default function CallPanel({ threadId, meId }: { threadId: string; meId: string }) {
+export interface CallRecord { mode: 'voice' | 'video'; result: 'ended' | 'missed'; seconds: number }
+/** onRecord: 건 사람 쪽에서만, 통화가 끝나면(연결됐으면 'ended'+초, 연결 전에 끝나면 'missed') 한 번 부른다 → 대화에 통화 기록으로 남김. */
+export default function CallPanel({ threadId, meId, onRecord }: { threadId: string; meId: string; onRecord?: (r: CallRecord) => void }) {
   const { t } = useI18n(); const repo = useRepo()
   const signaling = useMemo(() => realtimeSignaling(repo.realtime, threadId), [repo, threadId])
   const [state, setState] = useState<CallState>('idle')
   const [incoming, setIncoming] = useState<Extract<Signal, { type: 'offer' }> | null>(null)
   const session = useRef<CallSession | null>(null)
+  const call = useRef<{ mode: 'voice' | 'video'; connectedAt: number | null } | null>(null) // 내가 건 통화만
   const localEl = useRef<HTMLVideoElement>(null)
   const remoteEl = useRef<HTMLVideoElement>(null)
 
@@ -22,11 +25,19 @@ export default function CallPanel({ threadId, meId }: { threadId: string; meId: 
   }, [signaling, threadId, meId])
 
   const make = () => new CallSession(signaling, threadId, meId, {
-    state: (s) => { setState(s); if (s === 'ended' || s === 'error') session.current = null },
+    state: (s) => {
+      setState(s)
+      if (s === 'connected' && call.current) call.current.connectedAt = Date.now()
+      if (s === 'ended' || s === 'error') {
+        session.current = null
+        const c = call.current; call.current = null
+        if (c) onRecord?.({ mode: c.mode, result: c.connectedAt ? 'ended' : 'missed', seconds: c.connectedAt ? Math.round((Date.now() - c.connectedAt) / 1000) : 0 })
+      }
+    },
     local: (m) => { if (localEl.current) localEl.current.srcObject = m },
     remote: (m) => { if (remoteEl.current) remoteEl.current.srcObject = m },
   })
-  const start = (media: 'voice' | 'video') => { session.current = make(); void session.current.start(media) }
+  const start = (media: 'voice' | 'video') => { call.current = { mode: media, connectedAt: null }; session.current = make(); void session.current.start(media) }
   const accept = () => { if (!incoming) return; session.current = make(); void session.current.answer(incoming); setIncoming(null) }
   const active = state === 'calling' || state === 'connected'
 

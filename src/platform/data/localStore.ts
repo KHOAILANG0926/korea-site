@@ -1,6 +1,6 @@
 // DB가 연결되기 전의 저장소(브라우저 localStorage). 실제 DB 어댑터가 같은 메서드를 구현해 갈아끼운다.
 // 화면은 이 파일을 직접 쓰지 않고 core/index.ts의 store만 쓴다.
-import { emptyState, type Character, type Favorite, type Gender, type Listing, type ListingKind, type Member, type Message, type State, type Thread, type ThreadKind } from './types'
+import { emptyState, type Character, type Favorite, type Gender, type Listing, type ListingKind, type Member, type Message, type MessageKind, type State, type Thread, type ThreadKind } from './types'
 
 export interface StorageLike { getItem(k: string): string | null; setItem(k: string, v: string): void }
 const KEY = 'gh_local_state_v1'
@@ -134,6 +134,43 @@ export class LocalStore {
     for (const id of t.memberIds) if (id !== me.id) this.state.notices.push({ id: newId('n'), memberId: id, text: `${me.nickname}: ${msg.text.slice(0, 60)}`, link: `/chat/${threadId}`, read: false, createdAt: msg.createdAt })
     this.state.reads[`${threadId}:${me.id}`] = msg.createdAt
     this.save(); return msg
+  }
+  /** 사진·파일·음성·일정·통화 기록·답장(시험 모드). 서버 규칙과 같게: 글자는 비면 안 되고, 일정은 대기 상태로 시작. */
+  sendRich(threadId: string, input: { kind: MessageKind; text?: string; replyTo?: string | null; meta?: Record<string, unknown> }): Message {
+    const me = this.requireMe(); const t = this.thread(threadId)
+    if (!t) throw new StoreError('not_found')
+    if (!t.memberIds.includes(me.id)) throw new StoreError('not_member')
+    const text = (input.text ?? '').trim(); if (input.kind === 'text' && !text) throw new StoreError('empty')
+    this.requireActive(me)
+    if (t.kind !== 'group') { const other = t.memberIds.find((x) => x !== me.id); if (other && this.isBlockedEither(me.id, other)) throw new StoreError('blocked') }
+    if (input.replyTo && !this.state.messages.some((m) => m.id === input.replyTo && m.threadId === threadId)) throw new StoreError('not_found')
+    const meta = input.kind === 'appointment' ? { ...input.meta, state: 'pending' } : input.meta ?? {}
+    const msg: Message = { id: newId('g'), threadId, senderId: me.id, text, lang: me.language, createdAt: this.now(), kind: input.kind, replyTo: input.replyTo ?? null, meta, editedAt: null, deletedAt: null }
+    this.state.messages.push(msg)
+    const label = { image: '📷', video: '🎞', file: '📎', voice: '🎤', appointment: '📅', call: '📞', text: text }[input.kind]
+    for (const id of t.memberIds) if (id !== me.id) this.state.notices.push({ id: newId('n'), memberId: id, text: `${me.nickname}: ${label}`.slice(0, 80), link: `/chat/${threadId}`, read: false, createdAt: this.now() })
+    this.state.reads[`${threadId}:${me.id}`] = msg.createdAt
+    this.save(); return msg
+  }
+  private ownMessage(id: string): Message {
+    const me = this.requireMe(); const m = this.state.messages.find((x) => x.id === id)
+    if (!m || m.senderId !== me.id) throw new StoreError('forbidden')
+    return m
+  }
+  editMessage(id: string, text: string) {
+    const m = this.ownMessage(id); this.requireActive(this.requireMe())
+    if ((m.kind ?? 'text') !== 'text' || m.deletedAt) throw new StoreError('forbidden')
+    if (this.now() - m.createdAt > 24 * 3600 * 1000) throw new StoreError('forbidden')
+    if (!text.trim()) throw new StoreError('empty')
+    m.text = text.trim(); m.editedAt = this.now(); this.save()
+  }
+  deleteMessage(id: string) { const m = this.ownMessage(id); m.text = ''; m.meta = {}; m.deletedAt = m.deletedAt ?? this.now(); this.save() }
+  respondAppointment(id: string, answer: 'accepted' | 'declined') {
+    const me = this.requireMe(); const m = this.state.messages.find((x) => x.id === id)
+    if (!m || m.kind !== 'appointment' || m.senderId === me.id || !this.thread(m.threadId)?.memberIds.includes(me.id)) throw new StoreError('forbidden')
+    this.requireActive(me)
+    if (m.deletedAt || m.meta?.state !== 'pending') throw new StoreError('forbidden')
+    m.meta = { ...m.meta, state: answer }; this.save()
   }
   markRead(threadId: string) {
     const me = this.me(); if (!me) return

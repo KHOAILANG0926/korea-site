@@ -8,7 +8,9 @@ import { useI18n } from '../../platform/i18n'
 import { openChat } from '../../platform/chat/openChat'
 import type { ThreadSummary } from '../../platform/data/repo'
 import Gate from '../../platform/ui/Gate'
-import MessageText from '../../platform/ui/MessageText'
+import Composer from './Composer'
+import MessageBubble from './MessageBubble'
+import type { Message } from '../../platform/data/types'
 import { errorKey } from '../../platform/ui/errorText'
 import './chat.css'
 
@@ -86,7 +88,7 @@ export function Inbox() {
 export function Conversation() {
   const { id = '' } = useParams(); const { t, language } = useI18n(); const repo = useRepo(); const nav = useNavigate(); const { me } = useSession(); const pathOf = useListingPath()
   const conv = useAsync((r) => r.conversation(id), [id], { needsLogin: true })
-  const [text, setText] = useState(''); const [note, setNote] = useState(''); const endRef = useRef<HTMLDivElement>(null)
+  const [note, setNote] = useState(''); const [replyTo, setReplyTo] = useState<Message | null>(null); const endRef = useRef<HTMLDivElement>(null)
   const count = conv.data?.messages.length ?? 0
   const otherId = conv.data && conv.data.thread.kind !== 'group' ? conv.data.thread.memberIds.find((x) => x !== me?.id) ?? '' : ''
   const refId = conv.data?.thread.ref?.startsWith('listing:') ? conv.data.thread.ref.slice(8) : ''
@@ -114,22 +116,25 @@ export function Conversation() {
               </div>
             )}
             {!direct && <div className="row"><small>{t('chat.members')}: {conv.data.members.map((m) => m.nickname).join(', ')}</small><button onClick={() => void act(repo.leaveRoom(id).then(() => nav('/plaza')))}>{t('chat.leave')}</button></div>}
-            <CallPanel threadId={id} meId={me.id} />
+            <CallPanel threadId={id} meId={me.id} onRecord={(r) => void repo.sendRich(id, { kind: 'call', meta: { mode: r.mode, result: r.result, seconds: r.seconds } }).catch(() => undefined)} />
             <div className="msgs" data-testid="msgs">{conv.data.messages.map((m, i, all) => {
               const mine = m.senderId === me.id; const day = new Date(m.createdAt).toLocaleDateString(language); const newDay = i === 0 || new Date(all[i - 1].createdAt).toLocaleDateString(language) !== day
               const readers = mine ? conv.data!.members.filter((x) => x.id !== me.id && (conv.data!.reads[x.id] ?? 0) >= m.createdAt).length : 0
+              const quoted = m.replyTo ? all.find((x) => x.id === m.replyTo) ?? null : null
               return (
                 <div key={m.id} className="cm-item">
                   {newDay && <div className="cm-day" data-testid="msg-day">{day}</div>}
-                  <p className={mine ? 'mine' : 'theirs'} data-testid="msg"><small>{mine ? '' : `${nameOf(m.senderId)} · `}{new Date(m.createdAt).toLocaleTimeString(language, { hour: '2-digit', minute: '2-digit' })}</small><br /><MessageText text={m.text} messageId={m.id} />
-                    {mine && readers > 0 && <small className="cm-read" data-testid="msg-read"> {direct ? t('chat.read') : t('chat.readN', { n: readers })}</small>}</p>
+                  <MessageBubble m={m} mine={mine} author={nameOf(m.senderId)} time={new Date(m.createdAt).toLocaleTimeString(language, { hour: '2-digit', minute: '2-digit' })}
+                    readLabel={readers > 0 ? (direct ? t('chat.read') : t('chat.readN', { n: readers })) : ''} quoted={quoted} quotedAuthor={quoted ? nameOf(quoted.senderId) : ''}
+                    onReply={() => setReplyTo(m)} onEdit={(txt) => void act(repo.editMessage(m.id, txt))} onDelete={() => void act(repo.deleteMessage(m.id))} onRespond={(a) => void act(repo.respondAppointment(m.id, a))} />
                 </div>
               )
             })}<div ref={endRef} /></div>
             {note && <p className="muted">{note}</p>}
-            <form className="row" onSubmit={(e) => { e.preventDefault(); const v = text; if (v.trim()) { setText(''); repo.send(id, v).then(() => setNote(''), (err) => { setText((cur) => cur || v); setNote(t(errorKey(err))) }) } }}>
-              <input data-testid="chat-input" placeholder={t('chat.input')} value={text} onChange={(e) => setText(e.target.value)} /><button data-testid="chat-send">{t('common.send')}</button>
-            </form>
+<Composer replyTo={replyTo} replyAuthor={replyTo ? nameOf(replyTo.senderId) : ''} onCancelReply={() => setReplyTo(null)} onNote={setNote}
+              onText={async (v) => { try { await repo.sendRich(id, { kind: 'text', text: v, replyTo: replyTo?.id ?? null }); setReplyTo(null); setNote('') } catch (e) { setNote(t(errorKey(e))); throw e } }}
+              onRich={async (o) => { try { await repo.sendRich(id, { ...o, replyTo: replyTo?.id ?? null }); setReplyTo(null); setNote('') } catch (e) { setNote(t(errorKey(e))); throw e } }}
+              upload={(f, name) => repo.uploadChatFile(id, f, name)} />
           </section>
         )
       })()}

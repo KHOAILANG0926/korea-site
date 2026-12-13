@@ -10,6 +10,7 @@ import type { Listing, Member } from './types'
 export function createLocalRepo(storage: StorageLike, session: StorageLike | null = null, now: () => number = Date.now): Repo & { store: LocalStore } {
   const s = new LocalStore(storage, now, session)
   const needMe = () => { const m = s.me(); if (!m) throw new RepoError('not_signed_in'); return m }
+  const files = new Map<string, string>() // 시험 모드 첨부(브라우저 메모리, 새로고침하면 사라짐)
   const ok = async <T>(fn: () => T): Promise<T> => { s.sync(); return fn() }
   const hits = (cs: ReturnType<LocalStore['findPeople']>): PersonHit[] => cs.map((character) => ({ character, online: s.isOnline(character.memberId) }))
   const repo: Repo & { store: LocalStore } = {
@@ -57,6 +58,12 @@ export function createLocalRepo(storage: StorageLike, session: StorageLike | nul
       return { thread, members: thread.memberIds.map((x) => s.member(x)).filter((m): m is Member => !!m), messages: s.messagesOf(id), reads: Object.fromEntries(thread.memberIds.map((x) => [x, s.readAt(id, x)])) }
     }),
     send: (id, t) => ok(() => void s.send(id, t)),
+    sendRich: (id, input) => ok(() => void s.sendRich(id, input)),
+    editMessage: (id, text) => ok(() => s.editMessage(id, text)),
+    deleteMessage: (id) => ok(() => s.deleteMessage(id)),
+    respondAppointment: (id, a) => ok(() => s.respondAppointment(id, a)),
+    uploadChatFile: (threadId, file, name) => ok(async () => { const path = `${threadId}/${s.me()?.id ?? ''}/local-${files.size + 1}`; files.set(path, URL.createObjectURL(file)); return { path, name, size: file.size, mime: file.type } }).then((p) => p),
+    attachmentUrl: (path) => ok(() => files.get(path) ?? ''),
     markRead: (id) => ok(() => s.markRead(id)),
 
     friends: () => ok((): FriendEntry[] => s.friendsOf()),

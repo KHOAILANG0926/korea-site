@@ -22,7 +22,7 @@ function toMember(r: Row): Member {
 }
 const toChar = (r: Row): Character => ({ memberId: r.member_id, name: r.name, age: r.age, gender: r.gender, city: r.city ?? '', updatedAt: t(r.updated_at) })
 const toListing = (r: Row): Listing => ({ id: r.id, kind: r.kind, ownerId: r.owner_id, title: r.title, desc: r.description ?? '', price: r.price ?? '', city: r.city ?? '', country: r.country ?? '', attrs: r.attrs ?? {}, imageUrl: r.image_url ?? null, address: r.address ?? '', lat: r.lat ?? null, lng: r.lng ?? null, hidden: !!r.hidden, createdAt: t(r.created_at) })
-const toMessage = (r: Row): Message => ({ id: String(r.id), threadId: r.thread_id, senderId: r.sender_id, text: r.body, lang: r.lang, createdAt: t(r.created_at) })
+const toMessage = (r: Row): Message => ({ id: String(r.id), threadId: r.thread_id, senderId: r.sender_id, text: r.body, lang: r.lang, createdAt: t(r.created_at), kind: r.kind ?? 'text', replyTo: r.reply_to == null ? null : String(r.reply_to), meta: r.meta ?? {}, editedAt: r.edited_at ? t(r.edited_at) : null, deletedAt: r.deleted_at ? t(r.deleted_at) : null })
 const toNotice = (r: Row): Notice => ({ id: r.id, memberId: r.member_id, text: r.text, link: r.link ?? null, read: !!r.read, createdAt: t(r.created_at) })
 
 /** 로그인·가입 오류를 화면이 고르는 코드로 바꾼다(Supabase 오류 코드/문구 기준). */
@@ -230,6 +230,20 @@ export function createSupabaseRepo(rawUrl: string, rawKey: string): Repo {
       if (!text.trim()) throw new RepoError('empty')
       await mutate(async () => sb.from('messages').insert({ thread_id: threadId, body: text.trim(), lang: await myLang() }))
     },
+    async sendRich(threadId, input) {
+      const text = (input.text ?? '').trim(); if (input.kind === 'text' && !text) throw new RepoError('empty')
+      await mutate(async () => sb.from('messages').insert({ thread_id: threadId, body: text, lang: await myLang(), kind: input.kind, reply_to: input.replyTo ? Number(input.replyTo) : null, meta: input.kind === 'appointment' ? { ...input.meta, state: 'pending' } : input.meta ?? {} }))
+    },
+    async editMessage(messageId, text) { const { error } = await sb.rpc('edit_message', { m: Number(messageId), b: text }); fail(error); bump() },
+    async deleteMessage(messageId) { const { error } = await sb.rpc('delete_message', { m: Number(messageId) }); fail(error); bump() },
+    async respondAppointment(messageId, answer) { const { error } = await sb.rpc('respond_appointment', { m: Number(messageId), answer }); fail(error); bump() },
+    async uploadChatFile(threadId, file, name) {
+      const me = await uid(); const ext = (/\.([A-Za-z0-9]{1,8})$/.exec(name)?.[1] ?? 'bin').toLowerCase()
+      const path = `${threadId}/${me}/${Date.now()}-${Math.random().toString(36).slice(2, 10)}.${ext}`
+      const up = await sb.storage.from('chat-media').upload(path, file, { contentType: file.type || undefined }); fail(up.error as any)
+      return { path, name: name.slice(0, 100), size: file.size, mime: file.type }
+    },
+    async attachmentUrl(path) { const { data, error } = await sb.storage.from('chat-media').createSignedUrl(path, 300); fail(error as any); return data!.signedUrl },
     async markRead(threadId) { const me = await uid(); await sb.from('thread_members').update({ last_read_at: new Date().toISOString() }).eq('thread_id', threadId).eq('member_id', me) },
 
     async friends(): Promise<FriendEntry[]> {
