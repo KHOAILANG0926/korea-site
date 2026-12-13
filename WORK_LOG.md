@@ -1,5 +1,12 @@
 # WORK_LOG (최근 10개만, 장기 이력은 git)
 
+## 2026-12-13 — 위치 기반 마무리·일자리 B03-01·02·생활 칸·오래된 PR 정리
+- 요청: 대표 — 위치 운영 검증·기반 마무리 / 체크리스트 정정 / 일자리 먼저, 생활 다음 / 오래된 PR 대체 확인 후 정리.
+- 변경: PR #98(`requestPosition` — 위치를 받아도 실패 안내가 뜨던 결함, 체크리스트 정정), #60·#61·#62(기존 초안에 master 합침·e2e 흐름 추가 뒤 병합), #26·#73 닫음, #99(#73 미반영분).
+- 지운 것/합친 것: #73의 #72로 대체된 부분은 옮기지 않음.
+- 검증: vitest·typecheck·boundaries·build, e2e/flows.mjs 실제 브라우저, 운영 화면 PC·모바일(가까운 순 318km·실패 안내 없음).
+- 남은 문제: B03 나머지는 대표 결정·DB 승인 필요(그룹 #97), #99 대표 Approve.
+
 ## 2026-12-13 — 작업 큐 초안 자동 Ready(A안: 큐 코드 기록만 근거)
 - 요청: 대표 — 큐 코드가 일반 작업으로 판정·기록한 작업만 자동 Ready / AI가 쓴 본문·댓글·라벨로 권한 부여 금지 / 통합·이동 때 대표 결정 대기 유지 / Ready 전환·병합 직전 재확인 / 메신저 보류 유지 / 불합격 4회 사례를 회귀 시험에.
 - 변경: `scripts/work-group.mjs` `taskHold`(일반 작업 판정 한 곳)·`integratedLine`(통합 때 `(대기: 대표)` 유지)·명령 `task-hold`. `claude-task.yml` 큐 집기 단계가 판정해 `normal` 입력으로 넘김. `scripts/claude-publish.mjs` `queueRecord`(PR에 고정 형식 기록). `scripts/approval-gate.mjs` `queueTask`(기록 읽기 — 큐 봇·같은 브랜치만)·Ready 전환·병합 직전 재확인(`queueHold`).
@@ -69,10 +76,3 @@
 - 변경: platform/blocks 분리, Repo 추상화(Local/Supabase), 핵심 스키마·RLS 마이그레이션, 경계 검사, e2e flows, migrations-apply·배포 env 연결.
 - 검증: typecheck·경계·vitest 21·test:db·build·e2e 11+13 통과(시험 모드). 실제 Supabase·배포·다기기는 미확인.
 - 남은 문제: 전용 Supabase 프로젝트·Secrets·Google OAuth 대표 조치 필요.
-
-## 2026-12-05 — 1차 앱 구현(DB 없이)
-- 요청: 전용 DB 방향·디자인 원본 없이 진행·통화 조사·번역 처음부터·DB 없는 작업 계속.
-- 변경: 앱 `src/`(core 저장소 어댑터, i18n ko/vi/en+국가 분리, 광장·대화·친구·차단·신고·1:1 WebRTC 통화, 일자리·생활 등록, 내 정보, 관심, 알림, 검색), 시험 15개, e2e/smoke.mjs, ci.yml, vercel-deploy.yml, docs/RESEARCH-infra.md, CHECKLIST 개편.
-- 지운 것/합친 것: 일자리·생활 목록·등록은 Listings 한 곳으로 합침. 골격 코드는 가져오지 않음.
-- 검증: typecheck·test(15)·build·e2e(11/11) 직접 실행. CI·배포는 미확인.
-- 남은 문제: 전용 Supabase(대표 조치), 번역 제공자, TURN, 디자인 원본.
