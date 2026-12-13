@@ -35,7 +35,7 @@ ok(await send(A, 'image', '', { meta: { path: `${t}/${A}/a.png` } }), '사진 �
 no(await send(A, 'image', '', { meta: { path: `${t}/${B}/a.png` } }), '남의 폴더 경로 거절', /invalid_attachment/)
 no(await send(A, 'file', '', { meta: { path: `${t2}/${A}/a.pdf` } }), '다른 대화방 경로 거절', /invalid_attachment/)
 no(await send(A, 'voice', '', { meta: {} }), '경로 없는 음성 거절', /invalid_attachment/)
-assert.match((await run(B, `select text from public.notices order by id desc limit 1`)).rows[0].text, /사진을 보냈어요/, '사진 알림 글')
+assert.ok((await run(B, `select text from public.notices`)).rows.some((r) => /a: 사진을 보냈어요/.test(r.text)), '사진 알림 글(첨부 이름 없이 종류 안내만)')
 // 직접 위조 거절
 no(await run(A, `insert into public.messages(thread_id,body,deleted_at) values ($1,'x',now())`, [t]), '삭제 표시한 채로 직접 작성 거절', /invalid_state/)
 no(await run(A, `update public.messages set body='직접 수정' where id=$1`, [m1]), '직접 수정 거절')
