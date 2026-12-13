@@ -346,7 +346,7 @@ async function evaluate(repo, number) {
     plan = reviewRequestPlan({ comments, runs, sha: pr.head.sha })
     if (plan.action === 'blocked') review = { status: 'blocked', why: `검증 실행이 2번 실패(원인: ${plan.cause})` }
   }
-  const d = decide({ files, labels: pr.labels.map((l) => l.name), draft: pr.draft, approvedAtHead, checks, ctx: baseCtx(repo, pr.head.sha), review, conflict: pr.mergeable === false })
+  const d = decide({ files, labels: [...pr.labels.map((l) => l.name), ...(String(pr.body ?? '').includes(NEEDS_LEE_MARK) ? ['needs-lee'] : [])], draft: pr.draft, approvedAtHead, checks, ctx: baseCtx(repo, pr.head.sha), review, conflict: pr.mergeable === false })
   return { pr, d, comments, plan, files }
 }
 
@@ -360,6 +360,7 @@ export function postMergeWorkflows(files = []) {
 const wfLabel = (wf) => wf.replace(/\.ya?ml$/, '')
 
 export const QUEUE_AUTHOR = 'claude[bot]'
+export const NEEDS_LEE_MARK = '<!-- needs-lee -->'   // 큐 게시 단계(claude-publish.mjs)가 대표 결정 대기 이슈에서 나온 PR 본문에 넣는 표시 — needs-lee 라벨과 같게 본다
 export async function runPr(repo, number, readied = false) {
   const e = await evaluate(repo, number); if (!e) return
   const { pr, d, comments: cmts, plan, files } = e
