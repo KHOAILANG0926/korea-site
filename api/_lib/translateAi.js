@@ -1,0 +1,47 @@
+// 번역 AI 호출 한 곳(#65 05 — 모델 교체용 공통 입구). 모델 이름으로 공급자를 고른다: 'gpt-'·'o' 계열 = OpenAI, 그 밖 = Anthropic(Claude).
+// 모델은 서버 환경변수 TRANSLATE_MODEL로 바꾼다(코드 수정 없이 교체). 열쇠: ANTHROPIC_API_KEY / OPENAI_API_KEY(서버 전용).
+// 돌려주는 값: { text, inputTokens, outputTokens, ms } — 호출량·토큰·비용 집계(translation_usage_daily)에 쓴다. 실패하면 text = null.
+
+// 100만 토큰당 미국 달러(입력, 출력). 표에 없는 모델은 TRANSLATE_PRICE_IN / TRANSLATE_PRICE_OUT 환경변수(없으면 0 — 비용 미확인으로 집계).
+export const PRICES = {
+  'claude-haiku-5-5': [0.1, 0.5],
+  'claude-sonnet-5-5': [2, 10],
+  'claude-opus-5-5': [4, 20],
+}
+
+export const providerOf = (model) => (/^(gpt-|o\d)/.test(model) ? 'openai' : 'anthropic')
+
+export function costUsd(model, inputTokens, outputTokens, env = process.env) {
+  const [pin, pout] = PRICES[model] ?? [Number(env.TRANSLATE_PRICE_IN) || 0, Number(env.TRANSLATE_PRICE_OUT) || 0]
+  return (inputTokens * pin + outputTokens * pout) / 1e6
+}
+
+const num = (v) => (Number.isFinite(v) && v > 0 ? Math.round(v) : 0)
+
+export async function callTranslateAi({ model, system, prompt, timeoutMs, env = process.env }) {
+  const started = Date.now()
+  const done = (text, i = 0, o = 0) => ({ text: typeof text === 'string' && text.trim() ? text.trim() : null, inputTokens: num(i), outputTokens: num(o), ms: Date.now() - started })
+  const provider = providerOf(model)
+  const key = provider === 'openai' ? env.OPENAI_API_KEY : env.ANTHROPIC_API_KEY
+  if (!key) return done(null)
+  try {
+    if (provider === 'openai') {
+      const r = await fetch('https://api.openai.com/v1/chat/completions', {
+        method: 'POST', signal: AbortSignal.timeout(timeoutMs),
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` },
+        body: JSON.stringify({ model, max_completion_tokens: 4000, messages: [{ role: 'system', content: system }, { role: 'user', content: prompt }] }),
+      })
+      const j = r.ok ? await r.json() : null
+      return done(j?.choices?.[0]?.message?.content, j?.usage?.prompt_tokens, j?.usage?.completion_tokens)
+    }
+    const r = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST', signal: AbortSignal.timeout(timeoutMs),
+      headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01' },
+      // 번역은 짧은 일: 생각 깊이(effort)를 낮춰 응답 시간·출력 토큰을 줄인다. max_tokens는 생각+번역을 합친 상한.
+      body: JSON.stringify({ model, max_tokens: 4000, output_config: { effort: env.TRANSLATE_EFFORT || 'low' }, system, messages: [{ role: 'user', content: prompt }] }),
+    })
+    const j = r.ok ? await r.json() : null
+    const u = j?.usage ?? {}
+    return done(j?.content?.find?.((c) => c.type === 'text')?.text, (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0), u.output_tokens)
+  } catch { return done(null) }
+}
