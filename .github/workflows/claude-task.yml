@@ -500,3 +500,20 @@ jobs:
           PR: ${{ inputs.review_pr }}
           HEAD_SHA: ${{ needs.review.outputs.head_sha }}
         run: node scripts/claude-publish.mjs review --repo "$GITHUB_REPOSITORY" --number "$PR" --head-sha "$HEAD_SHA" --out "$RUNNER_TEMP/claude-result"
+
+  # 검증 실행이 끝나면(통과·지적·결과 없음 모두) 승인 게이트를 바로 다시 판정시킨다. 게이트가 GITHUB_TOKEN으로 시작한 실행은 끝나도 workflow_run을 깨우지 않는다
+  # (실측 2026-12-12: 봇이 시작한 검증 실행 뒤 게이트 실행 0번 — PR #56·#57이 '독립 검증 결과 없음'에 머묾 / 사람 토큰이 시작한 실행 뒤에는 1~2초 안에 실행). workflow_dispatch는 허용된다.
+  # 이 잡은 저장소를 받지 않고 게이트 호출 한 번만 한다(권한은 actions: write 하나).
+  review-gate:
+    needs: [review, review-publish]
+    if: always() && github.event_name == 'workflow_dispatch' && inputs.review_pr != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      actions: write
+    steps:
+      - name: 승인 게이트 다시 판정
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.event.repository.default_branch }}
+        run: gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/approval-gate.yml/dispatches" -f ref="$BRANCH"

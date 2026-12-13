@@ -7,10 +7,10 @@
 - 검증 상세·미확인 목록: docs/CHECKLIST.md.
 
 ## ② 다음 할 일 3개
-1. 실제 공고 1건 /api/ingest 등록·공개 판정 검증(그룹 #41) — 첫 관리자 지정(PR #56) 운영 적용 완료(migrations-apply 48960072462), `ingest-setup` 성공(48960209339, owner_id 입력), 재배포 성공(48960286560). 남은 것: 보낼 실제 공고 원문과, 수집 열쇠(INGEST_TOKEN — Vercel에만 있음)로 보내는 실행 경로.
-2. (대기: 운영) 전체 완료 뒤 complete가 그룹 #41을 닫는 기록 확인(실증 7).
-3. 봇 병합 뒤 DB 적용 자동 시작(`approval-gate.mjs` postMergeWorkflows) PR 병합 확인 — PR #56은 병합됐는데 migrations-apply가 돌지 않아 수동 실행했다(GITHUB_TOKEN 병합은 push 트리거를 깨우지 않음).
-- 정리(12-12): 중복 PR #53(=#51 병합분)·큐 시험 PR #54·시험 이슈 #45 닫음.
+1. 실제 공고 1건 등록·공개 판정 검증(그룹 #41): 항목 파일 `scripts/crawl/items/work24-k130232612120001.json`(고용24 공개 공고 1건)과 보내기 워크플로 `ingest-send.yml` PR 병합 뒤 → `ingest-send` 수동 실행(name=work24-k130232612120001) → 실행 요약의 `등록 1건(공개 1·숨김 0)`과 운영 화면 확인.
+2. PR #58(검증 뒤 게이트 재판정, 12-12 병합)의 실제 동작 확인 — 승인 대상 PR에서 검증 댓글 직후 approval-gate 실행이 생기는지 본다.
+3. (대기: 운영) 전체 완료 뒤 complete가 그룹 #41을 닫는 기록 확인(실증 7).
+- 대기: 보내기 워크플로 PR은 비밀값 접근 확대(③)라 대표 Approve. PR #57(봇 병합 뒤 DB 적용 자동 시작)은 다음 migration PR 병합 때 확인.
 
 ## ③ 필수 규칙
 CLAUDE.md 전체. 보고 검증 규정([직접 확인]/[기존 기록]/[추정]), PC에 키·데이터 저장 금지, JOBI 영향 금지.

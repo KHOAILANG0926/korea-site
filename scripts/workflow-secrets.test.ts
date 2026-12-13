@@ -1,5 +1,7 @@
 // 비밀키 최소 범위 회귀 시험: 이전 지적(변수 전체 복호화 조회·GITHUB_ENV 전달)이 다시 들어오지 않게 워크플로 실제 내용을 검사한다.
 import { describe, expect, it } from 'vitest'
+// @ts-expect-error mjs
+import { REVIEW_JOBS } from './approval-gate.mjs'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -40,12 +42,48 @@ describe('Vercel 변수는 필요한 하나만 복호화', () => {
   it('vercel pull(변수 전체를 파일로 받음)을 큐 워크플로에 쓰지 않음', () => { expect(readFileSync(join(DIR, 'claude-task.yml'), 'utf8')).not.toMatch(/vercel(@\S+)?\s+pull/) })
 })
 
+describe('수집 항목 보내기(ingest-send): 수집 열쇠는 한 건만 읽어 보내기 단계 하나에만', () => {
+  const t = readFileSync(join(DIR, 'ingest-send.yml'), 'utf8')
+  it('수동 실행·master 전용·읽기 권한만', () => {
+    expect(t).toMatch(/^on:\n  workflow_dispatch:/m); expect(t).not.toMatch(/^  (push|pull_request|pull_request_target|schedule):/m)
+    expect(t).toContain("if: github.ref == 'refs/heads/master'")
+    expect(t.match(/^\s+[a-z-]+: (?:write|read)\s*$/gm)?.map((l) => l.trim())).toEqual(['contents: read'])
+  })
+  it('열쇠: 목록은 복호화 없이 id만, 값은 id 한 건 조회 · vercel pull·GITHUB_ENV 전달 없음 · 값 가림', () => {
+    expect(t).toMatch(/projects\/korea-site\/env\?teamId=/); expect(t).toMatch(/projects\/korea-site\/env\/\$eid\?teamId=/)
+    expect(t).not.toMatch(/vercel(@\S+)?\s+pull|GITHUB_ENV/); expect(t).toContain('echo "::add-mask::$k"')
+  })
+  it('VERCEL_TOKEN은 열쇠 확보 단계에만, 수집 열쇠는 보내기 단계에만, 다른 비밀값 없음', () => {
+    expect(t.match(/secrets\.[A-Z_]+/g)).toEqual(['secrets.VERCEL_TOKEN'])
+    expect(t.match(/steps\.key\.outputs\.key/g)).toHaveLength(1)
+    const send = t.slice(t.indexOf('- name: 등록 입구로 보내기')); expect(send).toContain('INGEST_TOKEN: ${{ steps.key.outputs.key }}'); expect(send).toContain('node scripts/crawl/send.mjs "$FILE"'); expect(send).not.toContain('VERCEL_TOKEN')
+  })
+  it('입력값은 env로만 받고 이름 모양을 검사(실행 줄에 표현식 없음)', () => {
+    expect(stepRun(t, '항목 파일 확인')).toContain("grep -qE '^[a-z0-9][a-z0-9-]{0,60}$'")
+    for (const n of ['항목 파일 확인', '수집 열쇠 확보', '등록 입구로 보내기']) expect(stepRun(t, n)).not.toContain('${{')
+  })
+})
+
 describe('독립 검증 장치가 워크플로·게이트에 실제로 연결', () => {
   const t = readFileSync(join(DIR, 'claude-task.yml'), 'utf8')
   it('검증 잡은 읽기 전용(쓰기 토큰·id-token 없음)이고 게시는 별도 잡(claude 앱 토큰)', () => {
     const review = t.slice(t.indexOf('\n  review:'), t.indexOf('\n  review-publish:'))
     expect(review).toContain('contents: read'); expect(review).not.toMatch(/id-token|contents: write|pull-requests: write|issues: write/)
-    expect(t.slice(t.indexOf('\n  review-publish:'))).toContain('id-token: write'); expect(t).toContain('claude-publish.mjs review')
+    expect(t.slice(t.indexOf('\n  review-publish:'), t.indexOf('\n  review-gate:'))).toContain('id-token: write'); expect(t).toContain('claude-publish.mjs review')
+  })
+  it('검증 실행이 끝나면 결과와 상관없이 게이트를 직접 부름 — 봇이 시작한 실행은 workflow_run을 깨우지 않는다(PR #56·#57이 검증 통과 뒤에도 대기에 머묾)', () => {
+    const g = t.slice(t.indexOf('\n  review-gate:'))
+    expect(g).toMatch(/needs: \[review, review-publish\]/); expect(g).toMatch(/if: always\(\) && github\.event_name == 'workflow_dispatch' && inputs\.review_pr != ''/)
+    expect(g).toContain('actions/workflows/approval-gate.yml/dispatches')
+    // 권한은 게이트 호출 하나뿐, 저장소를 받거나 다른 열쇠를 쓰지 않는다
+    expect(g.match(/^\s+[a-z-]+: (?:write|read)\s*$/gm)?.map((l) => l.trim())).toEqual(['actions: write'])
+    expect(g).not.toMatch(/actions\/checkout|secrets\.|id-token/)
+    // 입력값을 실행 줄에 직접 넣지 않는다(표현식은 env로만)
+    expect(g.split('\n').filter((l) => /^\s+run:/.test(l)).every((l) => !l.includes('${{'))).toBe(true)
+    // 게이트가 '끝난 검증 실행'으로 세는 잡 이름(REVIEW_JOBS)이 실제 잡 이름이고, 게이트 호출 잡은 그 둘이 끝난 뒤에 돈다
+    for (const n of REVIEW_JOBS as string[]) { expect(t, n).toContain(`\n  ${n}:\n`); expect(g).toContain(n) }
+    // 게이트는 workflow_dispatch로 불릴 수 있어야 한다
+    expect(readFileSync(join(DIR, 'approval-gate.yml'), 'utf8')).toMatch(/^  workflow_dispatch:/m)
   })
   it('task-pickup의 큰따옴표 지시문 안 백틱은 이스케이프 — 아니면 셸이 gh pr view를 실행해 GraphQL 권한 오류로 착수 실패', () => {
     const pickup = t.slice(t.indexOf('\n  task-pickup:'), t.indexOf('\n  claude-task:'))
