@@ -257,3 +257,34 @@ describe('수정 커밋이 올라간 지적 수정 항목은 재검증 대기', 
     expect(r.serial.length).toBe(1); expect(r.exec.length).toBe(0)
   })
 })
+
+describe('일반 작업 판정(taskHold)·통합 때 대표 결정 대기 유지', () => {
+  const g = (o: Record<string, unknown> = {}) => ({ number: 5, state: 'open', title: '작업', labels: [] as { name: string }[], body: '', ...o })
+  it('단독 이슈: 표시가 없을 때만 일반 작업', async () => {
+    const { taskHold } = await import('./work-group.mjs')
+    expect(taskHold(g())).toBe(null)
+    expect(taskHold(null)).toContain('확인할 수 없음'); expect(taskHold(g({ pull_request: {} }))).toContain('확인할 수 없음'); expect(taskHold(g({ state: 'closed' }))).toContain('닫힘')
+    expect(taskHold(g({ labels: [{ name: 'needs-lee' }] }))).toContain('needs-lee'); expect(taskHold(g({ labels: ['needs-lee'] }))).toContain('needs-lee')
+    expect(taskHold(g({ title: '기능 (대기: 대표)' }))).toContain('제목'); expect(taskHold(g({ body: '대표 결정 대기' }))).toContain('본문')
+    expect(taskHold(g({ body: '<!-- (대기: 대표) -->\n설명' }))).toBe(null)   // 주석 안은 기존 파서와 같이 무시
+  })
+  it('그룹(라벨 또는 체크리스트): 큐가 정한 항목이 지금도 실행 가능할 때만', async () => {
+    const { taskHold, itemKey } = await import('./work-group.mjs')
+    const body = '- [ ] A\n- [x] B\n- [ ] C (대기: 대표 #3)\n- [ ] D (대기: 검사)\n- [ ] E 대표 승인 필요'
+    const grp = g({ labels: [{ name: 'work-group' }], body })
+    expect(taskHold(grp, itemKey('A'))).toBe(null)
+    expect(taskHold(grp, '')).toContain('기록 없음'); expect(taskHold(grp, 'ffffffff')).toContain('찾을 수 없음'); expect(taskHold(grp, itemKey('B'))).toContain('완료')
+    for (const t of ['C (대기: 대표 #3)', 'D (대기: 검사)', 'E 대표 승인 필요']) expect(taskHold(grp, itemKey(t))).toContain('대기 중')
+    expect(taskHold(g({ body }), itemKey('A'))).toBe(null); expect(taskHold(g({ body }), '')).toContain('기록 없음')   // 그룹 라벨이 없어도 체크리스트가 있으면 같은 기준
+    expect(taskHold(g({ labels: [{ name: 'work-group' }], body: '- [ ] A\n모든 PR은 Draft' }), itemKey('A'))).toContain('Draft')
+  })
+  it('통합: 대표 결정 대기 이슈는 그룹 항목에 (대기: 대표)로 옮겨 적는다 — 큐가 집지 않고 일반 작업도 아니다', async () => {
+    const { integratedLine, parseChecklist, evaluate, taskHold, itemKey } = await import('./work-group.mjs')
+    expect(integratedLine(g({ title: '일반' }))).toBe('- [ ] #5 일반 (통합된 추가 지시)')
+    for (const o of [{ labels: [{ name: 'needs-lee' }] }, { title: '기능 (대표 결정 대기)' }, { body: '(대기: 대표)' }]) {
+      const line = integratedLine(g(o)); expect(line).toContain('(대기: 대표)')
+      const items = parseChecklist(line); expect(evaluate(items).exec.length).toBe(0); expect(evaluate(items).waiting.length).toBe(1)
+      expect(taskHold(g({ number: 41, labels: [{ name: 'work-group' }], body: line }), itemKey(items[0].text))).toContain('대기 중')
+    }
+  })
+})

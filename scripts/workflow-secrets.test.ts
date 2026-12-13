@@ -113,6 +113,8 @@ describe('독립 검증 장치가 워크플로·게이트에 실제로 연결', 
     expect(review).toContain('cp "$RUNNER_TEMP/requirement.md" .claude-out/requirement.md'); expect(review).toContain('요구사항 확인 번호: $code'); expect(review).toContain('[잘림: 이 구역은 앞 $1바이트만 전달됨'); expect(review).toContain('[전달 실패: 이슈 #$n 본문을 받지 못함'); expect(review).toMatch(/작업 그룹\|closes\|fixes\|resolves\|refs/); expect(review).toContain('req_code: ${{ steps.guard.outputs.req_code }}')
     expect(review).not.toMatch(/Bash\(gh (pr view|issue view)/); expect(review).toContain('requirements: unknown'); expect(review).not.toContain('${{ steps.guard.outputs.req_code }}`')
     expect(t.slice(t.indexOf('\n  review-publish:'), t.indexOf('\n  review-gate:'))).toContain('--req-code "$REQ_CODE" --req-complete "$REQ_COMPLETE"')
+    // 작업 큐의 일반 작업 판정: 큐 코드(task-hold)가 정한 값만 게시 단계로 넘어간다(모델이 도는 잡은 이 값을 바꿀 수 없다 — 워크플로 입력)
+    expect(t).toContain('node scripts/work-group.mjs task-hold --repo "$REPO" --issue "$n" --item "$ikey" && normal=true'); expect(t).toContain('-f normal="$normal"'); expect(t).toContain('[ "$NORMAL" = true ] && args+=(--normal true)')
     expect(t).toContain('req_complete=false'); expect(t).toContain('req_complete: ${{ steps.guard.outputs.req_complete }}')
   })
   it('수정은 원래 PR 브랜치에(fix_pr), 큐 PR 본문 항목 키와 그룹 시작 표시 해제가 연결', () => { expect(t).toContain('fix_pr'); expect(t).toContain('--fix-pr'); expect(t).toContain('--item'); expect(t).toContain('work-group.mjs release') })

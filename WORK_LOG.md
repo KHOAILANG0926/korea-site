@@ -1,5 +1,13 @@
 # WORK_LOG (최근 10개만, 장기 이력은 git)
 
+## 2026-12-13 — 작업 큐 초안 자동 Ready(A안: 큐 코드 기록만 근거)
+- 요청: 대표 — 큐 코드가 일반 작업으로 판정·기록한 작업만 자동 Ready / AI가 쓴 본문·댓글·라벨로 권한 부여 금지 / 통합·이동 때 대표 결정 대기 유지 / Ready 전환·병합 직전 재확인 / 메신저 보류 유지 / 불합격 4회 사례를 회귀 시험에.
+- 변경: `scripts/work-group.mjs` `taskHold`(일반 작업 판정 한 곳)·`integratedLine`(통합 때 `(대기: 대표)` 유지)·명령 `task-hold`. `claude-task.yml` 큐 집기 단계가 판정해 `normal` 입력으로 넘김. `scripts/claude-publish.mjs` `queueRecord`(PR에 고정 형식 기록). `scripts/approval-gate.mjs` `queueTask`(기록 읽기 — 큐 봇·같은 브랜치만)·Ready 전환·병합 직전 재확인(`queueHold`).
+- 지운 것/합친 것: 앞선 시도본의 본문 연결 줄 기반 판정(`draftHold`·`linkedNeedsLee`)은 쓰지 않음 — 판정은 `taskHold` 한 곳.
+- 독립 검증(5차) 지적 반영: 기록 위조·보류 소실 경로는 없음으로 확인됨. 지적 3건 — 사람이 초안으로 되돌린 PR을 다시 Ready(→ PR마다 한 번만) / 표현이 다른 대표 대기(→ 줄 단위 한 규칙) / 'Draft' 문장 표현 차이(→ PR+Draft·초안이 한 줄).
+- 검증: vitest 347개(게이트 실행 시험에 불합격 1~5차 사례)·typecheck·build. 실제 작동은 병합 뒤 확인(GITHUB_TOKEN의 Ready 전환 권한 포함).
+- 남은 문제: 기록 없는 기존 큐 초안은 자동 전환하지 않는다(사람이 Ready).
+
 ## 2026-12-13 — 승인 프로세스 정상화 마무리(요구사항 일부 전달 강제 차단·병렬 작업 분리)
 - 요청: 대표 — 대표 결정 대기는 보호하면서 일반 작업 초안 자동 Ready / 요구사항 파일 잘림·누락 시 통과를 코드로 차단 / 세 기준 운영 검증 / 광장·메신저와 작업 분리.
 - 변경: `scripts/claude-publish.mjs` `enforceComplete` + `claude-task.yml` `req_complete`(요구사항 파일이 일부만 전달되면 met → unknown, 통과 아님). CLAUDE.md 8절(병렬 작업 분리·공통 파일 조율). 작업 그룹 #78.
@@ -68,10 +76,3 @@
 - 지운 것/합친 것: 일자리·생활 목록·등록은 Listings 한 곳으로 합침. 골격 코드는 가져오지 않음.
 - 검증: typecheck·test(15)·build·e2e(11/11) 직접 실행. CI·배포는 미확인.
 - 남은 문제: 전용 Supabase(대표 조치), 번역 제공자, TURN, 디자인 원본.
-
-## 2026-12-05 — 1차 구현 지시: 설계 3~5단계
-- 요청: B01~B10 1차 구현 기준 확정, 재사용 구분·연결 구조·블록·데이터 구조 정리 후 구현.
-- 변경: docs/BLUEPRINT.md 신설, CHECKLIST 구현 상태 칸으로 개편, PLAN 0절, 0001 친구 문구 후속 반영.
-- 지운 것/합친 것: 없음 — 논의 내용 삭제·축소 없음.
-- 검증: 문서만. jobi-app 재사용 목록은 읽기 전용 점검.
-- 남은 문제: 전용 DB 결정, 디자인 원본 → 구현 시작 불가.
