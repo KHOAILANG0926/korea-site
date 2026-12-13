@@ -34,7 +34,7 @@ export default function MessageBubble({ auto, m, mine, author, time, readLabel, 
   const meta = (m.meta ?? {}) as Record<string, unknown>
   const body = deleted ? <em className="muted" data-testid="msg-deleted">{t('chat.deleted')}</em>
     : kind === 'text' ? <MessageText text={m.text} messageId={m.id} auto={auto && !mine} same={!!m.lang && m.lang.slice(0, 2) === language.slice(0, 2)} />
-    : kind === 'call' ? <span data-testid="msg-call">{meta.result === 'missed' ? '📵' : '📞'} {meta.mode === 'video' ? t('chat.call.video') : t('chat.call.voice')} · {meta.result === 'missed' ? t('chat.call.missed') : fmtSec(Number(meta.seconds ?? 0))}</span>
+    : kind === 'call' ? <span data-testid="msg-call">{meta.result === 'ended' ? '📞' : '📵'} {meta.mode === 'video' ? t('chat.call.video') : t('chat.call.voice')} · {meta.result === 'missed' ? t('chat.call.missed') : meta.result === 'declined' ? t('chat.call.declinedRecord') : fmtSec(Number(meta.seconds ?? 0))}</span>
     : kind === 'appointment' ? (
       <span className="cm-apt" data-testid="msg-appointment">
         <b>📅 {meta.at ? new Date(String(meta.at)).toLocaleString(language, { dateStyle: 'medium', timeStyle: 'short' }) : ''}</b>
