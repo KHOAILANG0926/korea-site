@@ -1,5 +1,5 @@
-# 수집 입구 서버 설정(1회, 수동 실행): Vercel 운영 환경변수 INGEST_TOKEN(무작위 생성)·INGEST_OWNER_ID(관리자 프로필 id)를 서버에서 직접 넣는다.
-# 값은 어디에도 출력하지 않는다(길이·있음/없음만). 이미 있으면 건드리지 않는다. 열쇠는 기존 Secrets VERCEL_TOKEN 한 곳(vercel-deploy.yml과 같음).
+# 수집 입구 서버 설정(1회, 수동 실행): Vercel 운영 환경변수 INGEST_TOKEN(배포 열쇠로 만든 값 — scripts/ops/ingest-token.mjs)·INGEST_OWNER_ID(관리자 프로필 id)를 서버에서 직접 넣는다.
+# 값은 어디에도 출력하지 않는다(길이·있음/없음만). INGEST_OWNER_ID는 이미 있으면 건드리지 않는다. 열쇠는 기존 Secrets VERCEL_TOKEN 한 곳(vercel-deploy.yml과 같음).
 name: ingest-setup
 on:
   workflow_dispatch:
@@ -40,8 +40,13 @@ jobs:
           get() { grep -E "^$1=" "$f" | head -1 | cut -d= -f2- | tr -d '"'; }
           add() { printf '%s' "$2" | npx --yes vercel@latest env add "$1" production --token "$VERCEL_TOKEN" >/dev/null 2>&1; }
           echo "### 수집 입구 설정" >> "$GITHUB_STEP_SUMMARY"
-          if has INGEST_TOKEN; then echo "- INGEST_TOKEN: 이미 있음(변경 안 함)" >> "$GITHUB_STEP_SUMMARY"
-          else add INGEST_TOKEN "$(openssl rand -hex 32)" && echo "- INGEST_TOKEN: 새로 만들어 넣음(값은 출력하지 않음)" >> "$GITHUB_STEP_SUMMARY" || { echo "::error::INGEST_TOKEN 설정 실패"; exit 1; }; fi
+          # INGEST_TOKEN = 배포 열쇠로 만든 값(scripts/ops/ingest-token.mjs) — Sensitive 변수는 값을 다시 읽을 수 없어, 보내는 워크플로(ingest-send)가 같은 값을 다시 만들 수 있게 맞춘다. 있으면 값만 갱신(삭제 없음), 없으면 추가.
+          tok=$(node scripts/ops/ingest-token.mjs); echo "::add-mask::$tok"
+          api="https://api.vercel.com"
+          eid=$(curl -sS -H "Authorization: Bearer $VERCEL_TOKEN" "$api/v10/projects/korea-site/env?teamId=$VERCEL_ORG_ID" | jq -r '[.envs[]? | select(.key=="INGEST_TOKEN" and (.target|index("production")))][0].id // empty')
+          if [ -n "$eid" ]; then code=$(jq -n --arg v "$tok" '{value:$v}' | curl -sS -o /dev/null -w '%{http_code}' -X PATCH -H "Authorization: Bearer $VERCEL_TOKEN" -H 'content-type: application/json' --data @- "$api/v9/projects/korea-site/env/$eid?teamId=$VERCEL_ORG_ID" || echo 000); how="값 갱신"
+          else code=$(jq -n --arg v "$tok" '{key:"INGEST_TOKEN",value:$v,type:"sensitive",target:["production"]}' | curl -sS -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $VERCEL_TOKEN" -H 'content-type: application/json' --data @- "$api/v10/projects/korea-site/env?teamId=$VERCEL_ORG_ID" || echo 000); how="새로 추가"; fi
+          case "$code" in 200|201) echo "- INGEST_TOKEN: $how(배포 열쇠로 만든 값, 값은 출력하지 않음)" >> "$GITHUB_STEP_SUMMARY";; *) echo "::error::INGEST_TOKEN 설정 실패(HTTP $code)"; exit 1;; esac
           # 서버 키 점검(값은 출력하지 않음 — 길이·정리 필요 여부·조회 결과 코드만). Vercel 값 끝에 \n·공백이 붙으면 'Invalid API key'가 난다(전례: 키 끝 줄바꿈 → 웹소켓 401).
           url=$(get VITE_SUPABASE_URL); raw=$(get SUPABASE_SERVICE_ROLE_KEY)
           clean=$(printf '%s' "$raw" | sed -e 's/\\n$//' -e 's/\\r$//' | tr -d '[:space:]')

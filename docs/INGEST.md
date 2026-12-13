@@ -17,10 +17,10 @@
 결과: `받음 N건 → 등록 N건(공개 N·숨김 N), 제외 {이유: 건수}` 한 줄. 열쇠는 파일·저장소에 적지 않고 실행할 때만 환경변수로 준다.
 
 ## 실행(GitHub Actions — 열쇠를 아는 사람이 없어도 됨)
-`scripts/crawl/items/<이름>.json`(위 항목 모양의 배열)을 master에 넣고 `ingest-send` 워크플로를 수동 실행(입력 `name` = 파일 이름)한다. 워크플로가 Vercel 운영 변수 `INGEST_TOKEN` 한 건만 읽어 같은 `send.mjs`로 보낸다(값은 출력하지 않음). 결과 한 줄은 실행 요약에 남는다.
+`scripts/crawl/items/<이름>.json`(위 항목 모양의 배열)을 master에 넣고 `ingest-send` 워크플로를 수동 실행(입력 `name` = 파일 이름)한다. 수집 열쇠는 `ingest-setup`이 배포 열쇠로 만든 값(`scripts/ops/ingest-token.mjs`)이라 워크플로가 같은 값을 다시 만들어 같은 `send.mjs`로 보낸다(Vercel Sensitive 변수는 값을 읽을 수 없어 이 방식, 값은 출력하지 않음). 401이면 `ingest-setup` 실행 → 재배포가 먼저다. 결과 한 줄은 실행 요약에 남는다.
 
 ## 대표님 설정(1회)
-Vercel korea-site 프로젝트 환경변수(Production)에 2개 추가: `INGEST_TOKEN`(아무도 모르는 긴 임의 문자열), `INGEST_OWNER_ID`(등록자로 쓸 관리자 프로필 id). `SUPABASE_SERVICE_ROLE_KEY`는 이미 있음. 막고 싶으면 `INGEST_TOKEN`만 바꾸면 된다.
+`ingest-setup` 워크플로를 한 번 실행한다(입력 `owner_id` = 관리자 프로필 id) → 재배포. Vercel 운영 변수 `INGEST_TOKEN`(배포 열쇠로 만든 값 — 사람이 알 필요 없음)·`INGEST_OWNER_ID`가 들어간다. `SUPABASE_SERVICE_ROLE_KEY`는 이미 있음. 노트북에서 직접 보내려면 대표가 Vercel의 `INGEST_TOKEN`을 원하는 값으로 바꾸면 되지만, 그러면 `ingest-send`는 401이 된다(둘 중 하나만).
 
 ## 등록 상태
 수집 글은 입구에서 한 번에 처리한다: ① 판독(`api/_lib/read.js`: 회사·주소·급여, 수집기가 넘긴 값이 우선, 못 읽으면 비움) ② 위치 확인(`api/_lib/geocode.js`, 회원 화면 `api/geocode.js`와 공용, Google 건물·업체·번지 수준만) ③ 공개 판정: 회사·급여·연락처가 있고 주소가 좌표로 확인된 글만 **공개**, 아니면 **숨김**+이유(`attrs.review`: no_company·no_price·no_address·location_not_found 등). 숨긴 글은 관리자 화면 복구로만 공개한다. 판독은 규칙 기반이라 한국어 글머리표(`회사명:`·`근무지:`·`월급`)만 읽는다(AI 판독은 후속, 키·비용 결정 필요).

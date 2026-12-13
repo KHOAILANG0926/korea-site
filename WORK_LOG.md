@@ -1,5 +1,12 @@
 # WORK_LOG (최근 10개만, 장기 이력은 git)
 
+## 2026-12-13 — 수집 열쇠를 배포 열쇠에서 다시 만들 수 있게 (그룹 #41)
+- 요청: PR #64 병합 뒤 `ingest-send` 실행(49054104569)이 실패 — Vercel 운영 변수 INGEST_TOKEN이 Sensitive라 값을 읽지 못함 [직접 확인 — 실행 로그].
+- 변경: `scripts/ops/ingest-token.mjs`(배포 열쇠로 고정 글자를 서명한 값, 한 곳). `ingest-setup.yml`이 그 값으로 INGEST_TOKEN을 맞추고(있으면 값만 갱신, 삭제 없음), `ingest-send.yml`은 Vercel에서 읽지 않고 같은 값을 다시 만든다.
+- 지운 것/합친 것: `ingest-send`의 Vercel 변수 조회 단계·`ingest-setup`의 무작위 생성(`openssl rand`)을 지움 — 열쇠 만드는 곳이 한 곳으로 합쳐짐.
+- 검증: vitest·typecheck·build. 실제 동작은 병합 뒤 `ingest-setup` → 재배포 → `ingest-send` 순서로 확인.
+- 남은 문제: 배포 열쇠(VERCEL_TOKEN)를 바꾸면 `ingest-setup` 재실행·재배포 필요.
+
 ## 2026-12-12 — 수집 항목 보내기 워크플로 + 실제 공고 1건 (그룹 #41)
 - 요청: 공고 원문을 직접 확보해 /api/ingest 등록·공개 판정 검증까지 진행(대표 12-12).
 - 변경: `.github/workflows/ingest-send.yml`(수동 실행, master 전용 — Vercel 운영 변수 INGEST_TOKEN 한 건만 읽어 기존 `send.mjs`로 보냄, 값 출력 없음), `send.mjs` 결과 줄에 공개·숨김 건수, 항목 파일 `scripts/crawl/items/work24-k130232612120001.json`(고용24 공개 공고, 원문 주소 없음), `docs/INGEST.md`.
@@ -65,10 +72,3 @@
 - 지운 것/합친 것: 없음 — 새 결정 기록.
 - 검증: 코드 없음(문서만).
 - 남은 문제: Lee 승인, 1단계 화면 글 모형.
-
-## 2026-11-10 — 저장소 시작
-- 요청: 한국 사이트 프로젝트를 jobi-app과 같은 방식으로 시작(일자리 규칙 제외).
-- 변경: CLAUDE.md(공통 규칙 한 곳), AGENTS.md(Codex 검사 기준), HANDOFF.md, WORK_LOG.md, PR 양식, CODEOWNERS, .gitignore.
-- 지운 것/합친 것: jobi-app은 같은 규칙이 CLAUDE.md·AGENTS.md에 중복 → 여기서는 CLAUDE.md 한 곳으로 합침. CHATGPT_HANDOFF.md → HANDOFF.md(작업자 이름 제거).
-- 검증: 코드 없음(문서만).
-- 남은 문제: 앱 뼈대, 자동화, Supabase 결정.
