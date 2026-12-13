@@ -65,7 +65,7 @@ export default function ListingBoard({ kinds, basePath, titleKey, variant }: { k
             <span className="jb-co">{kindName(l.kind)} · {ago(l.createdAt, language)}</span>
             <b className="jb-title">{l.title}</b>
             <span className="jb-loc">{[l.city, l.km !== null ? distanceLabel(l.km) : ''].filter(Boolean).join(' · ') || '\u00a0'}</span>
-            <em className="jb-pay"><WageText l={l} rates={rates} fallback={l.price} /></em>
+            <em className="jb-pay"><WageText l={l} rates={rates} fallback={l.price} text={kindOf(l.kind)?.fields?.some((f) => f.key === 'wage') ? l.price : undefined} /></em>
           </Link>
         </li>
       ))}</ul>

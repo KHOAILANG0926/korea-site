@@ -39,7 +39,7 @@ export default function ListingDetail({ basePath }: { basePath: string }) {
       {x.imageUrl && <img className="hero" src={x.imageUrl} alt="" />}
       <h2 data-testid="detail-title">{title}</h2>
       <p className="muted">{t(kind?.labelKey ?? x.kind)} · {x.city}{x.price ? ` · ${x.price}` : ''}</p>
-      {kind?.fields?.some((f) => f.key === 'wage') && <p data-testid="detail-wage"><WageText l={x} rates={rates} detail /></p>}
+      {kind?.fields?.some((f) => f.key === 'wage') && <p data-testid="detail-wage"><WageText l={x} rates={rates} detail text={x.price} /></p>}
       {kind?.fields?.filter((f) => !WAGE_KEYS.includes(f.key)).map((f) => (x.attrs[f.key] ?? '') !== '' && <p key={f.key} data-testid="detail-attr"><b>{t(f.labelKey)}</b> {f.type === 'select' ? t(`${f.labelKey}.${String(x.attrs[f.key])}`) : String(x.attrs[f.key])}</p>)}
       {x.address && <p data-testid="detail-address">📍 {x.address}</p>}
       {validCoord(x.lat, x.lng) && <>
