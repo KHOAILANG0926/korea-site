@@ -20,6 +20,8 @@ const ONLINE_MS = 2 * 60 * 1000
 function toMember(r: Row): Member {
   return { id: r.id, nickname: r.nickname, country: r.country, language: r.language, bio: r.bio ?? '', nationality: r.nationality ?? undefined, avatarUrl: r.avatar_url ?? null, phone: r.phone ?? undefined, termsAcceptedAt: r.terms_accepted_at ? t(r.terms_accepted_at) : null, marketingOptIn: !!r.marketing_opt_in, seeker: r.seeker ?? null, business: r.business ?? null, role: r.role === 'admin' ? 'admin' : 'user', createdAt: t(r.created_at), lastSeen: t(r.last_seen) }
 }
+/** 다른 회원도 읽을 수 있는 프로필 칸(#89 — 전화·약관·수신 동의는 본인 전용 함수로만). */
+const PROFILE_COLS = 'id,nickname,country,language,bio,seeker,business,role,last_seen,created_at,nationality,avatar_url'
 const toChar = (r: Row): Character => ({ memberId: r.member_id, name: r.name, age: r.age, gender: r.gender, city: r.city ?? '', updatedAt: t(r.updated_at) })
 const toListing = (r: Row): Listing => ({ id: r.id, kind: r.kind, ownerId: r.owner_id, title: r.title, desc: r.description ?? '', price: r.price ?? '', city: r.city ?? '', country: r.country ?? '', attrs: r.attrs ?? {}, imageUrl: r.image_url ?? null, address: r.address ?? '', lat: r.lat ?? null, lng: r.lng ?? null, hidden: !!r.hidden, createdAt: t(r.created_at) })
 const toMessage = (r: Row): Message => ({ id: String(r.id), threadId: r.thread_id, senderId: r.sender_id, text: r.body, lang: r.lang, createdAt: t(r.created_at) })
@@ -87,7 +89,7 @@ export function createSupabaseRepo(rawUrl: string, rawKey: string): Repo {
   const myLang = async () => { const { data } = await sb.from('profiles').select('language').eq('id', await uid()).maybeSingle(); return (data?.language as string) ?? 'ko' }
   const members = async (ids: string[]): Promise<Map<string, Member>> => {
     const map = new Map<string, Member>(); if (!ids.length) return map
-    const { data, error } = await sb.from('profiles').select('*').in('id', [...new Set(ids)]); fail(error)
+    const { data, error } = await sb.from('profiles').select(PROFILE_COLS).in('id', [...new Set(ids)]); fail(error)
     for (const r of data ?? []) map.set(r.id, toMember(r)); return map
   }
   // 정지 정보: member_suspensions는 본인·관리자만 읽는다. 표가 아직 없거나 권한이 없으면 정지 없음으로 본다.
@@ -179,7 +181,7 @@ export function createSupabaseRepo(rawUrl: string, rawKey: string): Repo {
         return back
       },
     },
-    async me() { const { data } = await sb.auth.getSession(); const id = data.session?.user.id; if (!id) return null; await flushPendingAvatar(); const r = await sb.from('profiles').select('*').eq('id', id).maybeSingle(); fail(r.error); return r.data ? (await withSuspensions([toMember(r.data)]))[0] : null },
+    async me() { const { data } = await sb.auth.getSession(); const id = data.session?.user.id; if (!id) return null; await flushPendingAvatar(); const [r, own] = await Promise.all([sb.from('profiles').select(PROFILE_COLS).eq('id', id).maybeSingle(), sb.rpc('my_private_profile').maybeSingle()]); fail(r.error); fail(own.error); return r.data ? (await withSuspensions([toMember({ ...(r.data as Row), ...((own.data as Row | null) ?? {}) })]))[0] : null },
     async member(id) { return (await members([id])).get(id) ?? null },
     async updateProfile(p) {
       const patch: Row = {}; const col: Record<string, string> = { avatarUrl: 'avatar_url', acceptTerms: 'terms_accepted_at', marketingOptIn: 'marketing_opt_in' }
@@ -311,7 +313,7 @@ export function createSupabaseRepo(rawUrl: string, rawKey: string): Repo {
     async adminResolveReport(id) { await mutate(() => sb.from('reports').update({ status: 'resolved' }).eq('id', id)) },
     async adminListings() { const { data, error } = await sb.from('listings').select('*').order('created_at', { ascending: false }).limit(200); fail(error); return (data ?? []).map(toListing) },
     async adminMembers() {
-      const { data, error } = await sb.from('profiles').select('*').order('created_at', { ascending: false }).limit(200); fail(error)
+      const { data, error } = await sb.from('profiles').select(PROFILE_COLS).order('created_at', { ascending: false }).limit(200); fail(error)
       return withSuspensions((data ?? []).map(toMember))
     },
     async adminSetRole(id, role) { await rpc('admin_set_role', { target: id, new_role: role }) },
