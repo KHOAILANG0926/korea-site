@@ -55,7 +55,7 @@ describe('api/translate', () => {
     expect(p.trim().endsWith('<translate>\n그거 내일 돼요?\n</translate>')).toBe(true)
     // 사용량: AI 호출 1건(토큰·비용)
     const use = JSON.parse((f.mock.calls.find((c) => String(c[0]).includes('rpc/record_translation_usage')) as any)[1].body)
-    expect(use).toMatchObject({ mdl: 'claude-haiku-5-5', kind: 'ai', in_tok: 120, out_tok: 15 }); expect(use.cost).toBeCloseTo((120 * 0.1 + 15 * 0.5) / 1e6)
+    expect(use).toMatchObject({ mdl: 'claude-sonnet-5-5', kind: 'ai', in_tok: 120, out_tok: 15 }); expect(use.cost).toBeCloseTo((120 * 2 + 15 * 10) / 1e6)
   })
   it('저장된 번역을 돌려줄 때는 AI를 부르지 않고 재사용 1건을 센다', async () => {
     vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 's')

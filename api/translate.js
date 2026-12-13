@@ -5,7 +5,7 @@ import { callTranslateAi, costUsd, providerOf } from './_lib/translateAi.js'
 const LANGS = { ko: 'Korean', vi: 'Vietnamese', en: 'English' }
 const MAX_CHARS = 2000
 const AI_TIMEOUT_MS = 25000 // DB 신청 유효 시간(120초)보다 훨씬 짧게: 이어받는 시점에 앞 요청은 이미 끝났다
-const MODEL = process.env.TRANSLATE_MODEL || 'claude-haiku-5-5'
+const MODEL = process.env.TRANSLATE_MODEL || 'claude-sonnet-5-5' // 운영 후보(대표 2026-12-13): 이용자가 생기면 품질·비용 검토
 
 // 대화 번역 지시문(#65 05 문맥·존댓말·은어): 채팅 말투를 살리되, 한국어는 처음 보는 사람 사이의 기본 높임(해요체),
 // 베트남어는 상대를 낮추지 않는 정중한 표현으로. 은어·줄임말·오타는 뜻을 풀어 자연스럽게 옮긴다.

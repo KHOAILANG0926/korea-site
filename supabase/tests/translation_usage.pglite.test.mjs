@@ -16,7 +16,7 @@ grant usage on schema public to anon, authenticated, service_role;
 `)
 await db.exec(read('20261207000000_platform_core.sql'))
 await db.exec('alter default privileges in schema public grant all on tables to anon, authenticated')
-await db.exec(read('20261219000000_translation_usage.sql'))
+await db.exec(read('20261219000100_translation_usage.sql'))
 await db.exec(readFileSync(new URL('./translation_usage_production_check.sql', import.meta.url), 'utf8'))
 await db.exec(`insert into auth.users(id,email) values ('${A}','a@example.com'),('${ADM}','admin@example.com'); update public.profiles set role='admin' where id='${ADM}';`)
 
