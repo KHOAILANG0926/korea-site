@@ -8,7 +8,7 @@ export function distanceKm(a: Coord, b: Coord): number {
   const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLng / 2) ** 2
   return 2 * 6371 * Math.asin(Math.min(1, Math.sqrt(h)))
 }
-export const distanceLabel = (km: number): string => (km < 1 ? `${Math.max(10, Math.round(km * 100) * 10)}m` : km < 10 ? `${km.toFixed(1)}km` : `${Math.round(km)}km`)
+export const distanceLabel = (km: number): string => (km < 1 ? `${Math.max(10, Math.round(km * 100) * 10)}m` : km < 9.95 ? `${km.toFixed(1)}km` : `${Math.round(km)}km`)
 
 /** 좌표가 있는 글을 기준점에서 가까운 순으로(좌표 없는 글은 뒤). */
 export function sortByDistance<T extends { lat?: number | null; lng?: number | null }>(items: T[], from: Coord): (T & { km: number | null })[] {
