@@ -9,9 +9,9 @@ const ROOT = resolve(__dirname, '..')
 const SHA1 = '1'.repeat(40), SHA2 = '2'.repeat(40)
 type Call = { m: string; p: string; b: Record<string, unknown> }
 let srv: Server, port = 0
-const st = { sha: SHA1, comments: [] as { id: number; created_at: string; user: { login: string }; body: string }[], runs: [] as unknown[], group: { number: 41, body: '- [x] 완료', labels: [{ name: 'work-group' }] }, calls: [] as Call[], nextId: 100, files: [] as unknown[], reviews: [] as unknown[], jobs: [] as unknown[] }
+const st = { sha: SHA1, comments: [] as { id: number; created_at: string; user: { login: string }; body: string }[], runs: [] as unknown[], group: { number: 41, body: '- [x] 완료', labels: [{ name: 'work-group' }] }, calls: [] as Call[], nextId: 100, files: [] as unknown[], reviews: [] as unknown[], jobs: [] as unknown[], mergeable: null as boolean | null, mergeFail: '', draft: false }
 const DOC = [{ filename: 'CLAUDE.md', status: 'modified', patch: '@@ -1 +1 @@\n-a\n+b' }]
-const reset = () => { st.sha = SHA1; st.comments = []; st.runs = []; st.group.body = '- [x] 완료'; st.group.labels = [{ name: 'work-group' }]; st.calls = []; st.files = DOC; st.reviews = []; st.jobs = [] }
+const reset = () => { st.sha = SHA1; st.comments = []; st.runs = []; st.group.body = '- [x] 완료'; st.group.labels = [{ name: 'work-group' }]; st.calls = []; st.files = DOC; st.reviews = []; st.jobs = []; st.mergeable = null; st.mergeFail = ''; st.draft = false }
 
 beforeAll(async () => {
   srv = createServer((req, res) => {
@@ -19,10 +19,10 @@ beforeAll(async () => {
       const u = new URL(req.url ?? '/', 'http://x'); const p = u.pathname.replace('/repos/o/r', ''); const m = req.method ?? 'GET'; const b = raw ? JSON.parse(raw) : {}
       const send = (o: unknown, code = 200) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(o)) }
       if (m !== 'GET') st.calls.push({ m, p, b })
-      if (m === 'GET' && p === '/pulls/7') return send({ number: 7, state: 'open', draft: false, user: { login: 'viecganban-bot' }, head: { sha: st.sha }, labels: [], body: '- 작업 그룹: #41', title: 't' })
+      if (m === 'GET' && p === '/pulls/7') return send({ number: 7, state: 'open', draft: st.draft, user: { login: 'viecganban-bot' }, head: { sha: st.sha }, labels: [], body: '- 작업 그룹: #41', title: 't', mergeable: st.mergeable })
       if (m === 'GET' && p === '/pulls/7/files') return send(st.files)
       if (m === 'GET' && p === '/pulls/7/reviews') return send(st.reviews)
-      if (m === 'PUT' && p === '/pulls/7/merge') return send({ merged: true, sha: st.sha })
+      if (m === 'PUT' && p === '/pulls/7/merge') return st.mergeFail ? send({ message: st.mergeFail }, 405) : send({ merged: true, sha: st.sha })
       if (m === 'GET' && p === '/pulls/7/comments') return send([])
       if (m === 'GET' && p.startsWith('/commits/')) return send({ check_runs: [{ name: 'checks', status: 'completed', conclusion: 'success' }, { name: 'deploy', status: 'completed', conclusion: 'success' }] })
       if (m === 'GET' && p === '/issues/7/comments') return send(st.comments)
@@ -40,7 +40,7 @@ beforeAll(async () => {
 })
 afterAll(() => { srv.close() })
 
-const gate = () => new Promise<{ out: string; calls: Call[] }>((done) => { st.calls = []; execFile(process.execPath, ['scripts/approval-gate.mjs', '7'], { cwd: ROOT, env: { ...process.env, GH_API: `http://127.0.0.1:${port}`, GITHUB_REPOSITORY: 'o/r', GITHUB_TOKEN: 't', WG_GH: 'false' } }, (_e, so, se) => done({ out: so + se, calls: [...st.calls] })) })   // 비동기 실행(같은 프로세스의 가짜 서버가 응답해야 함)
+const gate = () => new Promise<{ out: string; calls: Call[] }>((done) => { st.calls = []; execFile(process.execPath, ['scripts/approval-gate.mjs', '7'], { cwd: ROOT, env: { ...process.env, GH_API: `http://127.0.0.1:${port}`, GITHUB_REPOSITORY: 'o/r', GITHUB_TOKEN: 't', WG_GH: 'false', GATE_MERGE_RETRY_MS: '0' } }, (_e, so, se) => done({ out: so + se, calls: [...st.calls] })) })   // 비동기 실행(같은 프로세스의 가짜 서버가 응답해야 함)
 const review = (sha: string, findings: number, req: string) => st.comments.push({ id: st.nextId++, created_at: new Date().toISOString(), user: { login: 'claude[bot]' }, body: `<!-- claude-fallback-review -->\nsha: ${sha}\nfindings: ${findings}\nrequirements: ${req}\n본문` })
 const posted = (calls: Call[], needle: string) => calls.filter((c) => c.m === 'POST' && c.p === '/issues/7/comments' && JSON.stringify(c.b).includes(needle))
 
@@ -118,5 +118,45 @@ describe('승인 게이트 실행: 검증 실행이 결과 없이 끝났는데 �
     st.jobs = [{ name: 'review', status: 'in_progress', conclusion: null }, { name: 'review-publish', status: 'queued', conclusion: null }]
     const b = await gate()
     expect(posted(b.calls, 'review-requested').length).toBe(0); expect(b.calls.filter((c) => c.p.endsWith('/dispatches')).length).toBe(0)
+  })
+})
+
+describe('승인 게이트 실행: 승인 프로세스 정상화(대표 2026-12-13 완료 기준 세 가지)', () => {
+  const approve = () => { st.reviews = [{ user: { login: 'KHOAILANG0926' }, state: 'APPROVED', commit_id: st.sha, submitted_at: new Date().toISOString() }] }
+  const status = (calls: Call[]) => calls.filter((c) => c.m === 'POST' && c.p.startsWith('/statuses/')).map((c) => c.b as { state: string; description: string })
+  it('② 검증을 마친 뒤 요청: 초안(고치는 중) PR에는 독립 검증을 요청하지 않고, Ready가 된 커밋에만 한 번 요청한다', async () => {
+    reset(); st.draft = true
+    const a = await gate(); expect(posted(a.calls, 'review-requested').length).toBe(0); expect(a.calls.filter((c) => c.p.endsWith('/dispatches')).length).toBe(0)
+    st.sha = SHA2; const b = await gate(); expect(posted(b.calls, 'review-requested').length).toBe(0)   // 초안에 커밋이 더 쌓여도 검증 비용 없음
+    st.draft = false; const c = await gate(); expect(posted(c.calls, 'review-requested:' + SHA2 + ':1').length).toBe(1)
+  })
+  it('② 승인 시점: master와 충돌한 PR에는 독립 검증도 승인 요청도 나가지 않고, 충돌이 풀리면 그때 나간다', async () => {
+    reset(); st.mergeable = false
+    const a = await gate()
+    expect(a.out).toContain('충돌'); expect(posted(a.calls, 'review-requested').length).toBe(0); expect(a.calls.filter((c) => c.p.endsWith('/dispatches')).length).toBe(0)
+    review(SHA1, 0, 'met')
+    const b = await gate(); expect(posted(b.calls, 'Lee Approve 필요').length).toBe(0); expect(status(b.calls).at(-1)?.state).toBe('failure')
+    st.mergeable = true
+    const c = await gate(); expect(posted(c.calls, 'Lee Approve 필요').length).toBe(1)
+  })
+  it('② 반복 승인 방지: 승인 요청 글이 승인 1회로 이어지는 것을 밝히고, 승인 뒤 병합이 보류되면 다시 승인하라고 하지 않고 다음 판정에서 스스로 병합한다', async () => {
+    reset(); review(SHA1, 0, 'met')
+    const a = await gate()
+    expect(JSON.stringify(posted(a.calls, 'Lee Approve 필요')[0].b)).toContain('승인 1회로 이어지는 것(추가 승인 없음): 병합 → vercel-deploy 자동 시작 → 작업 그룹의 다음 항목 재개')
+    approve(); st.mergeFail = 'Base branch was modified. Review and try the merge again.'
+    const b = await gate()
+    expect(b.out).toContain('병합 보류'); expect(status(b.calls).at(-1)).toMatchObject({ state: 'pending' }); expect(status(b.calls).at(-1)?.description).toContain('다시 승인 불필요')
+    expect(posted(b.calls, 'Lee Approve 필요').length).toBe(0); expect(b.calls.filter((c) => c.p.endsWith('/dispatches')).length).toBe(0)
+    expect(b.calls.filter((c) => c.m === 'PUT' && c.p === '/pulls/7/merge').length).toBe(2)   // 같은 실행에서 한 번만 더
+    st.mergeFail = ''
+    const c = await gate()   // 같은 승인 그대로(새 승인 없음)
+    expect(c.out).toContain('병합됨'); expect(posted(c.calls, 'Lee Approve 필요').length).toBe(0)
+  })
+  it('③ 승인 이후 자동 재개: 병합되면 배포·DB 적용을 사람 없이 시작하고 무엇을 시작했는지 PR에 한 번 남긴다(작업 그룹 대기 항목 풀기는 work-group 시험)', async () => {
+    reset(); st.files = [...DOC, { filename: 'supabase/migrations/20990101000000_x.sql', status: 'added', patch: '@@ -0,0 +1 @@\n+select 1;' }]; review(SHA1, 0, 'met'); approve()
+    const a = await gate()
+    expect(a.calls.filter((c) => c.p.endsWith('/dispatches')).map((c) => c.p.replace('/actions/workflows/', '').replace('/dispatches', ''))).toEqual(['vercel-deploy.yml', 'migrations-apply.yml'])
+    const note = posted(a.calls, 'approval-gate-merged'); expect(note.length).toBe(1); expect(JSON.stringify(note[0].b)).toContain('자동 시작: vercel-deploy · migrations-apply')
+    expect(a.out).toContain('병합됨')
   })
 })

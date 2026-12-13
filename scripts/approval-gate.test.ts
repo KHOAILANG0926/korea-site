@@ -196,3 +196,25 @@ describe('검증 실행이 끝났는지: 게이트를 부르는 잡이 같은 �
     expect(reviewRequestPlan({ comments: [mark(1, '2026-12-12T00:00:00Z'), mark(2, '2026-12-12T00:10:00Z')], runs: [second], sha: SHA })).toEqual({ action: 'blocked', attempt: 2, cause: 'failure/skipped' })
   })
 })
+
+describe('승인 프로세스 정상화(Lee 2026-12-13): 승인 시점', () => {
+  const green = { checks: 'success', deploy: 'success' }
+  const doc = [file('CLAUDE.md', ['규칙'])]
+  it('master와 충돌한 승인 대상 PR은 검증을 통과해도 승인 요청을 하지 않는다(충돌을 풀면 커밋이 바뀌어 재승인이 되므로)', () => {
+    const d = rawDecide({ files: doc, checks: green, ctx: ctx(), review: PASS, conflict: true })
+    expect(d.needsLee).toBe(true); expect(d.askLee).toBe(false); expect(d.state).toBe('failure'); expect(d.text).toContain('충돌'); expect(d.mergeable).toBe(false)
+    expect(rawDecide({ files: doc, checks: green, ctx: ctx(), review: PASS }).askLee).toBe(true)   // 충돌이 없으면 기존대로
+  })
+  it('충돌은 승인 판정 기준을 바꾸지 않는다(승인 필요 여부·금지 패턴·판정 대기는 그대로)', () => {
+    expect(rawDecide({ files: [file('docs/INGEST.md', ['a'])], checks: green, ctx: ctx(), review: PASS, conflict: true }).needsLee).toBe(false)
+    expect(rawDecide({ files: [file('.github/workflows/x.yml', ['curl /env?decrypt=true'])], checks: green, ctx: ctx(), review: PASS, conflict: true }).text).toContain('금지 패턴')
+  })
+})
+
+describe('독립 검증: 요구사항을 확인하지 못한 결과는 통과가 아니다(대표 2026-12-13, PR #72 검증 사례)', () => {
+  it('requirements: unknown → fail(승인 요청·병합 없음)', () => {
+    const r = independentReview({ comments: [rec('a'.repeat(40), 0, 'unknown')], headSha: 'a'.repeat(40) })
+    expect(r.status).toBe('fail'); expect(r.why).toContain('확인하지 못함')
+    expect(rawDecide({ files: [file('CLAUDE.md', ['규칙'])], checks: { checks: 'success', deploy: 'success' }, ctx: ctx(), review: r }).askLee).toBe(false)
+  })
+})

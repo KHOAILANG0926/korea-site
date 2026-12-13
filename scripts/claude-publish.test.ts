@@ -91,12 +91,24 @@ describe('게시 단계 전체 흐름(dry-run)', () => {
 describe('독립 검증 결과 게시 형식(review 모드)', () => {
   const sha = 'c'.repeat(40)
   const ok = `<!-- claude-fallback-review -->\nsha: ${sha}\nfindings: 0\nrequirements: met\n지적 없음`
-  it('정상 형식 통과', () => expect(checkReviewText(ok, sha)).toBe(''))
+  const code = '0123456789ab'
+  const okRead = ok.replace('requirements: met\n', `requirements: met\nrequirements-read: ${code}\n`)
+  it('정상 형식 통과(요구사항 확인 번호가 맞을 때만 met)', () => expect(checkReviewText(okRead, sha, [], code)).toBe(''))
+  it('요구사항을 읽지 못한 검증관은 충족(met)을 게시할 수 없다 — 번호 없음·다름·추정 모두 거절', () => {
+    expect(checkReviewText(ok, sha, [], code)).toContain('확인 번호')                                   // 5줄 없음(2026-12-13 PR #72: 설명을 못 읽고 변경 내용에서 추정해 met)
+    expect(checkReviewText(okRead.replace(code, 'ffffffffffff'), sha, [], code)).toContain('확인 번호')   // 다른 번호
+    expect(checkReviewText(okRead.replace(code, 'none'), sha, [], code)).toContain('확인 번호')
+    expect(checkReviewText(okRead, sha, [], '')).toContain('확인 번호')                                   // 워크플로가 번호를 넘기지 못한 경우도 통과 아님
+  })
+  it('확인하지 못함(unknown)·미충족(unmet)은 번호 없이도 게시된다(통과가 아니므로 사유가 PR에 보이게)', () => {
+    expect(checkReviewText(ok.replace('requirements: met', 'requirements: unknown\nrequirements-read: none'), sha, [], code)).toBe('')
+    expect(checkReviewText(ok.replace('requirements: met', 'requirements: unmet'), sha, [], code)).toBe('')
+  })
   it('다른 커밋·형식 오류·@언급·표시 없음은 거절', () => {
     expect(checkReviewText(ok, 'd'.repeat(40))).toContain('sha')
     expect(checkReviewText(ok.replace('requirements: met\n', ''), sha)).toContain('requirements')
     expect(checkReviewText(ok.replace('findings: 0', 'findings: x'), sha)).toContain('findings')
-    expect(checkReviewText(`${ok}\n@someone 확인`, sha)).toContain('@')
+    expect(checkReviewText(`${okRead}\n@someone 확인`, sha, [], code)).toContain('@')
     expect(checkReviewText('지적 없음', sha)).toContain('첫 줄')
   })
 })

@@ -109,6 +109,10 @@ describe('독립 검증 장치가 워크플로·게이트에 실제로 연결', 
   it('비공개 저장소: PR 커밋은 인증 있는 checkout으로 받고(인증 없는 git fetch 금지), 검증 기준 규정은 master 사본', () => {
     const review = t.slice(t.indexOf('\n  review:'), t.indexOf('\n  review-publish:'))
     expect(review).not.toMatch(/git fetch[^\n]*head_sha/); expect(review).toMatch(/uses: actions\/checkout@v4\n\s+with:\n\s+ref: \$\{\{ steps\.guard\.outputs\.head_sha \}\}/); expect(review).toContain('master-CLAUDE.md')
+    // 최초 요구사항 전달(대표 2026-12-13): 검증관이 쓸 수 없는 gh pr view·gh issue view에 기대지 않고 파일로 넘기며, 확인 번호를 게시 단계가 대조한다.
+    expect(review).toContain('cp "$RUNNER_TEMP/requirement.md" .claude-out/requirement.md'); expect(review).toContain('요구사항 확인 번호: $code'); expect(review).toContain('[잘림: 이 구역은 앞 $1바이트만 전달됨'); expect(review).toContain('[전달 실패: 이슈 #$n 본문을 받지 못함'); expect(review).toMatch(/작업 그룹\|closes\|fixes\|resolves\|refs/); expect(review).toContain('req_code: ${{ steps.guard.outputs.req_code }}')
+    expect(review).not.toMatch(/Bash\(gh (pr view|issue view)/); expect(review).toContain('requirements: unknown'); expect(review).not.toContain('${{ steps.guard.outputs.req_code }}`')
+    expect(t.slice(t.indexOf('\n  review-publish:'), t.indexOf('\n  review-gate:'))).toContain('--req-code "$REQ_CODE"')
   })
   it('수정은 원래 PR 브랜치에(fix_pr), 큐 PR 본문 항목 키와 그룹 시작 표시 해제가 연결', () => { expect(t).toContain('fix_pr'); expect(t).toContain('--fix-pr'); expect(t).toContain('--item'); expect(t).toContain('work-group.mjs release') })
   it('큐 작업: master 체크아웃 → 기준 사본 보관 → (수정이면) PR 끝 커밋 체크아웃 순서, 게시 잡은 인증 checkout(git fetch·worktree 없음)', () => {
