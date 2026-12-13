@@ -308,8 +308,7 @@ export function pickable(repo, number) {
     const d = splitDecision(issue, groups)
     if (d.action === 'integrate') {
       const g = get(`repos/${repo}/issues/${d.group}`)
-      // 대표 결정 대기(needs-lee) 이슈는 통합돼도 막힌 항목으로 남긴다 — 라벨이 사라져 일반 실행 항목이 되면 큐가 대표 결정 없이 작업·병합까지 간다.
-      const body = `${g.body ?? ''}\n- [ ] #${number} ${issue.title} (통합된 추가 지시)${names(issue).includes('needs-lee') ? ' (대기: 대표)' : ''}\n`
+      const body = `${g.body ?? ''}\n- [ ] #${number} ${issue.title} (통합된 추가 지시)\n`
       call('PATCH', `repos/${repo}/issues/${d.group}`, { body })
       call('POST', `repos/${repo}/issues/${number}/comments`, { body: `같은 목적의 작업이라 작업 그룹 #${d.group}의 체크리스트에 통합했습니다(따로 시작하지 않음). 진행은 #${d.group}에서 봅니다.` })
       call('PATCH', `repos/${repo}/issues/${number}`, { state: 'closed', state_reason: 'not_planned' })

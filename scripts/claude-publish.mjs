@@ -193,11 +193,6 @@ export function fixTargetProblem(pr, a) {
   return ''
 }
 
-export const NEEDS_LEE_MARK = '<!-- needs-lee -->'
-export const needsLeeIssue = (issue) => !Array.isArray(issue?.labels) || issue.labels.some((l) => (l?.name ?? l) === 'needs-lee')
-/** Claude가 쓴 글 속 같은 표시는 지우고(위조·중복 방지) 필요할 때만 맨 끝에 한 번 넣는다. */
-export const withHoldMark = (text, hold) => { const t = String(text ?? '').split(NEEDS_LEE_MARK).join('').trimEnd(); return hold ? `${t}\n\n${NEEDS_LEE_MARK}` : t }
-
 /** PR 만들기 요청 본문 — Draft 여부는 --draft 표시만으로 정한다(S5 이슈 지시만 Draft, #808). */
 export function prRequest(a, title, text) {
   return { title: String(title ?? '').split('\n')[0].trim(), head: a.headRef, base: 'master', body: text, draft: a.draft === true }
@@ -314,12 +309,8 @@ export async function main(argv) {
       console.log(`PR #${a.fixPr} 브랜치에 수정 커밋 올림: ${pushed.slice(0, 7)}`)
       return { ok: true, problems: [], pushed }
     }
-    // 대표 결정 대기(needs-lee) 이슈에서 나온 PR은 본문에 표시를 넣어 만든다(PR 생성과 한 번에 — 라벨을 따로 붙이다 실패하는 틈이 없다). 승인 게이트는 이 표시를 needs-lee 라벨과 같게 본다.
-    // 이슈 라벨을 받지 못하면 표시를 넣는다(모르면 대표 결정 대기로).
-    let hold = false
-    if (/^\d+$/.test(String(a.issue ?? ''))) hold = await gh(token, 'GET', `repos/${a.repo}/issues/${a.issue}`).then((i) => needsLeeIssue(i), () => true)
     const pushed = commitAndPush(a, token, meta.message)
-    const pr = await gh(token, 'POST', `repos/${a.repo}/pulls`, prRequest(a, readDraft(a.out, 'pr-title.txt'), withHoldMark(withItemLine(text, a.item), hold)))
+    const pr = await gh(token, 'POST', `repos/${a.repo}/pulls`, prRequest(a, readDraft(a.out, 'pr-title.txt'), withItemLine(text, a.item)))
     console.log(`PR 만듦: #${pr.number}`)
     return { ok: true, problems: [], pushed, pr: pr.number }
   } finally {

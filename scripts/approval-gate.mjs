@@ -346,7 +346,7 @@ async function evaluate(repo, number) {
     plan = reviewRequestPlan({ comments, runs, sha: pr.head.sha })
     if (plan.action === 'blocked') review = { status: 'blocked', why: `검증 실행이 2번 실패(원인: ${plan.cause})` }
   }
-  const d = decide({ files, labels: [...pr.labels.map((l) => l.name), ...(String(pr.body ?? '').includes(NEEDS_LEE_MARK) ? ['needs-lee'] : [])], draft: pr.draft, approvedAtHead, checks, ctx: baseCtx(repo, pr.head.sha), review, conflict: pr.mergeable === false })
+  const d = decide({ files, labels: pr.labels.map((l) => l.name), draft: pr.draft, approvedAtHead, checks, ctx: baseCtx(repo, pr.head.sha), review, conflict: pr.mergeable === false })
   return { pr, d, comments, plan, files }
 }
 
@@ -359,18 +359,9 @@ export function postMergeWorkflows(files = []) {
 }
 const wfLabel = (wf) => wf.replace(/\.ya?ml$/, '')
 
-export const QUEUE_AUTHOR = 'claude[bot]'
-export const NEEDS_LEE_MARK = '<!-- needs-lee -->'   // 큐 게시 단계(claude-publish.mjs)가 대표 결정 대기 이슈에서 나온 PR 본문에 넣는 표시 — needs-lee 라벨과 같게 본다
-export async function runPr(repo, number, readied = false) {
+export async function runPr(repo, number) {
   const e = await evaluate(repo, number); if (!e) return
   const { pr, d, comments: cmts, plan, files } = e
-  // 일반 작업 자동 완료: 작업 큐(claude[bot])가 만든 초안 PR은 사람이 Ready로 바꿔 주지 않으면 영원히 멈춘다 — 필수 검사가 모두 통과하면 게이트가 Ready로 바꾼다.
-  // 그 뒤는 기존 판정 그대로(일반 = 자동 병합, 승인 대상 = 독립 검증 → 승인 요청). 사람·개발 세션이 만든 초안은 건드리지 않는다(작성자가 정한 상태).
-  if (pr.draft && !readied && pr.user?.login === QUEUE_AUTHOR && !d.failed.length && !d.waiting.length && !d.forbidden.length && !d.pending.length && !d.conflict) {
-    const r = await gh('/graphql', { method: 'POST', body: JSON.stringify({ query: 'mutation($id:ID!){markPullRequestReadyForReview(input:{pullRequestId:$id}){pullRequest{isDraft}}}', variables: { id: pr.node_id } }) }).catch((err) => ({ errors: [{ message: err.message }] }))
-    if (r?.errors?.length) { console.log(`PR #${number}: Ready 전환 실패 — ${r.errors[0].message}(다음 판정에서 다시)`) }
-    else { console.log(`PR #${number}: 큐가 만든 초안 — 필수 검사 통과, Ready로 전환`); return runPr(repo, number, true) }
-  }
   const sha7 = pr.head.sha.slice(0, 7)
   // 승인 요청 전에 독립 검증을 시작한다(필수 검사가 모두 통과하고 금지 패턴·판정 대기가 없을 때, 커밋당 한 번 — 결과가 없을 때만).
   // 초안 PR은 아직 고치는 중이라 검증하지 않는다(커밋마다 검증 비용이 나가고, 끝난 커밋에 다시 검증·승인하게 됨) — Ready가 된 커밋만.

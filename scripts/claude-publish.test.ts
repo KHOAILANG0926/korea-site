@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 // @ts-expect-error mjs
-import { withHoldMark, needsLeeIssue, NEEDS_LEE_MARK, withItemLine, fixTargetProblem, checkReviewText, forbiddenPath, secretFinding, mentionFinding, markerFinding, stripComments, checkPrText, checkPatchSummary, checkMessage, numstatFiles, logOnlyChange, noPrIssueComment, prRequest, main } from './claude-publish.mjs'
+import { withItemLine, fixTargetProblem, checkReviewText, forbiddenPath, secretFinding, mentionFinding, markerFinding, stripComments, checkPrText, checkPatchSummary, checkMessage, numstatFiles, logOnlyChange, noPrIssueComment, prRequest, main } from './claude-publish.mjs'
 
 describe('금지 경로', () => {
   it.each(['.github/workflows/x.yml', 'scripts/approval-gate.mjs', 'scripts/work-group.mjs', 'scripts/claude-publish.mjs', 'scripts/sandbox-run.sh', 'scripts/deploy-success-pickup.sh', 'supabase/migrations/1.sql', 'docs/decisions/ko/1.md', '.claude/settings.json', 'CLAUDE.md', 'AGENTS.md', '.env.local', 'vercel.json', '.gitattributes', 'a/../b', '/etc/x', '.claude-out/pr.md', 'vite.config.ts', 'vitest.config.mjs', 'package.json', '.postcssrc.cjs', 'postcss.config.json', 'pnpm-lock.yaml', '.pnpmfile.cjs', 'yarn.lock', '.yarnrc.yml', 'bun.lockb', '.npmrc', 'a/.babelrc', 'npm-shrinkwrap.json', 'vercel.ts', 'vercel.toml', 'Vite.Config.ts', 'Package.json'])('%s 거절', (p) => expect(forbiddenPath(p)).toBe(true))
@@ -121,17 +121,5 @@ describe('큐 항목 키·수정 대상 PR 검증', () => {
     expect(fixTargetProblem(pr, a)).toBe('')
     expect(fixTargetProblem({ ...pr, state: 'closed' }, a)).toContain('열려'); expect(fixTargetProblem({ ...pr, head: { ...pr.head, repo: { full_name: 'x/y' } } }, a)).toContain('같은 저장소')
     expect(fixTargetProblem({ ...pr, head: { ...pr.head, ref: 'master' } }, { ...a, headRef: 'master' })).toContain('claude/'); expect(fixTargetProblem(pr, { ...a, headSha: 's0' })).toContain('바뀜')
-  })
-})
-
-describe('대표 결정 대기(needs-lee) 이슈에서 나온 큐 PR은 본문 표시로 승인 대상이 된다(자동 Ready가 Draft 보류를 없애지 않게)', () => {
-  it('이슈에 needs-lee가 있거나 라벨을 알 수 없으면 표시, 없으면 표시 없음', () => {
-    expect(needsLeeIssue({ labels: [{ name: 'ai-task' }, { name: 'needs-lee' }] })).toBe(true)
-    expect(needsLeeIssue({ labels: [{ name: 'ai-task' }] })).toBe(false)
-    expect(needsLeeIssue(null)).toBe(true); expect(needsLeeIssue({})).toBe(true)
-  })
-  it('표시는 게시 단계만 넣는다 — Claude가 쓴 글의 같은 표시는 지우고, 필요할 때만 끝에 한 번', () => {
-    expect(withHoldMark(`본문\n${NEEDS_LEE_MARK}\n끝`, false)).not.toContain(NEEDS_LEE_MARK)
-    const t = withHoldMark(`본문 ${NEEDS_LEE_MARK}`, true); expect(t.split(NEEDS_LEE_MARK).length).toBe(2); expect(t.endsWith(NEEDS_LEE_MARK)).toBe(true)
   })
 })

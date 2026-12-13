@@ -9,9 +9,9 @@ const ROOT = resolve(__dirname, '..')
 const SHA1 = '1'.repeat(40), SHA2 = '2'.repeat(40)
 type Call = { m: string; p: string; b: Record<string, unknown> }
 let srv: Server, port = 0
-const st = { sha: SHA1, comments: [] as { id: number; created_at: string; user: { login: string }; body: string }[], runs: [] as unknown[], group: { number: 41, body: '- [x] 완료', labels: [{ name: 'work-group' }] }, calls: [] as Call[], nextId: 100, files: [] as unknown[], reviews: [] as unknown[], jobs: [] as unknown[], mergeable: null as boolean | null, mergeFail: '', draft: false, author: 'viecganban-bot', body: '- 작업 그룹: #41' }
+const st = { sha: SHA1, comments: [] as { id: number; created_at: string; user: { login: string }; body: string }[], runs: [] as unknown[], group: { number: 41, body: '- [x] 완료', labels: [{ name: 'work-group' }] }, calls: [] as Call[], nextId: 100, files: [] as unknown[], reviews: [] as unknown[], jobs: [] as unknown[], mergeable: null as boolean | null, mergeFail: '', draft: false }
 const DOC = [{ filename: 'CLAUDE.md', status: 'modified', patch: '@@ -1 +1 @@\n-a\n+b' }]
-const reset = () => { st.sha = SHA1; st.comments = []; st.runs = []; st.group.body = '- [x] 완료'; st.group.labels = [{ name: 'work-group' }]; st.calls = []; st.files = DOC; st.reviews = []; st.jobs = []; st.mergeable = null; st.mergeFail = ''; st.draft = false; st.author = 'viecganban-bot'; st.body = '- 작업 그룹: #41' }
+const reset = () => { st.sha = SHA1; st.comments = []; st.runs = []; st.group.body = '- [x] 완료'; st.group.labels = [{ name: 'work-group' }]; st.calls = []; st.files = DOC; st.reviews = []; st.jobs = []; st.mergeable = null; st.mergeFail = ''; st.draft = false }
 
 beforeAll(async () => {
   srv = createServer((req, res) => {
@@ -19,8 +19,7 @@ beforeAll(async () => {
       const u = new URL(req.url ?? '/', 'http://x'); const p = u.pathname.replace('/repos/o/r', ''); const m = req.method ?? 'GET'; const b = raw ? JSON.parse(raw) : {}
       const send = (o: unknown, code = 200) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(o)) }
       if (m !== 'GET') st.calls.push({ m, p, b })
-      if (m === 'GET' && p === '/pulls/7') return send({ number: 7, state: 'open', draft: st.draft, node_id: 'PR_7', user: { login: st.author }, head: { sha: st.sha }, labels: [], body: st.body, title: 't', mergeable: st.mergeable })
-      if (m === 'POST' && u.pathname === '/graphql') { st.draft = false; return send({ data: { markPullRequestReadyForReview: { pullRequest: { isDraft: false } } } }) }
+      if (m === 'GET' && p === '/pulls/7') return send({ number: 7, state: 'open', draft: st.draft, user: { login: 'viecganban-bot' }, head: { sha: st.sha }, labels: [], body: '- 작업 그룹: #41', title: 't', mergeable: st.mergeable })
       if (m === 'GET' && p === '/pulls/7/files') return send(st.files)
       if (m === 'GET' && p === '/pulls/7/reviews') return send(st.reviews)
       if (m === 'PUT' && p === '/pulls/7/merge') return st.mergeFail ? send({ message: st.mergeFail }, 405) : send({ merged: true, sha: st.sha })
@@ -125,25 +124,6 @@ describe('승인 게이트 실행: 검증 실행이 결과 없이 끝났는데 �
 describe('승인 게이트 실행: 승인 프로세스 정상화(대표 2026-12-13 완료 기준 세 가지)', () => {
   const approve = () => { st.reviews = [{ user: { login: 'KHOAILANG0926' }, state: 'APPROVED', commit_id: st.sha, submitted_at: new Date().toISOString() }] }
   const status = (calls: Call[]) => calls.filter((c) => c.m === 'POST' && c.p.startsWith('/statuses/')).map((c) => c.b as { state: string; description: string })
-  const readied = (calls: Call[]) => calls.filter((c) => c.p === '/graphql' && JSON.stringify(c.b).includes('markPullRequestReadyForReview')).length
-  const GENERAL = [{ filename: 'docs/INGEST.md', status: 'modified', patch: '@@ -1 +1 @@\n-a\n+b' }]
-  it('① 일반 작업 자동 완료: 작업 큐가 만든 초안 PR은 필수 검사가 통과하면 승인·사람 없이 Ready → 병합 → 배포까지 간다', async () => {
-    reset(); st.files = GENERAL; st.draft = true; st.author = 'claude[bot]'
-    const a = await gate()
-    expect(readied(a.calls)).toBe(1); expect(a.out).toContain('병합됨'); expect(posted(a.calls, 'Lee Approve 필요').length).toBe(0); expect(posted(a.calls, 'review-requested').length).toBe(0)
-    expect(a.calls.filter((c) => c.p.endsWith('/dispatches')).map((c) => c.p)).toEqual(['/actions/workflows/vercel-deploy.yml/dispatches'])
-  })
-  it('① 보호 유지: 개발 세션·사람이 만든 초안은 건드리지 않고 병합하지 않는다 / 큐 초안이라도 승인 대상이면 Ready 뒤 독립 검증부터(승인 없이 병합 안 함)', async () => {
-    reset(); st.files = GENERAL; st.draft = true
-    const a = await gate(); expect(readied(a.calls)).toBe(0); expect(a.out).not.toContain('병합됨')
-    reset(); st.draft = true; st.author = 'claude[bot]'   // 승인 대상(CLAUDE.md 변경)
-    const b = await gate(); expect(readied(b.calls)).toBe(1); expect(b.out).not.toContain('병합됨'); expect(posted(b.calls, 'review-requested:' + SHA1 + ':1').length).toBe(1); expect(posted(b.calls, 'Lee Approve 필요').length).toBe(0)
-  })
-  it('① 보호 유지: 대표 결정 대기(needs-lee) 이슈에서 나온 큐 PR(본문 표시)은 일반 변경이어도 승인 없이 병합되지 않는다 — Ready 뒤 독립 검증 → 승인 요청', async () => {
-    reset(); st.files = GENERAL; st.draft = true; st.author = 'claude[bot]'; st.body = '- 작업 그룹: #41\n\n<!-- needs-lee -->'
-    const a = await gate(); expect(a.out).not.toContain('병합됨'); expect(posted(a.calls, 'review-requested:' + SHA1 + ':1').length).toBe(1)
-    review(SHA1, 0, 'met'); const b = await gate(); expect(b.out).not.toContain('병합됨'); expect(posted(b.calls, 'Lee Approve 필요').length).toBe(1)
-  })
   it('② 검증을 마친 뒤 요청: 초안(고치는 중) PR에는 독립 검증을 요청하지 않고, Ready가 된 커밋에만 한 번 요청한다', async () => {
     reset(); st.draft = true
     const a = await gate(); expect(posted(a.calls, 'review-requested').length).toBe(0); expect(a.calls.filter((c) => c.p.endsWith('/dispatches')).length).toBe(0)
