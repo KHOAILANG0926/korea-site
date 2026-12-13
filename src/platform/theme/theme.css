@@ -10,6 +10,8 @@ body { margin:0; background:var(--bg); color:var(--ink) }
 .banner { background:#fff1cc; color:#6b4e00; font-size:12px; padding:6px 14px }
 .main { flex:1; padding:14px 14px 90px }
 .tabs { position:fixed; bottom:10px; left:10px; right:10px; max-width:500px; margin:0 auto; display:grid; grid-template-columns:repeat(5,1fr); gap:4px; padding:6px; background:#fff; border:1px solid var(--line); border-radius:28px; box-shadow:0 4px 18px rgba(40,50,30,.16); z-index:10 }
+.ring-bar { position:fixed; top:10px; left:10px; right:10px; max-width:500px; margin:0 auto; display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:10px 14px; background:#fff; border:1px solid var(--line); border-radius:18px; box-shadow:0 6px 24px rgba(40,50,30,.22); z-index:30 }
+.ring-bar strong { flex:1 1 100%; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
 .tabs a { display:flex; flex-direction:column; align-items:center; gap:2px; font-size:12px; padding:7px 0; color:#3b3b33; text-decoration:none; border-radius:20px } .tabs a.on { color:var(--primary); font-weight:700; background:#e3f1e0 } .tabs svg { width:24px; height:24px }
 h1,h2,h3 { margin:.4em 0 } input,select,textarea,button { font:inherit; padding:8px 10px; border:1px solid var(--line); border-radius:10px; background:#fff } textarea { width:100%; min-height:70px }
 button,.btn { background:var(--primary); color:var(--primary-ink); border:0; cursor:pointer; text-decoration:none; display:inline-block } .link { background:none; color:var(--primary); padding:0 4px }

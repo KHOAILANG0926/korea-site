@@ -3,6 +3,7 @@ import { Suspense, useEffect } from 'react'
 import { useI18n, type MsgKey } from '../i18n'
 import { useAsync, useRepo, useSession } from '../data/provider'
 import Toasts from './Toasts'
+import IncomingCall from '../calls/IncomingCall'
 import ErrorBoundary from './ErrorBoundary'
 import LangCountry from './LangCountry'
 import { Icon } from './icons'
@@ -39,6 +40,7 @@ export default function Layout() {
         <ErrorBoundary resetKey={useLocation().pathname}><Suspense fallback={<p className="muted">{t('common.loading')}</p>}><Outlet /></Suspense></ErrorBoundary>
       </main>
       <Toasts />
+      {me && <IncomingCall meId={me.id} />}
       <nav className="tabs" aria-label="menu">
         {NAV.map((n) => <NavLink key={n.id} to={n.to} end={n.end} className={({ isActive }) => (isActive ? 'on' : '')} data-testid={`tab-${n.id}`}>{n.icon()}<span>{t(n.key)}</span></NavLink>)}
       </nav>

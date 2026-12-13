@@ -3,6 +3,7 @@ import { useRepo } from '../data/provider'
 import { realtimeSignaling } from './signaling'
 import type { Signal } from './signaling'
 import { CallSession, declineCall, type CallState } from './session'
+import { takeOffer } from './ring'
 import { useI18n } from '../i18n'
 
 export interface CallRecord { mode: 'voice' | 'video'; result: 'ended' | 'missed' | 'declined'; seconds: number }
@@ -41,6 +42,8 @@ export default function CallPanel({ threadId, meId, onRecord }: { threadId: stri
   })
   const start = (media: 'voice' | 'video') => { setMode(media); call.current = { mode: media, connectedAt: null }; session.current = make(); void session.current.start(media) }
   const accept = () => { if (!incoming) return; setMode(incoming.media); session.current = make(); void session.current.answer(incoming); setIncoming(null) }
+  // 다른 화면의 수신 창에서 이미 "받기"를 눌렀으면 이 화면이 열리자마자 받는다.
+  useEffect(() => { const o = takeOffer(threadId); if (o && !session.current) { setMode(o.media); session.current = make(); void session.current.answer(o) } }, [threadId]) // eslint-disable-line react-hooks/exhaustive-deps
   const decline = () => { declineCall(signaling, threadId, meId); setIncoming(null) }
   const active = state === 'calling' || state === 'connected' || state === 'reconnecting'
   useEffect(() => { if (since === null) return; const id = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(id) }, [since])
