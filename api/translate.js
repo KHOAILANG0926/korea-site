@@ -32,7 +32,8 @@ export default async function handler(req, res) {
 
   // 대화 메시지 번역: 같은 메시지+같은 언어는 저장된 번역을 쓰고, 번역 중이면 AI를 다시 부르지 않는다(서버 열쇠로 DB 함수 실행 — 회원은 직접 못 부름).
   const svc = process.env.SUPABASE_SERVICE_ROLE_KEY
-  if (messageId !== undefined && svc) {
+  if (messageId !== undefined) {
+    if (!svc) return res.status(503).json({ error: 'store_unavailable' }) // 저장 없이 번역하면 같은 메시지를 매번 다시 번역하게 됨(재사용 원칙 위반)
     const uid = (await who.json().catch(() => null))?.id
     if (!uid || !Number.isSafeInteger(messageId)) return res.status(400).json({ error: 'bad_request' })
     const rpc = (fn, args) => fetch(`${url}/rest/v1/rpc/${fn}`, { method: 'POST', headers: { apikey: svc, Authorization: `Bearer ${svc}`, 'content-type': 'application/json' }, body: JSON.stringify(args) }).catch(() => null)
