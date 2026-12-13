@@ -79,6 +79,7 @@ try {
   ok('글 전달 완료 안내', await seen(A, 'chat-note', 12000))
   await B.goto(base + '/chat'); await B.getByTestId('thread').first().getByRole('link').click()
   ok('전달된 글이 받는 대화방에 보임', await B.getByText('전달할 글').first().waitFor({ timeout: 12000 }).then(() => true, () => false))
+  ok('1:1 대화 상대 접속 상태 표시', await seen(B, 'presence', 8000))
   // 차단
   await B.goto(base + '/chat'); await B.getByTestId('thread').first().getByRole('link').click(); await seen(B, 'block'); await B.getByTestId('block').click()
   await B.waitForURL('**/chat'); ok('차단 후 대화 목록으로', true)

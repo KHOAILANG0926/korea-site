@@ -12,7 +12,7 @@ import Composer from './Composer'
 import MessageBubble from './MessageBubble'
 import RoomMembers from './RoomMembers'
 import ForwardPicker from './ForwardPicker'
-import type { Message } from '../../platform/data/types'
+import { ONLINE_MS, type Message } from '../../platform/data/types'
 import { errorKey } from '../../platform/ui/errorText'
 import './chat.css'
 
@@ -100,6 +100,7 @@ export function Conversation() {
   useEffect(() => { if (count >= 0 && conv.data) void repo.markRead(id).catch(() => undefined) }, [id, count, repo, conv.data])
   useEffect(() => { endRef.current?.scrollIntoView?.() }, [count])
   const act = (p: Promise<unknown>) => p.catch((e) => setNote(t(errorKey(e))))
+  const presence = (seen: number) => { const ago = Date.now() - seen; if (ago < ONLINE_MS) return `● ${t('chat.online')}`; const m = Math.floor(ago / 60000); return m < 60 ? t('chat.seenMin', { n: m }) : m < 1440 ? t('chat.seenHour', { n: Math.floor(m / 60) }) : t('chat.seenDay', { n: Math.floor(m / 1440) }) }
   return (
     <Gate>
       {conv.loading ? <p className="muted">{t('common.loading')}</p> : !conv.data || !me ? <p className="muted" data-testid="conv-missing">{t('common.notFound')}</p> : (() => {
@@ -107,7 +108,7 @@ export function Conversation() {
         const nameOf = (uid: string) => conv.data!.members.find((m) => m.id === uid)?.nickname ?? '?'
         return (
           <section className="conv cm-conv">
-            <h2 className={`cm-head cm-${th.kind}`}><span className="cm-av" aria-hidden>{(direct ? other?.nickname ?? '?' : th.title).slice(0, 1)}</span>{direct ? other?.nickname : th.title} <span className="cm-tag">{t(`chat.kind.${th.kind}` as const)}</span></h2>
+            <h2 className={`cm-head cm-${th.kind}`}><span className="cm-av" aria-hidden>{(direct ? other?.nickname ?? '?' : th.title).slice(0, 1)}</span>{direct ? other?.nickname : th.title} <span className="cm-tag">{t(`chat.kind.${th.kind}` as const)}</span>{direct && other && <small className="cm-presence" data-testid="presence"> {presence(other.lastSeen)}</small>}</h2>
             {about.data && <Link className="card" to={pathOf(about.data)} data-testid="chat-about"><small>{t('chat.about')}</small> <b>{about.data.title}</b> <small>{[about.data.price, about.data.city].filter(Boolean).join(' · ')}</small></Link>}
             {direct && (
               <div className="row">

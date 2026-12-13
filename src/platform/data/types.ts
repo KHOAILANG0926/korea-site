@@ -29,6 +29,8 @@ export interface Member {
   createdAt: number
   lastSeen: number
 }
+/** 마지막 접속이 이 시간 안이면 '접속 중'(광장·대화 공통) */
+export const ONLINE_MS = 2 * 60 * 1000
 export interface Character { memberId: string; name: string; age: number; gender: Gender; city: string; updatedAt: number }
 export interface Thread { id: string; kind: ThreadKind; title: string; memberIds: string[]; ref: string | null; createdAt: number; /** 그룹 방장(만든 사람) */ createdBy?: string | null; /** 시험 모드 전용: 강퇴된 사람 */ bannedIds?: string[] }
 export type MessageKind = 'text' | 'image' | 'video' | 'file' | 'voice' | 'call' | 'appointment'

@@ -11,11 +11,11 @@ import { reportError } from './errorBus'
 import { sanitizeInternalRedirect } from '../auth/redirect'
 import { isListingRef, listingIdOf } from '../listings/ref'
 import type { Character, Listing, Member, Message, Notice, Thread } from './types'
+import { ONLINE_MS } from './types'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Row = Record<string, any>
 const t = (v: unknown) => (v ? Date.parse(String(v)) : 0)
-const ONLINE_MS = 2 * 60 * 1000
 
 function toMember(r: Row): Member {
   return { id: r.id, nickname: r.nickname, country: r.country, language: r.language, bio: r.bio ?? '', nationality: r.nationality ?? undefined, avatarUrl: r.avatar_url ?? null, phone: r.phone ?? undefined, termsAcceptedAt: r.terms_accepted_at ? t(r.terms_accepted_at) : null, marketingOptIn: !!r.marketing_opt_in, seeker: r.seeker ?? null, business: r.business ?? null, role: r.role === 'admin' ? 'admin' : 'user', createdAt: t(r.created_at), lastSeen: t(r.last_seen) }

@@ -1,11 +1,10 @@
 // DB가 연결되기 전의 저장소(브라우저 localStorage). 실제 DB 어댑터가 같은 메서드를 구현해 갈아끼운다.
 // 화면은 이 파일을 직접 쓰지 않고 core/index.ts의 store만 쓴다.
-import { emptyState, type Character, type Favorite, type Gender, type Listing, type ListingKind, type Member, type Message, type MessageKind, type State, type Thread, type ThreadKind } from './types'
+import { emptyState, type Character, type Favorite, type Gender, type Listing, type ListingKind, type Member, type Message, type MessageKind, type State, type Thread, type ThreadKind, ONLINE_MS } from './types'
 
 export interface StorageLike { getItem(k: string): string | null; setItem(k: string, v: string): void }
 const KEY = 'gh_local_state_v1'
 const SESSION_KEY = 'gh_current_member'
-const ONLINE_MS = 2 * 60 * 1000
 
 export { RepoError as StoreError } from './errors'
 import { RepoError as StoreError } from './errors'
