@@ -55,6 +55,20 @@ no(await run(B, `select public.delete_message($1)`, [m2]), '남의 글 삭제 �
 ok(await run(A, `select public.delete_message($1)`, [m2]), '내 글 삭제')
 const d = (await db.query(`select body, deleted_at is not null d from public.messages where id=$1`, [m2])).rows[0]; assert.deepEqual(d, { body: '', d: true }, '삭제하면 글이 비고 자리만 남는다')
 no(await run(A, `select public.edit_message($1,'되살리기')`, [m2]), '삭제된 글 수정 거절', /not_editable/)
+// 번역 신청과 수정·삭제: 수정 전 신청은 저장 못 하고, 수정 뒤 신청은 새 본문을 받으며, 삭제된 글은 번역 신청 거절
+const svc = async (q, p) => { await db.exec('set role service_role'); try { return await db.query(q, p).then((r) => ({ ok: true, rows: r.rows }), (e) => ({ ok: false, msg: e.message })) } finally { await db.exec('reset role') } }
+await db.exec('grant usage on schema public to service_role')
+const m3 = (await send(A, 'text', '처음 글')).rows[0].id
+const c1 = (await svc(`select public.claim_translation($1,'vi',$2) c`, [m3, B])).rows[0].c
+assert.equal(c1.status, 'claimed'); assert.equal(c1.text, '처음 글')
+ok(await run(A, `select public.edit_message($1,'고친 글')`, [m3]), '번역 중 수정')
+assert.equal((await svc(`select public.save_translation($1,'vi',$2,'옛 번역') s`, [m3, c1.claim_id])).rows[0].s, false, '수정 전 신청의 번역은 저장 못 함')
+const c2 = (await svc(`select public.claim_translation($1,'vi',$2) c`, [m3, B])).rows[0].c
+assert.equal(c2.status, 'claimed'); assert.equal(c2.text, '고친 글', '수정 뒤 신청은 새 본문')
+ok(await run(A, `select public.delete_message($1)`, [m3]), '번역 중 삭제')
+assert.equal((await svc(`select public.save_translation($1,'vi',$2,'번역') s`, [m3, c2.claim_id])).rows[0].s, false, '삭제 전 신청의 번역은 저장 못 함')
+no(await svc(`select public.claim_translation($1,'en',$2) c`, [m3, B]), '삭제된 글 번역 신청 거절', /forbidden/)
+no(await run(B, `select public.claim_translation($1,'en',$2) c`, [m3, B]), '회원은 번역 신청 직접 호출 불가')
 // 일정 제안
 no(await send(A, 'appointment', '면접', { meta: { at: '2026-12-20T14:00:00Z', state: 'accepted' } }), '처음부터 수락 상태로 위조 거절', /invalid_appointment/)
 const ap = (await send(A, 'appointment', '면접 일정', { meta: { at: '2026-12-20T14:00:00Z', place: '정문', state: 'pending' } })).rows[0].id
