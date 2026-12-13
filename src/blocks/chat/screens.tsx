@@ -88,6 +88,7 @@ export function Inbox() {
 export function Conversation() {
   const { id = '' } = useParams(); const { t, language } = useI18n(); const repo = useRepo(); const nav = useNavigate(); const { me } = useSession(); const pathOf = useListingPath()
   const conv = useAsync((r) => r.conversation(id), [id], { needsLogin: true })
+  const autoKey = `chat.auto.${id}`; const [auto, setAuto] = useState(() => readPref(autoKey) === true)
   const [note, setNote] = useState(''); const [replyTo, setReplyTo] = useState<Message | null>(null); const endRef = useRef<HTMLDivElement>(null)
   const count = conv.data?.messages.length ?? 0
   const otherId = conv.data && conv.data.thread.kind !== 'group' ? conv.data.thread.memberIds.find((x) => x !== me?.id) ?? '' : ''
@@ -116,6 +117,7 @@ export function Conversation() {
               </div>
             )}
             {!direct && <div className="row"><small>{t('chat.members')}: {conv.data.members.map((m) => m.nickname).join(', ')}</small><button onClick={() => void act(repo.leaveRoom(id).then(() => nav('/plaza')))}>{t('chat.leave')}</button></div>}
+            <label className="cm-auto"><input type="checkbox" data-testid="auto-translate" checked={auto} onChange={(e) => { setAuto(e.target.checked); writePref(autoKey, e.target.checked) }} /> {t('chat.autoTranslate')}</label>
             <CallPanel threadId={id} meId={me.id} onRecord={(r) => void repo.sendRich(id, { kind: 'call', meta: { mode: r.mode, result: r.result, seconds: r.seconds } }).catch(() => undefined)} />
             <div className="msgs" data-testid="msgs">{conv.data.messages.map((m, i, all) => {
               const mine = m.senderId === me.id; const day = new Date(m.createdAt).toLocaleDateString(language); const newDay = i === 0 || new Date(all[i - 1].createdAt).toLocaleDateString(language) !== day
@@ -124,7 +126,7 @@ export function Conversation() {
               return (
                 <div key={m.id} className="cm-item">
                   {newDay && <div className="cm-day" data-testid="msg-day">{day}</div>}
-                  <MessageBubble m={m} mine={mine} author={nameOf(m.senderId)} time={new Date(m.createdAt).toLocaleTimeString(language, { hour: '2-digit', minute: '2-digit' })}
+                  <MessageBubble auto={auto && i >= all.length - 20} m={m} mine={mine} author={nameOf(m.senderId)} time={new Date(m.createdAt).toLocaleTimeString(language, { hour: '2-digit', minute: '2-digit' })}
                     readLabel={readers > 0 ? (direct ? t('chat.read') : t('chat.readN', { n: readers })) : ''} quoted={quoted} quotedAuthor={quoted ? nameOf(quoted.senderId) : ''}
                     onReply={() => setReplyTo(m)} onEdit={(txt) => void act(repo.editMessage(m.id, txt))} onDelete={() => void act(repo.deleteMessage(m.id))} onRespond={(a) => void act(repo.respondAppointment(m.id, a))} />
                 </div>

@@ -20,3 +20,4 @@
 .cm-actions { display:none; margin-left:6px } .cm-item p:hover .cm-actions, .cm-item p:focus-within .cm-actions { display:inline } @media (hover:none) { .cm-actions { display:inline } } .cm-actions .link { font-size:12px; margin-left:4px }
 .cm-apt { display:inline-block; min-width:180px } .cm-composer { display:flex; flex-direction:column; gap:6px } .cm-replybar { display:flex; justify-content:space-between; gap:8px; background:var(--bg); border-left:3px solid var(--primary); padding:4px 8px; border-radius:8px; font-size:13px } .cm-aptform { display:flex; flex-wrap:wrap; gap:6px }
 .cm-composer .row { align-items:center } .cm-composer .row input[data-testid=chat-input] { flex:1; min-width:0 }
+.cm-auto { display:block; font-size:13px; color:var(--muted,#777); margin:2px 0 }

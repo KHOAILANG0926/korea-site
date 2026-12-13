@@ -25,15 +25,15 @@ function Attachment({ m }: { m: Message }) {
   return <a href={url} target="_blank" rel="noreferrer" download={f.name} data-testid="msg-file">📎 {f.name ?? t('chat.file')}{f.size ? ` (${Math.max(1, Math.round(f.size / 1024))}KB)` : ''}</a>
 }
 
-export default function MessageBubble({ m, mine, author, time, readLabel, quoted, quotedAuthor, onReply, onEdit, onDelete, onRespond }: {
-  m: Message; mine: boolean; author: string; time: string; readLabel: string; quoted: Message | null; quotedAuthor: string
+export default function MessageBubble({ auto, m, mine, author, time, readLabel, quoted, quotedAuthor, onReply, onEdit, onDelete, onRespond }: {
+  auto: boolean; m: Message; mine: boolean; author: string; time: string; readLabel: string; quoted: Message | null; quotedAuthor: string
   onReply: () => void; onEdit: (text: string) => void; onDelete: () => void; onRespond: (a: 'accepted' | 'declined') => void
 }) {
   const { t, language } = useI18n(); const kind = m.kind ?? 'text'; const [editing, setEditing] = useState(false); const [draft, setDraft] = useState(m.text)
   const deleted = !!m.deletedAt; const canEdit = mine && !deleted && kind === 'text' && Date.now() - m.createdAt < EDIT_WINDOW_MS
   const meta = (m.meta ?? {}) as Record<string, unknown>
   const body = deleted ? <em className="muted" data-testid="msg-deleted">{t('chat.deleted')}</em>
-    : kind === 'text' ? <MessageText text={m.text} messageId={m.id} />
+    : kind === 'text' ? <MessageText text={m.text} messageId={m.id} auto={auto && !mine} same={!!m.lang && m.lang.slice(0, 2) === language.slice(0, 2)} />
     : kind === 'call' ? <span data-testid="msg-call">{meta.result === 'missed' ? '📵' : '📞'} {meta.mode === 'video' ? t('chat.call.video') : t('chat.call.voice')} · {meta.result === 'missed' ? t('chat.call.missed') : fmtSec(Number(meta.seconds ?? 0))}</span>
     : kind === 'appointment' ? (
       <span className="cm-apt" data-testid="msg-appointment">
