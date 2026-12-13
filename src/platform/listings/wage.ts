@@ -21,12 +21,29 @@ export function toVnd(amount: number, rate: ExchangeRate | undefined): number | 
 }
 
 export interface WageView { original: string; vnd: string | null; unit: WageUnit | null; rateDate: number | null }
-/** 등록물의 급여 칸(wage·wageUnit)을 보여 줄 글로 만든다. 급여가 없으면 null. 원래 통화가 동이면 환산하지 않는다. */
-export function wageView(l: Pick<Listing, 'attrs' | 'country'>, rates: ExchangeRate[], locale: string): WageView | null {
-  const amount = Number(l.attrs.wage); if (!Number.isFinite(amount) || amount <= 0) return null
-  const cur = currencyOf(l.country); const u = String(l.attrs.wageUnit ?? '')
+
+/** 원(₩) 급여 글에서 금액 하나를 읽는다(대표 2026-12-13 "숫자만 환산·범위 원문유지"). 예: `시급 13,000원 이상` → 13000, `월 250만원` → 2500000.
+ *  숫자가 정확히 하나이고 '원'으로 끝나는 금액일 때만 읽는다. 범위(~·-·부터·까지)·숫자 여럿·금액 없음은 null(원문만 보임). */
+export function wonFromText(text: string): number | null {
+  const s = String(text ?? '')
+  if ((s.match(/\d[\d,.]*/g) ?? []).length !== 1 || /[~∼〜]|부터|까지|\d\s*-\s*\d/.test(s)) return null
+  const m = /(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s*(만|천)?\s*원/.exec(s); if (!m) return null
+  const v = Number(m[1].replace(/,/g, '')) * (m[2] === '만' ? 1e4 : m[2] === '천' ? 1e3 : 1)
+  return Number.isFinite(v) && v > 0 ? v : null
+}
+
+/** 등록물의 급여 칸(wage·wageUnit)을 보여 줄 글로 만든다. 원래 통화가 동이면 환산하지 않는다.
+ *  급여 칸이 없으면 급여 글(text — 외부 수집 공고의 `시급 13,000원 이상` 등)을 원문 그대로 보이고, 금액이 하나면 동 환산을 곁들인다. 둘 다 없으면 null. */
+export function wageView(l: Pick<Listing, 'attrs' | 'country'>, rates: ExchangeRate[], locale: string, text?: string): WageView | null {
+  const cur = currencyOf(l.country); const rate = cur === 'VND' ? undefined : rates.find((r) => r.currency === cur)
+  const amount = Number(l.attrs.wage)
+  if (!Number.isFinite(amount) || amount <= 0) {
+    const t = String(text ?? '').trim(); if (!t) return null
+    const vnd = cur === 'KRW' ? toVnd(wonFromText(t) ?? NaN, rate) : null
+    return { original: t, vnd: vnd === null ? null : formatMoney(vnd, 'VND', locale), unit: null, rateDate: vnd === null || !rate ? null : rate.updatedAt }
+  }
+  const u = String(l.attrs.wageUnit ?? '')
   const unit = (WAGE_UNITS as readonly string[]).includes(u) ? (u as WageUnit) : null
-  const rate = cur === 'VND' ? undefined : rates.find((r) => r.currency === cur)
   const vnd = toVnd(amount, rate)
   return { original: formatMoney(amount, cur, locale), vnd: vnd === null ? null : formatMoney(vnd, 'VND', locale), unit, rateDate: vnd === null || !rate ? null : rate.updatedAt }
 }

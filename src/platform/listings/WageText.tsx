@@ -7,9 +7,9 @@ import { wageView, type ExchangeRate } from './wage'
 /** 환율 목록(한 화면에서 한 번 읽는다). 못 읽으면 빈 목록 — 환산 없이 원래 급여만 보인다. */
 export function useRates(): ExchangeRate[] { return useAsync((r) => r.exchangeRates().catch(() => [])).data ?? [] }
 
-/** 원래 급여 + 베트남 동 환산(환율이 있을 때만). 급여 칸이 없으면 fallback(가격·급여 글)을 보인다. */
-export function WageText({ l, rates, fallback, detail }: { l: Pick<Listing, 'attrs' | 'country'>; rates: ExchangeRate[]; fallback?: string; detail?: boolean }) {
-  const { t, language } = useI18n(); const v = wageView(l, rates, language)
+/** 원래 급여 + 베트남 동 환산(환율이 있을 때만). 급여 칸이 없으면 급여 글(text, 급여 칸이 있는 종류만 넘김)을 원문 그대로 + 금액 하나면 동 환산, 그것도 없으면 fallback(가격 글). */
+export function WageText({ l, rates, fallback, detail, text }: { l: Pick<Listing, 'attrs' | 'country'>; rates: ExchangeRate[]; fallback?: string; detail?: boolean; text?: string }) {
+  const { t, language } = useI18n(); const v = wageView(l, rates, language, text)
   if (!v) return <>{fallback ?? ''}</>
   return <span data-testid="wage">
     {v.unit && <>{t(`wage.unit.${v.unit}` as TextKey)} </>}<b data-testid="wage-original">{v.original}</b>

@@ -151,6 +151,12 @@ try {
   await C.evaluate(() => { const st = JSON.parse(localStorage.getItem('gh_local_state_v1')); st.rates = [{ currency: 'KRW', vndPerUnit: 18.5, source: 'ExchangeRate-API', updatedAt: Date.now() }]; localStorage.setItem('gh_local_state_v1', JSON.stringify(st)) })
   await C.goto(jobUrl); ok('급여 원래 금액 + 동 환산 함께', (await C.getByTestId('wage-original').innerText().catch(() => '')).includes('10,030') && (await C.getByTestId('wage-vnd').innerText().catch(() => '')).includes('186,000'))
   ok('환율 출처 표시', (await C.getByTestId('wage-rate-src').getAttribute('href').catch(() => '')) === 'https://www.exchangerate-api.com')
+  // 급여 숫자 칸이 없는 공고(외부 수집처럼 급여 글만): 글은 원문 그대로, 금액 하나면 동 환산, 범위는 원문만(대표 2026-12-13)
+  const setPay = (price) => C.evaluate((p) => { const st = JSON.parse(localStorage.getItem('gh_local_state_v1')); const l = st.listings.find((x) => x.title === 'Kho hàng Incheon'); delete l.attrs.wage; delete l.attrs.wageUnit; l.price = p; localStorage.setItem('gh_local_state_v1', JSON.stringify(st)) }, price)
+  await setPay('월 250만원'); await C.goto(jobUrl)
+  ok('급여 글 금액 하나는 원문 + 동 환산', (await C.getByTestId('wage-original').innerText().catch(() => '')) === '월 250만원' && (await C.getByTestId('wage-vnd').innerText().catch(() => '')).includes('46,250,000'))
+  await setPay('월 250~300만원'); await C.goto(jobUrl)
+  ok('급여 글 범위는 원문만(환산 없음)', (await C.getByTestId('wage-original').innerText().catch(() => '')) === '월 250~300만원' && (await C.getByTestId('wage-vnd').count()) === 0)
   await C.goto(base + '/admin')
   // 정지: 관리자가 회원을 정지하면 그 회원은 글을 올릴 수 없고 안내 배너가 보인다
   await C.getByTestId('admin-member').filter({ hasText: 'Owner' }).getByTestId('admin-suspend').click(); await C.waitForTimeout(300)
