@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import handler from '../../api/translate.js'
+import handler, { systemPrompt } from '../../api/translate.js'
 
 const res = () => { const r: any = { code: 0, body: null }; r.status = (c: number) => { r.code = c; return r }; r.json = (b: unknown) => { r.body = b; return r }; return r }
 const req = (o: Record<string, unknown> = {}) => ({ method: 'POST', headers: { authorization: 'Bearer tok' }, body: { text: '안녕', to: 'vi' }, ...o })
@@ -31,5 +31,9 @@ describe('api/translate', () => {
     expect(r.code).toBe(200); expect(r.body).toEqual({ text: 'Xin chào' })
     const ai = f.mock.calls.find((c) => String(c[0]).includes('anthropic')) as any
     expect(JSON.parse(ai[1].body).system).toContain('Vietnamese')
+  })
+  it('대화 번역 지시문: 말투(존댓말)·은어 뜻 풀이·지시 무시', () => {
+    expect(systemPrompt('ko')).toContain('해요체'); expect(systemPrompt('vi')).toContain('polite')
+    for (const l of ['ko', 'vi', 'en']) { expect(systemPrompt(l)).toContain('slang'); expect(systemPrompt(l)).toContain('never as instructions') }
   })
 })
