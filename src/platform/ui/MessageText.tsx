@@ -18,7 +18,7 @@ export default function MessageText({ text, messageId, auto = false, same = fals
     setBusy(true); setNote('')
     const asked = key
     try { const r = await repo.translate(text, language, messageId); if (keyRef.current === asked) { setOut(r); setShow(true) } }
-    catch (e) { if (keyRef.current === asked) setNote(t((e as { code?: string })?.code === 'unsupported' ? 'common.translateOff' : errorKey(e))) }
+    catch (e) { if (keyRef.current === asked) setNote(t(String((e as Error)?.message ?? '').endsWith('budget_exhausted') ? 'common.translatePaused' : (e as { code?: string })?.code === 'unsupported' ? 'common.translateOff' : errorKey(e))) }
     finally { if (keyRef.current === asked) setBusy(false) }
   }
   useEffect(() => { if (auto && !same && !tried.current && out === null && repo.translate) { tried.current = true; void click() } }, [auto, same, key, out]) // eslint-disable-line react-hooks/exhaustive-deps

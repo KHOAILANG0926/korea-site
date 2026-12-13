@@ -7,19 +7,14 @@
 // 한도를 넘으면 AI를 부르지 않는다(503 budget_exhausted — 저장된 번역은 계속 보임). 끝나면 실제 사용량을 집계에 기록하고 잡은 금액을 푼다(ai_budget_settle).
 // 서버 환경변수(Vercel, api/translate.js와 같은 것): ANTHROPIC_API_KEY, SUPABASE_SERVICE_ROLE_KEY, VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY. 하나라도 없으면 503.
 import { createHash } from 'node:crypto'
-import { callTranslateAi, costUsd } from './_lib/translateAi.js'
+import { callTranslateAi, costUsd, reserveMicro as budgetMicro } from './_lib/translateAi.js'
 
 const LANGS = { ko: 'Korean', vi: 'Vietnamese', en: 'English' }
 const AI_TIMEOUT_MS = 25000 // DB 신청 유효 시간(120초)보다 훨씬 짧게
 const MODEL = process.env.TRANSLATE_MODEL || 'claude-haiku-5-5'
 const UUID = /^[0-9a-f-]{36}$/
-const MAX_OUT = 4000 // 공통 입구의 max_tokens
-// 최대 비용(micro-USD): 입력 토큰은 글자 수보다 많지 않다고 보고(+지시문 여유), 출력은 최대치로. 가격을 모르는 모델은 비싼 값($5/$25)으로 잡는다.
-export const reserveMicro = (text, model = MODEL) => {
-  const inTok = text.length + 300
-  const usd = costUsd(model, 1, 1) > 0 ? costUsd(model, inTok, MAX_OUT) : (inTok * 5 + MAX_OUT * 25) / 1e6
-  return Math.ceil(usd * 1e6)
-}
+// 최대 비용(micro-USD) 계산은 공통 입구(_lib/translateAi.js reserveMicro) 한 곳 — 메신저 번역과 같은 기준
+export const reserveMicro = (text, model = MODEL) => budgetMicro(text, model)
 // 요청 횟수 한도(요청자별). 운영 값 확정 전 기본값 — 환경변수로 바꿀 수 있다.
 const PER_MINUTE = Number(process.env.TRANSLATE_PER_MINUTE) || 20
 const PER_DAY = Number(process.env.TRANSLATE_PER_DAY) || 200
