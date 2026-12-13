@@ -36,6 +36,14 @@ describe('대화', () => {
     as(b); expect(s.unreadCount(t1.id)).toBe(1); s.markRead(t1.id); expect(s.unreadCount(t1.id)).toBe(0)
     expect(s.unreadNotices()).toBe(1)
   })
+  it('첨부 메시지를 지우면 내용·첨부 경로가 비고, 지운 첨부 경로를 돌려준다(파일 삭제용)', () => {
+    const t = s.openDirect(b)
+    const m = s.sendRich(t.id, { kind: 'image', meta: { path: `${t.id}/${a}/x.png` } })
+    expect(s.deleteMessage(m.id)).toBe(`${t.id}/${a}/x.png`)
+    const after = s.messagesOf(t.id).find((x) => x.id === m.id)!
+    expect(after.meta).toEqual({}); expect(after.deletedAt).toBeTruthy()
+    expect(s.deleteMessage(s.send(t.id, 'hi').id)).toBeUndefined()
+  })
   it('채용·거래 대화는 개인 대화와 따로 만들어진다', () => {
     expect(s.openDirect(b, 'job', 'listing:x').id).not.toBe(s.openDirect(b).id)
   })

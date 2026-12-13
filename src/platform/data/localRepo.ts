@@ -60,7 +60,7 @@ export function createLocalRepo(storage: StorageLike, session: StorageLike | nul
     send: (id, t) => ok(() => void s.send(id, t)),
     sendRich: (id, input) => ok(() => void s.sendRich(id, input)),
     editMessage: (id, text) => ok(() => s.editMessage(id, text)),
-    deleteMessage: (id) => ok(() => s.deleteMessage(id)),
+    deleteMessage: (id) => ok(() => { const p = s.deleteMessage(id); const u = p ? files.get(p) : undefined; if (p && u) { URL.revokeObjectURL(u); files.delete(p) } }),
     respondAppointment: (id, a) => ok(() => s.respondAppointment(id, a)),
     uploadChatFile: (threadId, file, name) => ok(async () => { const path = `${threadId}/${s.me()?.id ?? ''}/local-${files.size + 1}`; files.set(path, URL.createObjectURL(file)); return { path, name, size: file.size, mime: file.type } }).then((p) => p),
     attachmentUrl: (path) => ok(() => files.get(path) ?? ''),

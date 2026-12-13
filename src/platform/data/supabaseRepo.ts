@@ -235,7 +235,14 @@ export function createSupabaseRepo(rawUrl: string, rawKey: string): Repo {
       await mutate(async () => sb.from('messages').insert({ thread_id: threadId, body: text, lang: await myLang(), kind: input.kind, reply_to: input.replyTo ? Number(input.replyTo) : null, meta: input.kind === 'appointment' ? { ...input.meta, state: 'pending' } : input.meta ?? {} }))
     },
     async editMessage(messageId, text) { const { error } = await sb.rpc('edit_message', { m: Number(messageId), b: text }); fail(error); bump() },
-    async deleteMessage(messageId) { const { error } = await sb.rpc('delete_message', { m: Number(messageId) }); fail(error); bump() },
+    async deleteMessage(messageId) {
+      // 첨부 메시지를 지우면 비공개 저장소의 파일도 지운다(경로는 삭제 전에 읽음 — DB 삭제가 meta를 비움). 내 파일만 지울 수 있음(저장소 정책).
+      const { data: row } = await sb.from('messages').select('meta').eq('id', Number(messageId)).maybeSingle()
+      const { error } = await sb.rpc('delete_message', { m: Number(messageId) }); fail(error)
+      const path = (row?.meta as { path?: unknown } | null)?.path
+      if (typeof path === 'string' && path) await sb.storage.from('chat-media').remove([path])
+      bump()
+    },
     async respondAppointment(messageId, answer) { const { error } = await sb.rpc('respond_appointment', { m: Number(messageId), answer }); fail(error); bump() },
     async uploadChatFile(threadId, file, name) {
       const me = await uid(); const ext = (/\.([A-Za-z0-9]{1,8})$/.exec(name)?.[1] ?? 'bin').toLowerCase()

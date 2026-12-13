@@ -164,7 +164,8 @@ export class LocalStore {
     if (!text.trim()) throw new StoreError('empty')
     m.text = text.trim(); m.editedAt = this.now(); this.save()
   }
-  deleteMessage(id: string) { const m = this.ownMessage(id); m.text = ''; m.meta = {}; m.deletedAt = m.deletedAt ?? this.now(); this.save() }
+  /** 지운 첨부의 경로를 돌려준다(저장소 파일도 지우도록). */
+  deleteMessage(id: string): string | undefined { const m = this.ownMessage(id); const p = m.meta?.path; m.text = ''; m.meta = {}; m.deletedAt = m.deletedAt ?? this.now(); this.save(); return typeof p === 'string' ? p : undefined }
   respondAppointment(id: string, answer: 'accepted' | 'declined') {
     const me = this.requireMe(); const m = this.state.messages.find((x) => x.id === id)
     if (!m || m.kind !== 'appointment' || m.senderId === me.id || !this.thread(m.threadId)?.memberIds.includes(me.id)) throw new StoreError('forbidden')
