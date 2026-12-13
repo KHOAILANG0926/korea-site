@@ -30,7 +30,7 @@ const ymdEnd = (y, m, d) => {
   const c = new Date(Date.UTC(+y, +m - 1, +d)) // 없는 날짜(2월 30일 등)는 다음 달로 넘어가므로 월·일이 그대로인지 본다
   return Number.isNaN(t.getTime()) || c.getUTCMonth() !== +m - 1 || c.getUTCDate() !== +d ? '' : t.toISOString()
 }
-/** 마감일(ISO, 그날 끝 한국 시각). 못 읽으면 '' → DB 기본(30일 뒤). */
+/** 마감일(ISO, 그날 끝 한국 시각). 못 읽으면 '' → 마감일 없음(만들지 않음). */
 export function readDeadline(raw, text) {
   const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(raw?.deadline ?? '').trim())
   if (d) return ymdEnd(d[1], d[2], d[3])
@@ -68,7 +68,7 @@ export function normalizeItem(raw) {
       kind, title, description,
       price: priceText, address,
       city: regionText,
-      ...(deadline ? { expires_at: deadline } : {}), // 없으면 DB 기본(30일 뒤)
+      ...(deadline ? { expires_at: deadline } : {}), // 원문에 마감일이 없으면 비워 둔다(상시)
       country: String(raw.country ?? 'KR').trim().slice(0, 2).toUpperCase(),
       // 수집 당시 원문(description)과 추출 결과(extracted)를 따로 남긴다 — 나중에 판독 오류가 났을 때 어느 단계인지 가릴 수 있게.
       attrs: { source, source_id: sourceId, source_key: sourceKey(source, sourceId), collected_at: new Date().toISOString(), content_key: contentKey(title, `${contact}\n${text}`, company, regionText || address), extracted: { title, company, region: regionText, address, price: priceText, contact: contact.slice(0, 60) }, ...(company ? { company } : {}) },

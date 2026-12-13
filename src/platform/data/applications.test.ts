@@ -1,4 +1,4 @@
-// 시험 모드 저장소의 지원·만료 규칙(DB 함수 apply_listing·set_application_status·만료 정책과 같은 규칙인지).
+// 시험 모드 저장소의 지원·모집 기간 규칙(DB 함수 apply_listing·set_application_status·읽기 정책과 같은 규칙인지).
 import { beforeEach, describe, expect, it } from 'vitest'
 import { LocalStore, type StorageLike } from './localStore'
 
@@ -15,21 +15,22 @@ beforeEach(() => {
   s.switchTo(own); job = s.createListing({ kind: 'job', title: 'Kho hàng', desc: '', price: '', city: '' }).id
 })
 
-describe('만료·갱신', () => {
-  it('기본 30일, 최대 90일, 만료되면 남의 목록에서 빠지고 작성자 목록에는 남음, 갱신하면 다시 보임', () => {
-    expect(s.listing(job)!.expiresAt).toBe(clock + 30 * DAY)
-    expect(code(() => s.createListing({ kind: 'job', title: 'x', desc: '', price: '', city: '', expiresAt: clock + 91 * DAY }))).toBe('expiry_too_far')
-    clock += 31 * DAY
+describe('모집 기간(업체가 정함, 기본 기간·상한 없음)', () => {
+  it('마감일 없이 등록하면 상시(마감일을 만들지 않음), 업체가 정한 날짜는 상한 없이 반영, 마감하면 남에게 안 보이고 작성자에게는 남음', () => {
+    expect(s.listing(job)!.expiresAt).toBeNull()
+    clock += 400 * DAY; s.switchTo(a); expect(s.listings().map((l) => l.id)).toContain(job)
+    s.switchTo(own); const far = s.createListing({ kind: 'job', title: 'x', desc: '', price: '', city: '', expiresAt: clock + 500 * DAY }); expect(far.expiresAt).toBe(clock + 500 * DAY)
+    s.setListingExpiry(job, clock); clock += 1
     expect(s.listings().map((l) => l.id)).toContain(job)
     s.switchTo(a); expect(s.listings().map((l) => l.id)).not.toContain(job)
-    expect(code(() => s.renewListing(job))).toBe('not_found')
-    s.switchTo(own); s.renewListing(job, 30)
+    expect(code(() => s.setListingExpiry(job, null))).toBe('not_found')
+    s.switchTo(own); s.setListingExpiry(job, null)
     s.switchTo(a); expect(s.listings().map((l) => l.id)).toContain(job)
   })
 })
 
 describe('간편 지원·지원 현황·채용 관리', () => {
-  it('지원 → 작성자에게 알림, 중복 불가, 내 글·만료·수집 글은 불가', () => {
+  it('지원 → 작성자에게 알림, 중복 불가, 내 글·마감·수집 글은 불가', () => {
     expect(code(() => s.apply(job))).toBe('own_listing')
     s.switchTo(a); const id = s.apply(job, 'Visa D-10')
     expect(code(() => s.apply(job))).toBe('already_applied')
@@ -37,7 +38,7 @@ describe('간편 지원·지원 현황·채용 관리', () => {
     s.switchTo(own); expect(s.receivedApplications()).toHaveLength(1); expect(s.notices()[0].link).toBe('/jobs/hiring')
     const ext = s.createListing({ kind: 'job', title: '수집', desc: '', price: '', city: '', attrs: { source: 'worknet' } }).id
     s.switchTo(b); expect(code(() => s.apply(ext))).toBe('external_listing')
-    clock += 31 * DAY; expect(code(() => s.apply(job))).toBe('not_found')
+    s.switchTo(own); s.setListingExpiry(job, clock); clock += 1; s.switchTo(b); expect(code(() => s.apply(job))).toBe('not_found')
   })
   it('상태: 작성자 확인·결정(알림), 지원자 취소(결정 전만), 취소 뒤 다시 지원', () => {
     s.switchTo(a); const id = s.apply(job)

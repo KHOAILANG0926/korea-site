@@ -16,7 +16,7 @@ export interface ConversationData { thread: Thread; members: Member[]; messages:
 export interface ReportRow { id: string; reporterId: string; targetKind: string; targetId: string; reason: string; status: string; createdAt: number }
 export interface ProfilePatch { nickname?: string; country?: string; language?: string; nationality?: string; phone?: string; avatarUrl?: string | null; /** true면 지금 약관에 동의한 것으로 기록 */ acceptTerms?: boolean; marketingOptIn?: boolean; bio?: string; seeker?: Member['seeker']; business?: Member['business'] }
 export interface ListingQuery { kinds?: ListingKind[]; query?: string; ownerId?: string; /** 지정하면 그 나라 등록물과 나라 미지정 등록물만 */ country?: string }
-export interface NewListing { kind: ListingKind; title: string; desc: string; price: string; city: string; country?: string; attrs?: Record<string, unknown>; imageUrl?: string | null; address?: string; lat?: number | null; lng?: number | null; /** 만료 시각(없으면 30일 뒤, 최대 90일) */ expiresAt?: number | null }
+export interface NewListing { kind: ListingKind; title: string; desc: string; price: string; city: string; country?: string; attrs?: Record<string, unknown>; imageUrl?: string | null; address?: string; lat?: number | null; lng?: number | null; /** 모집 마감 시각(업체가 정함, 없으면 상시 — 기본 기간·상한 없음) */ expiresAt?: number | null }
 export interface PeopleQuery { name?: string; gender?: Gender | ''; city?: string }
 
 /** 저장소는 영역별 인터페이스의 합이다. 서비스(블록)는 필요한 영역만 쓰고, 영역을 나눠 만들거나 시험용 가짜로 바꿀 수 있다. */
@@ -94,8 +94,8 @@ export interface ListingRepo {
   listings(q?: ListingQuery): Promise<Listing[]>
   listing(id: string): Promise<Listing | null>
   hideListing(id: string): Promise<void>
-  /** 만료 갱신(작성자): 지금부터 days일 뒤로(1~90일) */
-  renewListing(id: string, days?: number): Promise<void>
+  /** 모집 마감 시각 변경(작성자): 날짜 = 연장·변경(상한 없음), null = 상시 채용, 지금 = 채용 마감 */
+  setListingExpiry(id: string, at: number | null): Promise<void>
 }
 /** 간편 지원 · 지원 현황 · 채용 관리(하나의 지원 기록을 지원자·작성자가 같이 본다) */
 export interface ApplicationRepo {

@@ -13,7 +13,6 @@ import { matchesQuery } from './searchText'
 
 let seq = 0
 const newId = (p: string) => `${p}${Date.now().toString(36)}${(seq++).toString(36)}${Math.random().toString(36).slice(2, 6)}`
-const DAY = 86400000
 
 export class LocalStore {
   private state: State
@@ -206,8 +205,7 @@ export class LocalStore {
   // ── 등록(일자리·생활 공통) ──
   createListing(input: { kind: ListingKind; title: string; desc: string; price: string; city: string; country?: string; attrs?: Record<string, unknown>; imageUrl?: string | null; address?: string; lat?: number | null; lng?: number | null; expiresAt?: number | null }): Listing {
     const me = this.requireMe(); this.requireActive(me); if (!input.title.trim()) throw new StoreError('empty')
-    if (input.expiresAt && input.expiresAt > this.now() + 90 * DAY) throw new StoreError('expiry_too_far')
-    const l: Listing = { id: newId('l'), kind: input.kind, ownerId: me.id, title: input.title.trim(), desc: input.desc.trim(), price: input.price.trim(), city: input.city.trim(), country: input.country ?? '', attrs: input.attrs ?? {}, imageUrl: input.imageUrl ?? null, address: (input.address ?? '').trim(), lat: input.lat ?? null, lng: input.lng ?? null, hidden: false, createdAt: this.now(), expiresAt: input.expiresAt ?? this.now() + 30 * DAY }
+    const l: Listing = { id: newId('l'), kind: input.kind, ownerId: me.id, title: input.title.trim(), desc: input.desc.trim(), price: input.price.trim(), city: input.city.trim(), country: input.country ?? '', attrs: input.attrs ?? {}, imageUrl: input.imageUrl ?? null, address: (input.address ?? '').trim(), lat: input.lat ?? null, lng: input.lng ?? null, hidden: false, createdAt: this.now(), expiresAt: input.expiresAt ?? null }
     this.state.listings.push(l); this.save(); return l
   }
   listings(kind?: ListingKind, query = ''): Listing[] {
@@ -216,10 +214,10 @@ export class LocalStore {
   }
   listing(id: string) { return this.state.listings.find((l) => l.id === id) ?? null }
   hideListing(id: string) { const me = this.requireMe(); const l = this.listing(id); if (l && l.ownerId === me.id) { l.hidden = true; this.save() } }
-  /** 만료 갱신(작성자만, DB 트리거와 같은 90일 한도) */
-  renewListing(id: string, days = 30) {
+  /** 모집 마감 시각을 업체(작성자)가 정한다: 날짜(연장·변경, 상한 없음) / null(상시 채용) / 지금(채용 마감) */
+  setListingExpiry(id: string, at: number | null) {
     const me = this.requireMe(); const l = this.listing(id); if (!l || l.ownerId !== me.id) throw new StoreError('not_found')
-    l.expiresAt = this.now() + Math.min(90, Math.max(1, Math.round(days))) * DAY; this.save()
+    l.expiresAt = at; this.save()
   }
 
   // ── 지원(DB 함수 apply_listing·set_application_status와 같은 규칙) ──

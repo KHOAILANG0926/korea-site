@@ -11,6 +11,23 @@ import { errorKey } from '../ui/errorText'
 import { listingRef } from './ref'
 
 const day = (ms: number, lang: string) => new Date(ms).toLocaleDateString(lang)
+const ymd = (ms: number) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
+/** 'YYYY-MM-DD' → 그날 끝(현지 시각). 형식이 아니면 null. */
+export const endOfDay = (v: string) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v); return m ? new Date(+m[1], +m[2] - 1, +m[3], 23, 59, 59).getTime() : null }
+
+/** 모집 기간 표시 + (작성자) 업체가 정하는 마감 변경: 날짜 지정(상한 없음) · 상시 채용 · 채용 마감. 기본 기간·자동 연장 없음. */
+export function ExpiryLine({ listing, mine, onDone, testid }: { listing: Listing; mine: boolean; onDone: (msg: string) => void; testid: string }) {
+  const { t, language } = useI18n(); const repo = useRepo(); const [v, setV] = useState('')
+  const l = listing; const closed = isExpired(l)
+  const set = (at: number | null) => repo.setListingExpiry(l.id, at).then(() => onDone(t(at === null ? 'expiry.setOpen' : at <= Date.now() ? 'expiry.setClosed' : 'expiry.saved')), (e) => onDone(t(errorKey(e))))
+  return <p className="muted" data-testid={testid}>
+    <span data-testid={`${testid}-text`}>{closed ? t('expiry.closed') : l.expiresAt ? t('expiry.until', { d: day(l.expiresAt, language) }) : t('expiry.always')}</span>
+    {mine && <> <input type="date" aria-label={t('expiry.field')} data-testid="expiry-date" value={v} min={ymd(Date.now())} onChange={(e) => setV(e.target.value)} />
+      <button className="btn btn--ghost" data-testid="expiry-save" disabled={!endOfDay(v)} onClick={() => { const at = endOfDay(v); if (at) void set(at) }}>{t('expiry.save')}</button>
+      {l.expiresAt !== null && l.expiresAt !== undefined && <button className="btn btn--ghost" data-testid="expiry-open" onClick={() => void set(null)}>{t('expiry.open')}</button>}
+      {!closed && <button className="btn btn--ghost" data-testid="expiry-close" onClick={() => void set(Date.now())}>{t('expiry.close')}</button>}</>}
+  </p>
+}
 const Status = ({ a }: { a: Application }) => { const { t } = useI18n(); return <b className={`app-status app-status--${a.status}`} data-testid="app-status">{t(`apply.status.${a.status}`)}</b> }
 
 /** 상세 화면의 간편 지원(지원자) / 지원자 수·채용 관리 바로가기(작성자). */
@@ -52,7 +69,7 @@ export function AppliedPage({ basePath }: { basePath: string }) {
 
 /** 채용 관리(작성자): 내 공고별 지원자, 확인·합격·불합격·대화, 게시 기간 연장. 화면을 열면 새 지원은 '작성자 확인'이 된다. */
 export function HiringPage({ basePath, kinds }: { basePath: string; kinds: string[] }) {
-  const { t, language } = useI18n(); const repo = useRepo(); const nav = useNavigate(); const { me } = useSession(); const [msg, setMsg] = useState('')
+  const { t } = useI18n(); const repo = useRepo(); const nav = useNavigate(); const { me } = useSession(); const [msg, setMsg] = useState('')
   const data = useAsync(async (r) => {
     if (!me) return { ls: [] as Listing[], apps: [] as Application[], people: new Map<string, Awaited<ReturnType<typeof r.member>>>() }
     const [ls, apps] = await Promise.all([r.listings({ ownerId: me.id, kinds }), r.receivedApplications()])
@@ -69,7 +86,7 @@ export function HiringPage({ basePath, kinds }: { basePath: string; kinds: strin
     {(d?.ls ?? []).map((l) => { const apps = d!.apps.filter((a) => a.listingId === l.id && a.status !== 'withdrawn'); return (
       <div className="card" key={l.id} data-testid="hiring-listing">
         <h3><Link to={`/${basePath}/${l.id}`}>{l.title}</Link> <small className="muted">{t('apply.count', { n: apps.length })}</small></h3>
-        <p className="muted">{l.expiresAt ? (isExpired(l) ? t('expiry.expired') : t('expiry.until', { d: day(l.expiresAt, language) })) : ''} <button className="btn btn--ghost" data-testid="hiring-renew" onClick={() => act(() => repo.renewListing(l.id, 30), 'expiry.renewed')}>{t('expiry.renew')}</button></p>
+        <ExpiryLine listing={l} mine testid="hiring-expiry" onDone={setMsg} />
         <ul className="list">{apps.map((a) => { const p = d!.people.get(a.applicantId); return <li key={a.id} data-testid="applicant">
           <span><b>{p?.nickname ?? '—'}</b> {p?.seeker && <small className="muted">{[p.seeker.headline, p.seeker.visa].filter(Boolean).join(' · ')}</small>} <Status a={a} /><br /><small style={{ whiteSpace: 'pre-wrap' }}>{a.message || t('apply.noMessage')}</small></span>
           <span>{a.status !== 'accepted' && <button className="btn" data-testid="applicant-accept" onClick={() => act(() => repo.setApplicationStatus(a.id, 'accepted'))}>{t('apply.accept')}</button>}

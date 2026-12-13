@@ -27,11 +27,12 @@ const no = (r, m, re) => { assert.equal(r.ok, false, m); if (re) assert.match(r.
 const L1 = '10000000-0000-0000-0000-000000000001'
 
 // ── 만료 ──
-const left = (await db.query(`select extract(day from expires_at - now())::int d from public.listings where id=$1`, [L1])).rows[0].d
-assert.ok(left >= 29 && left <= 30, '기존 줄은 30일 뒤 만료로 채움')
+assert.equal((await db.query(`select expires_at from public.listings where id=$1`, [L1])).rows[0].expires_at, null, '기존 줄은 마감일을 만들지 않음(상시)')
 const L2 = ok(await run(OWN, `insert into public.listings(kind, owner_id, title) values ('job',$1,'Bếp') returning id`, [OWN]), '새 등록').rows[0].id
-no(await run(OWN, `update public.listings set expires_at = now() + interval '120 days' where id=$1`, [L2]), '회원은 90일 넘게 못 정함', /expiry_too_far/)
-ok(await run(OWN, `update public.listings set expires_at = now() + interval '60 days' where id=$1`, [L2]), '작성자는 갱신 가능')
+assert.equal((await db.query(`select expires_at from public.listings where id=$1`, [L2])).rows[0].expires_at, null, '마감일 없이 등록하면 빈 값(기본 기간 없음)')
+assert.equal((await run(A, `select id from public.listings where id=$1`, [L2])).rows.length, 1, '마감일 없는 글은 계속 보임')
+ok(await run(OWN, `update public.listings set expires_at = now() + interval '400 days' where id=$1`, [L2]), '업체가 정한 기간은 상한 없음')
+ok(await run(OWN, `update public.listings set expires_at = null where id=$1`, [L2]), '상시 채용으로 바꿀 수 있음')
 no((await run(A, `update public.listings set expires_at = now() + interval '10 days' where id=$1 returning id`, [L2])).n === 1 ? { ok: true } : { ok: false }, '남의 글은 갱신 못 함')
 await db.exec(`update public.listings set expires_at = now() - interval '1 minute' where id='${L1}'`)
 assert.equal((await run(A, `select id from public.listings where id=$1`, [L1])).rows.length, 0, '만료된 글은 남에게 안 보임')
@@ -39,7 +40,7 @@ assert.equal((await run(null, `select id from public.listings where id=$1`, [L1]
 assert.equal((await run(OWN, `select id from public.listings where id=$1`, [L1])).rows.length, 1, '작성자는 만료된 글을 봄(갱신하려고)')
 assert.equal((await run(ADM, `select id from public.listings where id=$1`, [L1])).rows.length, 1, '관리자는 봄')
 no(await run(A, `select public.apply_listing($1,'')`, [L1]), '만료된 글엔 지원 못 함', /not_found/)
-ok(await run(OWN, `update public.listings set expires_at = now() + interval '30 days' where id=$1`, [L1]), '만료 뒤 갱신')
+ok(await run(OWN, `update public.listings set expires_at = now() + interval '30 days' where id=$1`, [L1]), '마감 뒤 연장')
 assert.equal((await run(A, `select id from public.listings where id=$1`, [L1])).rows.length, 1, '갱신하면 다시 보임')
 
 // ── 간편 지원 ──
@@ -80,6 +81,4 @@ no(await run(A, `select public.apply_listing($1,'')`, [L4]), '수집 글엔 간�
 ok(await run(OWN, `update public.listings set hidden=true where id=$1`, [L3]), '숨김')
 no(await run(A, `select public.apply_listing($1,'')`, [L3]), '숨긴 글엔 지원 못 함', /not_found/)
 no(await run(A, `select public.apply_listing($1,$2)`, [L2, 'x'.repeat(1001)]), '긴 글 거절')
-// 서버(수집 입구)는 출처 마감일을 그대로(90일 넘어도) 쓸 수 있다
-await db.exec(`update public.listings set expires_at = now() + interval '200 days' where id='${L4}'`)
 console.log('listing_applications: 시험 통과')

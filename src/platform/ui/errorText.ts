@@ -10,7 +10,7 @@ export function errorKey(e: unknown): MsgKey {
     if (e.code === 'not_found') return 'common.notFound'
     if (e.code === 'invalid_file') return 'err.file'
     if (e.code === 'suspended') return 'err.suspended'
-    if (e.code === 'already_applied' || e.code === 'own_listing' || e.code === 'external_listing' || e.code === 'expiry_too_far' || e.code === 'decided' || e.code === 'withdrawn') return `apply.err.${e.code}` as MsgKey
+    if (e.code === 'already_applied' || e.code === 'own_listing' || e.code === 'external_listing' || e.code === 'decided' || e.code === 'withdrawn') return `apply.err.${e.code}` as MsgKey
   }
   return 'err.unknown'
 }

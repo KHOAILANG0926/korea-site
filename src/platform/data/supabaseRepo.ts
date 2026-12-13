@@ -40,7 +40,7 @@ function authFail(error: { message: string; code?: string; status?: number } | n
 function fail(error: { message: string; code?: string } | null): void {
   if (!error) return
   const m = error.message ?? ''
-  const known: RepoErrorCode[] = ['already_applied', 'own_listing', 'external_listing', 'expiry_too_far', 'decided', 'withdrawn', 'last_admin', 'not_signed_in', 'blocked', 'self', 'not_found', 'empty', 'forbidden']
+  const known: RepoErrorCode[] = ['already_applied', 'own_listing', 'external_listing', 'decided', 'withdrawn', 'last_admin', 'not_signed_in', 'blocked', 'self', 'not_found', 'empty', 'forbidden']
   const hit = known.find((k) => m.includes(k))
   if (hit) throw new RepoError(hit)
   if (error.code === '42501' || /row-level security|permission denied/i.test(m)) throw new RepoError('forbidden', m)
@@ -268,10 +268,7 @@ export function createSupabaseRepo(rawUrl: string, rawKey: string): Repo {
     },
     async listing(id) { const { data, error } = await sb.from('listings').select('*').eq('id', id).maybeSingle(); fail(error); return data ? toListing(data) : null },
     async hideListing(id) { await mutate(() => sb.from('listings').update({ hidden: true }).eq('id', id)) },
-    async renewListing(id, days = 30) {
-      const d = Math.min(90, Math.max(1, Math.round(days)))
-      await mutate(() => sb.from('listings').update({ expires_at: new Date(Date.now() + d * 86400000).toISOString() }).eq('id', id))
-    },
+    async setListingExpiry(id, at) { await mutate(() => sb.from('listings').update({ expires_at: at === null ? null : new Date(at).toISOString() }).eq('id', id)) },
     async apply(listingId, message = '') {
       const { data, error } = await sb.rpc('apply_listing', { l: listingId, msg: message.trim() })
       if (error?.code === 'PGRST202') throw new RepoError('unsupported', 'apply_listing')

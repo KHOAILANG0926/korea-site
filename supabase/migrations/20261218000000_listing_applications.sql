@@ -1,31 +1,19 @@
 -- B03 일자리(대표 2026-12-13): ① 공고 자동 만료·갱신 ② 간편 지원 · 지원 현황 · 채용 관리(하나로 연결된 지원 기록).
 -- 병합되면 migrations-apply 가 자동 적용하고 listing_applications_production_check.sql 을 실행한다. 시험: npm run test:db (PGlite).
--- 변경 성격: 추가(칸 1개·표 1개·함수 3개·트리거 1개)와 읽기 정책 강화(만료된 등록물은 작성자·관리자만 봄). 데이터 삭제·권한 완화 없음.
--- 기존 줄: 만료 시각을 지금부터 30일 뒤로 채운다(적용 즉시 사라지는 등록물이 없게).
+-- 변경 성격: 추가(칸 1개·표 1개·함수 2개)와 읽기 정책 강화(모집 기간이 끝난 등록물은 작성자·관리자만 봄). 데이터 삭제·권한 완화 없음.
+-- 모집 기간 정책(대표 2026-12-13): 기본 기간·최대 기간을 두지 않는다. 직접 등록 = 업체가 정한 모집 기간, 수집 = 원문의 마감일,
+-- 상시 채용·마감일 없음 = 빈 값(임의로 만들지 않음, 업체가 채용을 끝내면 마감). 기존 줄은 빈 값 그대로(상시).
 
--- ───────── ① 만료·갱신 ─────────
+-- ───────── ① 모집 기간(마감) ─────────
 alter table public.listings add column if not exists expires_at timestamptz;
-update public.listings set expires_at = now() + interval '30 days' where expires_at is null;
-alter table public.listings alter column expires_at set default now() + interval '30 days';
-alter table public.listings alter column expires_at set not null;
 create index if not exists listings_expires_idx on public.listings (expires_at);
-
--- 회원이 정하는 만료 시각은 지금부터 90일 안(서버 수집 입구·관리자는 출처 마감일을 그대로 쓸 수 있게 제한하지 않는다).
-create or replace function public.listings_check_expiry() returns trigger language plpgsql as $$
-begin
-  if auth.uid() is not null and not public.is_admin() and new.expires_at > now() + interval '90 days' then raise exception 'expiry_too_far'; end if;
-  return new;
-end $$;
-drop trigger if exists trg_listings_check_expiry on public.listings;
-create trigger trg_listings_check_expiry before insert or update of expires_at on public.listings
-  for each row execute function public.listings_check_expiry();
--- 갱신 = 작성자가 만료 시각을 다시 정함(기존 listings_update 정책: 본인 또는 관리자).
+-- 연장·마감 = 작성자가 마감 시각을 다시 정함(기존 listings_update 정책: 본인 또는 관리자). 상한 없음.
 grant update (expires_at) on public.listings to authenticated;
 
--- 만료된 등록물은 작성자·관리자만 본다(나머지 조건은 기존 정책 그대로).
+-- 모집 기간이 끝난 등록물은 작성자·관리자만 본다(빈 값 = 상시, 나머지 조건은 기존 정책 그대로).
 drop policy if exists listings_read on public.listings;
 create policy listings_read on public.listings for select to anon, authenticated using (
-  owner_id = auth.uid() or public.is_admin() or (not hidden and expires_at > now() and not public.is_blocked(auth.uid(), owner_id)));
+  owner_id = auth.uid() or public.is_admin() or (not hidden and (expires_at is null or expires_at > now()) and not public.is_blocked(auth.uid(), owner_id)));
 
 -- ───────── ② 지원 기록(간편 지원 · 지원 현황 · 채용 관리가 같은 줄을 본다) ─────────
 -- 상태: submitted(지원) → viewed(작성자가 확인) → accepted / rejected(작성자 결정), withdrawn(지원자가 취소, 다시 지원 가능).
@@ -59,7 +47,7 @@ begin
   if exists (select 1 from public.member_suspensions where member_id = me and until > now()) then raise exception 'suspended'; end if;
   if char_length(coalesce(msg, '')) > 1000 then raise exception 'too_long'; end if;
   select * into x from public.listings where id = l;
-  if not found or x.hidden or x.expires_at <= now() or public.is_blocked(me, x.owner_id) then raise exception 'not_found'; end if;
+  if not found or x.hidden or coalesce(x.expires_at <= now(), false) or public.is_blocked(me, x.owner_id) then raise exception 'not_found'; end if;
   if x.owner_id = me then raise exception 'own_listing'; end if;
   if x.attrs ? 'source' then raise exception 'external_listing'; end if;
   insert into public.listing_applications (listing_id, applicant_id, owner_id, message) values (l, me, x.owner_id, btrim(coalesce(msg, '')))
