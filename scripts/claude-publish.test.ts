@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 // @ts-expect-error mjs
-import { withItemLine, fixTargetProblem, checkReviewText, forbiddenPath, secretFinding, mentionFinding, markerFinding, stripComments, checkPrText, checkPatchSummary, checkMessage, numstatFiles, logOnlyChange, noPrIssueComment, prRequest, main, enforceComplete } from './claude-publish.mjs'
+import { withItemLine, fixTargetProblem, checkReviewText, forbiddenPath, secretFinding, mentionFinding, markerFinding, stripComments, checkPrText, checkPatchSummary, checkMessage, numstatFiles, logOnlyChange, noPrIssueComment, prRequest, main, enforceComplete, queueRecord, QUEUE_MARKER } from './claude-publish.mjs'
 
 describe('금지 경로', () => {
   it.each(['.github/workflows/x.yml', 'scripts/approval-gate.mjs', 'scripts/work-group.mjs', 'scripts/claude-publish.mjs', 'scripts/sandbox-run.sh', 'scripts/deploy-success-pickup.sh', 'supabase/migrations/1.sql', 'docs/decisions/ko/1.md', '.claude/settings.json', 'CLAUDE.md', 'AGENTS.md', '.env.local', 'vercel.json', '.gitattributes', 'a/../b', '/etc/x', '.claude-out/pr.md', 'vite.config.ts', 'vitest.config.mjs', 'package.json', '.postcssrc.cjs', 'postcss.config.json', 'pnpm-lock.yaml', '.pnpmfile.cjs', 'yarn.lock', '.yarnrc.yml', 'bun.lockb', '.npmrc', 'a/.babelrc', 'npm-shrinkwrap.json', 'vercel.ts', 'vercel.toml', 'Vite.Config.ts', 'Package.json'])('%s 거절', (p) => expect(forbiddenPath(p)).toBe(true))
@@ -131,4 +131,16 @@ describe('요구사항 파일이 일부만 전달되면 충족 판정을 코드�
     for (const v of ['false', '', undefined]) { const o = enforceComplete(met, v as string).split('\n'); expect(o[3]).toBe('requirements: unknown'); expect(o[4]).toBe('requirements-read: none'); expect(o.join('\n')).toContain('통과 아님') }
   })
   it('unmet·unknown은 그대로', () => { const t = met.replace('requirements: met', 'requirements: unmet'); expect(enforceComplete(t, 'false')).toBe(t) })
+})
+
+describe('작업 큐 기록(게시 코드가 직접 쓰는 고정 형식)', () => {
+  it('큐가 넘긴 값만 담는다 — 일반 작업은 true일 때만, 이슈 없는 실행은 기록 없음', () => {
+    expect(queueRecord({ issue: '9', item: 'aaaaaaaa', normal: 'true', headRef: 'claude/task-1' })!.split('\n').slice(0, 5)).toEqual([QUEUE_MARKER, 'issue: 9', 'item: aaaaaaaa', 'normal: true', 'branch: claude/task-1'])
+    expect(queueRecord({ issue: '9', headRef: 'claude/task-1' })!.split('\n').slice(2, 4)).toEqual(['item: -', 'normal: false'])
+    expect(queueRecord({ issue: '9', normal: 'yes', headRef: 'r' })).toContain('normal: false')
+    expect(queueRecord({ headRef: 'r' })).toBe(null)
+  })
+  it('모델이 쓰는 글(PR 설명·검증 결과)은 이 표시를 담을 수 없다', () => {
+    expect(markerFinding(`설명\n${QUEUE_MARKER}`)).toContain('HTML 주석')
+  })
 })
