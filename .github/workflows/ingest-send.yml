@@ -1,6 +1,6 @@
 # 수집 항목 보내기(수동 실행): master의 scripts/crawl/items/<이름>.json을 등록 입구(/api/ingest)로 보낸다 — 기존 scripts/crawl/send.mjs 그대로.
-# 수집 열쇠(INGEST_TOKEN)는 Vercel 운영 변수에만 있다. "수집 열쇠 확보" 단계 한 곳에서만 VERCEL_TOKEN으로 그 변수 한 건을 읽고(변수 전체 복호화·파일 저장 없음),
-# 값은 출력하지 않으며 보내기 단계 하나에만 넘긴다. 열쇠로 할 수 있는 일은 '등록'뿐이다(입구에 읽기·삭제 경로 없음).
+# 수집 열쇠(INGEST_TOKEN)는 Vercel Sensitive 변수라 값을 읽을 수 없다. "수집 열쇠 확보" 단계 한 곳에서만 VERCEL_TOKEN으로 같은 값을 다시 만들고(scripts/ops/ingest-token.mjs, ingest-setup이 넣은 값과 같음),
+# 값은 출력하지 않으며 보내기 단계 하나에만 넘긴다. 401이 나오면 ingest-setup 실행 → 재배포가 먼저다. 열쇠로 할 수 있는 일은 '등록'뿐이다(입구에 읽기·삭제 경로 없음).
 name: ingest-send
 on:
   workflow_dispatch:
@@ -38,17 +38,11 @@ jobs:
         id: key
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}   # 이 단계 한 곳에서만 쓴다
-          VERCEL_ORG_ID: team_48tvt6TTdvSNgfLZLMM3bcRi
         run: |
           set -euo pipefail
           [ -n "$VERCEL_TOKEN" ] || { echo "::error::VERCEL_TOKEN 없음"; exit 1; }
-          # 변수 전체를 복호화하지 않는다: 목록은 복호화 없이(이름·id만) 받아 INGEST_TOKEN(운영)의 id 하나를 찾고 그 한 건만 읽는다.
-          api="https://api.vercel.com"
-          eid=$(curl -sS -H "Authorization: Bearer $VERCEL_TOKEN" "$api/v10/projects/korea-site/env?teamId=$VERCEL_ORG_ID" \
-            | jq -r '[.envs[]? | select(.key=="INGEST_TOKEN" and (.target|index("production")))][0].id // empty')
-          [ -n "$eid" ] || { echo "::error::Vercel 운영 변수 INGEST_TOKEN을 찾지 못함 — ingest-setup을 먼저 실행"; exit 1; }
-          k=$(curl -sS -H "Authorization: Bearer $VERCEL_TOKEN" "$api/v1/projects/korea-site/env/$eid?teamId=$VERCEL_ORG_ID" | jq -r '.value // empty' | tr -d '[:space:]')
-          [ -n "$k" ] || { echo "::error::Vercel 운영 변수 INGEST_TOKEN을 읽지 못했거나 비어 있음 — Sensitive 변수는 Vercel이 값을 돌려주지 않습니다"; exit 1; }
+          # Vercel에서 값을 읽지 않는다(Sensitive 변수는 값을 돌려주지 않음) — ingest-setup이 넣은 것과 같은 값을 같은 방법으로 다시 만든다.
+          k=$(node scripts/ops/ingest-token.mjs)
           echo "::add-mask::$k"
           echo "key=$k" >> "$GITHUB_OUTPUT"
           echo "수집 열쇠 확보(길이 ${#k})"

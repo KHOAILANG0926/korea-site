@@ -49,9 +49,20 @@ describe('수집 항목 보내기(ingest-send): 수집 열쇠는 한 건만 읽�
     expect(t).toContain("if: github.ref == 'refs/heads/master'")
     expect(t.match(/^\s+[a-z-]+: (?:write|read)\s*$/gm)?.map((l) => l.trim())).toEqual(['contents: read'])
   })
-  it('열쇠: 목록은 복호화 없이 id만, 값은 id 한 건 조회 · vercel pull·GITHUB_ENV 전달 없음 · 값 가림', () => {
-    expect(t).toMatch(/projects\/korea-site\/env\?teamId=/); expect(t).toMatch(/projects\/korea-site\/env\/\$eid\?teamId=/)
-    expect(t).not.toMatch(/vercel(@\S+)?\s+pull|GITHUB_ENV/); expect(t).toContain('echo "::add-mask::$k"')
+  it('열쇠: Vercel에서 읽지 않고(Sensitive 변수는 값을 안 돌려줌) 설정 때와 같은 방법으로 다시 만듦 · vercel pull·GITHUB_ENV 전달 없음 · 값 가림', () => {
+    expect(t).not.toMatch(/api\.vercel\.com|vercel(@\S+)?\s+pull|GITHUB_ENV/); expect(t).toContain('echo "::add-mask::$k"')
+    expect(t).toContain('k=$(node scripts/ops/ingest-token.mjs)')
+    // 설정(ingest-setup)이 Vercel에 넣는 값도 같은 스크립트 — 두 워크플로가 다른 방법을 쓰면 401
+    const setup = readFileSync(join(DIR, 'ingest-setup.yml'), 'utf8')
+    expect(setup).toContain('tok=$(node scripts/ops/ingest-token.mjs); echo "::add-mask::$tok"'); expect(setup).not.toMatch(/openssl rand/)
+    expect(setup).not.toMatch(/env (rm|remove) /)   // 변수는 지우지 않고 값만 갱신
+  })
+  it('수집 열쇠 만들기: 같은 배포 열쇠 → 같은 값, 다른 열쇠 → 다른 값, 값에 배포 열쇠 글자가 없음, 열쇠 없으면 실패', () => {
+    const run = (tok?: string) => spawnSync('node', [resolve(__dirname, 'ops/ingest-token.mjs')], { env: { PATH: process.env.PATH!, ...(tok ? { VERCEL_TOKEN: tok } : {}) }, encoding: 'utf8' })
+    const a = run('vercel-token-aaaaaaaaaaaaaaaa'), a2 = run('vercel-token-aaaaaaaaaaaaaaaa'), b = run('vercel-token-bbbbbbbbbbbbbbbb')
+    expect(a.status).toBe(0); expect(a.stdout).toMatch(/^[0-9a-f]{64}$/); expect(a2.stdout).toBe(a.stdout); expect(b.stdout).not.toBe(a.stdout)
+    expect(a.stdout + a.stderr).not.toContain('vercel-token-a')
+    const none = run(); expect(none.status).toBe(1); expect(none.stdout).toBe('')
   })
   it('VERCEL_TOKEN은 열쇠 확보 단계에만, 수집 열쇠는 보내기 단계에만, 다른 비밀값 없음', () => {
     expect(t.match(/secrets\.[A-Z_]+/g)).toEqual(['secrets.VERCEL_TOKEN'])
