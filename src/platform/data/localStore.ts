@@ -184,7 +184,7 @@ export class LocalStore {
     if ((m.kind ?? 'text') !== 'text' || m.deletedAt) throw new StoreError('forbidden')
     if (this.now() - m.createdAt > 24 * 3600 * 1000) throw new StoreError('forbidden')
     if (!text.trim()) throw new StoreError('empty')
-    m.text = text.trim(); m.editedAt = this.now(); this.save()
+    m.text = text.trim(); m.lang = detectLang(m.text, this.requireMe().language); m.editedAt = this.now(); this.save()
   }
   /** 지운 첨부의 경로를 돌려준다(저장소 파일도 지우도록). */
   deleteMessage(id: string): string | undefined { const m = this.ownMessage(id); const p = m.meta?.path; m.text = ''; m.meta = {}; m.deletedAt = m.deletedAt ?? this.now(); this.save(); return typeof p === 'string' ? p : undefined }
