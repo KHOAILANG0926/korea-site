@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 // @ts-expect-error mjs
-import { classify, decide as rawDecide, leeApprovedAt, forbiddenFindings, approvalCommentAction, independentReview, reviewRequestPlan, syncFixItem, postMergeWorkflows, MIGRATION_PATHS, settleReviewRun } from './approval-gate.mjs'
+import { classify, decide as rawDecide, leeApprovedAt, forbiddenFindings, approvalCommentAction, independentReview, reviewRequestPlan, syncFixItem, postMergeWorkflows, MIGRATION_PATHS, settleReviewRun, draftHold } from './approval-gate.mjs'
 import { readFileSync } from 'node:fs'
 
 // 기존 시험은 독립 검증이 통과한 상태를 기본으로 둔다(독립 검증 자체는 아래 별도 시험이 단독으로 다룬다).
@@ -216,5 +216,24 @@ describe('독립 검증: 요구사항을 확인하지 못한 결과는 통과가
     const r = independentReview({ comments: [rec('a'.repeat(40), 0, 'unknown')], headSha: 'a'.repeat(40) })
     expect(r.status).toBe('fail'); expect(r.why).toContain('확인하지 못함')
     expect(rawDecide({ files: [file('CLAUDE.md', ['규칙'])], checks: { checks: 'success', deploy: 'success' }, ctx: ctx(), review: r }).askLee).toBe(false)
+  })
+})
+
+describe('작업 큐 초안 Ready 보류 판정(draftHold)·연결 이슈 needs-lee', () => {
+  const g = (labels: string[], body = '') => ({ number: 5, labels: labels.map((name) => ({ name })), body })
+  it('보류 없음은 연결 이슈를 실제로 확인했을 때만', () => {
+    expect(draftHold([g([]), g(['work-group'], '- [ ] 일반 항목\n- [x] 끝난 항목 (대기: 대표)')])).toBe(null)
+    expect(draftHold([])).toContain('없음'); expect(draftHold([g([]), null])).toContain('조회 실패')
+  })
+  it('대표 결정 대기 표시는 모두 보류', () => {
+    expect(draftHold([g(['needs-lee'])])).toContain('needs-lee')
+    expect(draftHold([g(['work-group'], '- [ ] 고급 기능 (대기: 대표 결정)')])).toContain('대기 항목')
+    expect(draftHold([g(['work-group'], '모든 PR은 Draft')])).toContain('Draft')
+  })
+  it('연결 이슈의 needs-lee는 승인 대상으로 판정한다(일반 변경이어도 자동 병합 아님)', () => {
+    const files = [{ filename: 'src/x.ts', status: 'modified', patch: '@@ -1 +1 @@\n-a\n+b' }]
+    const checks = { checks: 'success', deploy: 'success' }; const ctx = { readBase: () => null, readHead: () => null }
+    expect(rawDecide({ files, checks, ctx }).mergeable).toBe(true)
+    const d = rawDecide({ files, checks, ctx, linkedNeedsLee: [65] }); expect(d.needsLee).toBe(true); expect(d.mergeable).toBe(false)
   })
 })

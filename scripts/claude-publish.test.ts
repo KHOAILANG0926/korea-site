@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 // @ts-expect-error mjs
-import { withItemLine, fixTargetProblem, checkReviewText, forbiddenPath, secretFinding, mentionFinding, markerFinding, stripComments, checkPrText, checkPatchSummary, checkMessage, numstatFiles, logOnlyChange, noPrIssueComment, prRequest, main } from './claude-publish.mjs'
+import { withItemLine, fixTargetProblem, checkReviewText, forbiddenPath, secretFinding, mentionFinding, markerFinding, stripComments, checkPrText, checkPatchSummary, checkMessage, numstatFiles, logOnlyChange, noPrIssueComment, prRequest, main, enforceComplete } from './claude-publish.mjs'
 
 describe('금지 경로', () => {
   it.each(['.github/workflows/x.yml', 'scripts/approval-gate.mjs', 'scripts/work-group.mjs', 'scripts/claude-publish.mjs', 'scripts/sandbox-run.sh', 'scripts/deploy-success-pickup.sh', 'supabase/migrations/1.sql', 'docs/decisions/ko/1.md', '.claude/settings.json', 'CLAUDE.md', 'AGENTS.md', '.env.local', 'vercel.json', '.gitattributes', 'a/../b', '/etc/x', '.claude-out/pr.md', 'vite.config.ts', 'vitest.config.mjs', 'package.json', '.postcssrc.cjs', 'postcss.config.json', 'pnpm-lock.yaml', '.pnpmfile.cjs', 'yarn.lock', '.yarnrc.yml', 'bun.lockb', '.npmrc', 'a/.babelrc', 'npm-shrinkwrap.json', 'vercel.ts', 'vercel.toml', 'Vite.Config.ts', 'Package.json'])('%s 거절', (p) => expect(forbiddenPath(p)).toBe(true))
@@ -122,4 +122,13 @@ describe('큐 항목 키·수정 대상 PR 검증', () => {
     expect(fixTargetProblem({ ...pr, state: 'closed' }, a)).toContain('열려'); expect(fixTargetProblem({ ...pr, head: { ...pr.head, repo: { full_name: 'x/y' } } }, a)).toContain('같은 저장소')
     expect(fixTargetProblem({ ...pr, head: { ...pr.head, ref: 'master' } }, { ...a, headRef: 'master' })).toContain('claude/'); expect(fixTargetProblem(pr, { ...a, headSha: 's0' })).toContain('바뀜')
   })
+})
+
+describe('요구사항 파일이 일부만 전달되면 충족 판정을 코드가 미확인으로 바꾼다', () => {
+  const met = '<!-- claude-fallback-review -->\nsha: abc\nfindings: 0\nrequirements: met\nrequirements-read: 0123456789ab\n본문'
+  it('전부 전달(true)일 때만 met 유지', () => expect(enforceComplete(met, 'true')).toBe(met))
+  it('잘림·전달 실패(false)·값 없음(옛 실행)은 unknown으로', () => {
+    for (const v of ['false', '', undefined]) { const o = enforceComplete(met, v as string).split('\n'); expect(o[3]).toBe('requirements: unknown'); expect(o[4]).toBe('requirements-read: none'); expect(o.join('\n')).toContain('통과 아님') }
+  })
+  it('unmet·unknown은 그대로', () => { const t = met.replace('requirements: met', 'requirements: unmet'); expect(enforceComplete(t, 'false')).toBe(t) })
 })

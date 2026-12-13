@@ -275,10 +275,29 @@ export function syncFixItem(body, pr, sha7, status) {
   return b
 }
 
+/** 작업 큐가 만든 초안 PR을 Ready로 바꿔도 되는지 — 보류 사유(없으면 null). issues = 연결된 이슈·작업 그룹의 현재 상태(조회 실패는 null).
+ * 확인할 수 없으면 바꾸지 않는다: 연결 이슈 없음·조회 실패 = 보류. 대표 결정 대기(`needs-lee` 라벨, 그룹의 미완료 `(대기: 대표 …)` 항목, 그룹 본문의 '모든 PR은 Draft') = 보류. */
+export const QUEUE_AUTHOR = 'claude[bot]'
+export function draftHold(issues = []) {
+  if (!issues.length) return '연결된 이슈·작업 그룹 없음(대표 결정 대기 여부를 확인할 수 없음)'
+  for (const g of issues) {
+    if (!g) return '연결된 이슈 조회 실패'
+    const labels = (g.labels ?? []).map((l) => l.name ?? l)
+    if (labels.includes('needs-lee')) return `#${g.number} \`needs-lee\`(대표 결정 대기)`
+    if (!labels.includes('work-group')) continue
+    const body = String(g.body ?? '')
+    if (/(모든|전체) PR은 Draft/.test(body)) return `작업 그룹 #${g.number} 본문이 모든 PR을 Draft로 둠`
+    if (body.split('\n').some((l) => /^\s*[-*]\s+\[ \]/.test(l) && /대기[:：]\s*대표/.test(l))) return `작업 그룹 #${g.number}에 대표 결정 대기 항목이 있음`
+  }
+  return null
+}
+
 /** 판정. checks = 이름 → 결론. 승인 요청(askLee)은 필수 검사가 모두 통과한 뒤에만. */
-export function decide({ files, labels = [], draft = false, approvedAtHead = false, checks = {}, required = ['checks', 'deploy'], ctx, review = { status: 'missing', why: '독립 검증 결과 없음' }, conflict = false }) {
+export function decide({ files, labels = [], draft = false, approvedAtHead = false, checks = {}, required = ['checks', 'deploy'], ctx, review = { status: 'missing', why: '독립 검증 결과 없음' }, conflict = false, linkedNeedsLee = [] }) {
   const { manual, pending } = classify(files, ctx)
   if (labels.includes('needs-lee')) manual.push({ n: 0, why: '`needs-lee` 라벨(Lee 결정 대기)' })
+  // 대표 결정 대기는 초안 상태가 아니라 게이트가 지킨다: 연결된 이슈·작업 그룹에 `needs-lee`가 붙어 있으면(PR을 만든 뒤에 붙어도) 승인 대상이다.
+  if (linkedNeedsLee.length) manual.push({ n: 0, why: `연결된 이슈 ${linkedNeedsLee.map((n) => `#${n}`).join('·')}의 \`needs-lee\` 라벨(Lee 결정 대기)` })
   const needsLee = manual.length > 0
   const failed = required.filter((r) => checks[r] && checks[r] !== 'success' && checks[r] !== 'pending')
   const waiting = required.filter((r) => !checks[r] || checks[r] === 'pending')
@@ -346,8 +365,13 @@ async function evaluate(repo, number) {
     plan = reviewRequestPlan({ comments, runs, sha: pr.head.sha })
     if (plan.action === 'blocked') review = { status: 'blocked', why: `검증 실행이 2번 실패(원인: ${plan.cause})` }
   }
-  const d = decide({ files, labels: pr.labels.map((l) => l.name), draft: pr.draft, approvedAtHead, checks, ctx: baseCtx(repo, pr.head.sha), review, conflict: pr.mergeable === false })
-  return { pr, d, comments, plan, files }
+  // 연결된 이슈·작업 그룹의 현재 상태(판정 때마다 새로 조회 — PR을 만든 뒤 붙은 `needs-lee`도 본다). 이슈가 가리키는 작업 그룹까지 한 단계 더 본다.
+  const linked = []; const seen = new Set()
+  const fetchIssue = async (n) => { if (seen.has(n)) return undefined; seen.add(n); const g = await gh(`/repos/${repo}/issues/${n}`).catch(() => null); linked.push(g && !g.pull_request ? g : null); return g }
+  for (const n of linkedIssues(pr.body)) { const g = await fetchIssue(n); if (g && !g.pull_request) for (const m of linkedIssues(g.body ?? '')) await fetchIssue(m) }
+  const linkedNeedsLee = linked.filter((g) => g && (g.labels ?? []).some((l) => l.name === 'needs-lee')).map((g) => g.number)
+  const d = decide({ files, labels: pr.labels.map((l) => l.name), draft: pr.draft, approvedAtHead, checks, ctx: baseCtx(repo, pr.head.sha), review, conflict: pr.mergeable === false, linkedNeedsLee })
+  return { pr, d, comments, plan, files, linked }
 }
 
 /** 병합 뒤 직접 불러야 하는 워크플로. GITHUB_TOKEN 병합은 push 트리거를 깨우지 않는다 — 배포는 항상,
@@ -359,10 +383,25 @@ export function postMergeWorkflows(files = []) {
 }
 const wfLabel = (wf) => wf.replace(/\.ya?ml$/, '')
 
-export async function runPr(repo, number) {
+export async function runPr(repo, number, again = false) {
   const e = await evaluate(repo, number); if (!e) return
-  const { pr, d, comments: cmts, plan, files } = e
+  const { pr, d, comments: cmts, plan, files, linked } = e
   const sha7 = pr.head.sha.slice(0, 7)
+  // 일반 작업 자동 완료: 작업 큐가 만든 초안 PR은 필수 검사가 모두 통과하고 보류 사유가 없으면 Ready로 바꾼다(그 뒤는 Ready PR과 같은 판정 — 승인 대상이면 검증·승인 요청, 아니면 자동 병합).
+  // 사람·개발 세션이 만든 초안은 건드리지 않는다. 보류 사유가 있으면 초안 그대로 두고 사유만 남긴다.
+  if (pr.draft && pr.user.login === QUEUE_AUTHOR && !again && !d.failed.length && !d.waiting.length && !d.forbidden.length && !d.pending.length && !d.conflict) {
+    const hold = draftHold(linked)
+    if (hold) console.log(`PR #${number}: 초안 유지 — ${hold}`)
+    else {
+      const r = await gh('/graphql', { method: 'POST', body: JSON.stringify({ query: 'mutation($id:ID!){markPullRequestReadyForReview(input:{pullRequestId:$id}){pullRequest{isDraft}}}', variables: { id: pr.node_id } }) }).catch((err) => ({ errors: [{ message: err.message }] }))
+      if (r?.data?.markPullRequestReadyForReview?.pullRequest?.isDraft === false) {
+        console.log(`PR #${number}: 초안 → Ready(작업 큐 PR, 필수 검사 통과·보류 사유 없음)`)
+        await gh(`/repos/${repo}/issues/${number}/comments`, { method: 'POST', body: JSON.stringify({ body: `<!-- approval-gate-readied -->\n작업 큐 초안을 Ready로 바꿨습니다(커밋 ${sha7}, 필수 검사 통과 · 연결 이슈에 대표 결정 대기 없음). 이후 판정은 일반 PR과 같습니다.` }) }).catch(() => {})
+        return runPr(repo, number, true)
+      }
+      console.log(`PR #${number}: Ready 전환 실패 — ${r?.errors?.[0]?.message ?? '알 수 없음'}(다음 판정에서 다시)`)
+    }
+  }
   // 승인 요청 전에 독립 검증을 시작한다(필수 검사가 모두 통과하고 금지 패턴·판정 대기가 없을 때, 커밋당 한 번 — 결과가 없을 때만).
   // 초안 PR은 아직 고치는 중이라 검증하지 않는다(커밋마다 검증 비용이 나가고, 끝난 커밋에 다시 검증·승인하게 됨) — Ready가 된 커밋만.
   if (d.needsLee && !d.failed.length && !d.waiting.length && !d.forbidden.length && !d.pending.length && !d.conflict && !pr.draft && plan.action === 'request') {
