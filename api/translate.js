@@ -46,8 +46,11 @@ export default async function handler(req, res) {
     if (claim?.status === 'busy') return res.status(409).json({ error: 'busy' })
     if (claim?.status !== 'claimed') return res.status(502).json({ error: 'upstream_failed' })
     const out = typeof claim.text === 'string' && claim.text ? await ai(claim.text) : null // 번역 대상은 DB 본문(브라우저가 보낸 text 아님)
-    const sv = out ? await rpc('save_translation', { m: messageId, l: to, cid: claim.claim_id, b: out }) : null
-    if (!out || !sv?.ok) { await rpc('release_translation', { m: messageId, l: to, cid: claim.claim_id }); return res.status(502).json({ error: 'upstream_failed' }) }
+    if (!out) { await rpc('release_translation', { m: messageId, l: to, cid: claim.claim_id }); return res.status(502).json({ error: 'upstream_failed' }) }
+    const sv = await rpc('save_translation', { m: messageId, l: to, cid: claim.claim_id, b: out })
+    if (!sv?.ok) { await rpc('release_translation', { m: messageId, l: to, cid: claim.claim_id }); return res.status(502).json({ error: 'upstream_failed' }) }
+    // 저장 거절(false): 번역하는 사이 글이 수정·삭제되었거나 신청이 이어받기로 무효 — 이 번역(옛 본문일 수 있음)은 돌려주지 않고 다시 신청하게 한다
+    if ((await sv.json().catch(() => null)) !== true) return res.status(409).json({ error: 'busy' })
     return res.status(200).json({ text: out })
   }
 }
