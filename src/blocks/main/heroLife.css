@@ -1,0 +1,24 @@
+/* 메인 상단 사진 위 장식 움직임: 걷는 사람·강 위 배·하늘의 새·물결 반짝임. 사진 원본은 그대로 두고 위에 겹친다. */
+.hlife { position:absolute; inset:0; z-index:1; pointer-events:none; overflow:hidden }
+.hl-patch { position:absolute; inset:0; background:url(/design/life/patch.webp) 0 0 / 100% 100% no-repeat }
+.hp { position:absolute; width:0; height:0 }
+.hp-in { position:absolute; left:0; bottom:0; transform-origin:50% 100%; transform:translateX(-50%) scale(var(--s,1)) }
+.hp-bob { transform-origin:50% 100%; will-change:transform }
+.hp-bob img { display:block; width:calc(var(--w) * var(--k,.414) * 1px); height:auto; transform:scaleX(var(--f,1)); transform-origin:50% 100%; filter:drop-shadow(0 1px 1px rgba(60,40,10,.25)) }
+.hp-bub { position:absolute; left:50%; bottom:100%; margin-bottom:1.6em; background:#fff; color:#1d2a24; font-size:11px; font-weight:700; padding:.36em .8em; border-radius:1.1em 1.1em 1.1em .3em; white-space:nowrap; box-shadow:0 2px 6px rgba(0,0,0,.2); animation:hlpop 3.2s ease forwards; z-index:5 }
+@keyframes hlpop { 0% { opacity:0; transform:translate(var(--bx,-30%),6px) scale(.8) } 10%,80% { opacity:1; transform:translate(var(--bx,-30%),0) scale(1) } 100% { opacity:0; transform:translate(var(--bx,-30%),-4px) scale(.95) } }
+.hl-boat { position:absolute; width:3.1%; opacity:0; animation:hlsail var(--d) linear infinite, hlbob 3.2s ease-in-out infinite; animation-delay:var(--dl), 0s; filter:blur(.35px) }
+.hl-boat svg, .hl-bird svg { display:block; width:100%; height:auto }
+@keyframes hlsail { 0% { left:var(--x0); opacity:0 } 8% { opacity:1 } 92% { opacity:1 } 100% { left:var(--x1); opacity:0 } }
+@keyframes hlbob { 0%,100% { transform:translateY(0) rotate(-1.5deg) } 50% { transform:translateY(.18%) rotate(1.5deg) } }
+.hl-bird { position:absolute; width:1.5%; opacity:0; animation:hlfly var(--d) linear infinite; animation-delay:var(--dl); filter:blur(.3px) }
+.hl-bird svg { animation:hlflap .5s ease-in-out infinite alternate; transform-origin:50% 70% }
+@keyframes hlfly { 0% { left:-3%; opacity:0 } 6% { opacity:.8 } 94% { opacity:.8 } 100% { left:103%; opacity:0 } }
+@keyframes hlflap { from { transform:scaleY(1) } to { transform:scaleY(.35) } }
+.hl-glint { position:absolute; width:1.2%; height:.35%; background:radial-gradient(ellipse, rgba(255,255,255,.9), rgba(255,255,255,0) 70%); animation:hlgl 3s ease-in-out infinite; opacity:0 }
+@keyframes hlgl { 0%,100% { opacity:0; transform:scale(.4) } 50% { opacity:.75; transform:scale(1) } }
+@media (prefers-reduced-motion:reduce) {
+  .hl-bird, .hl-glint { display:none }
+  .hl-boat { animation:none; opacity:1; left:var(--x0) }
+  .hp-bub { animation:none }
+}

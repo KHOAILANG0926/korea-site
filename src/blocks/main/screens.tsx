@@ -9,6 +9,7 @@ import LangCountry from '../../platform/ui/LangCountry'
 import { Icon } from '../../platform/ui/icons'
 import { useAsync, useSession } from '../../platform/data/provider'
 import { useI18n } from '../../platform/i18n'
+import HeroLife from './HeroLife'
 
 const ASSET = DESIGN.mainBackdrop
 
@@ -75,6 +76,7 @@ export function Home() {
       <section className="hero" style={ASSET ? { backgroundImage: `url(${ASSET})` } : undefined}>
         <Link to="/plaza" className="plaza-hit" aria-label={t('nav.plaza')} data-testid="svc-plaza" />
         <div className="bubbles" aria-hidden="true">{(['b1', 'b2', 'b3'] as const).map((k, i) => <span key={k} className={`bubble bubble-${i + 1}`} data-testid="plaza-bubble">{t(`home.${k}`)}</span>)}</div>
+        <HeroLife />
         <div className="hero-top">
           <div className="hero-bar">
             <LangCountry className="pills" />
