@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { directionsUrl, distanceKm, distanceLabel, mapEmbedUrl, sortByDistance, validCoord } from './geo'
+import { vi, describe, expect, it } from 'vitest'
+import { directionsUrl, distanceKm, distanceLabel, mapEmbedUrl, sortByDistance, validCoord, requestPosition } from './geo'
 
 describe('geo', () => {
   it('서울-부산 거리는 약 325km', () => { const d = distanceKm({ lat: 37.5665, lng: 126.978 }, { lat: 35.1796, lng: 129.0756 }); expect(d).toBeGreaterThan(315); expect(d).toBeLessThan(335) })
@@ -11,4 +11,17 @@ describe('geo', () => {
     expect(r.map((x) => x.id)).toEqual(['near', 'far', 'none'])
   })
   it('길찾기·지도 주소', () => { expect(directionsUrl({ lat: 1, lng: 2 })).toContain('destination=1,2'); expect(mapEmbedUrl({ lat: 10, lng: 106 })).toContain('marker=10.00000%2C106.00000') })
+})
+
+describe('현재 위치 요청(requestPosition)', () => {
+  it('성공하면 좌표만 받고 실패 안내는 없다(운영에서 둘 다 뜨던 결함)', () => {
+    const ok = vi.fn(); const fail = vi.fn()
+    requestPosition({ getCurrentPosition: (s) => s({ coords: { latitude: 37.5, longitude: 127 } } as GeolocationPosition) }, ok, fail)
+    expect(ok).toHaveBeenCalledWith({ lat: 37.5, lng: 127 }); expect(fail).not.toHaveBeenCalled()
+  })
+  it('거절·미지원이면 실패 안내 한 번', () => {
+    const ok = vi.fn(); const fail = vi.fn()
+    requestPosition({ getCurrentPosition: (_s, e) => e?.({} as GeolocationPositionError) }, ok, fail); requestPosition(undefined, ok, fail)
+    expect(ok).not.toHaveBeenCalled(); expect(fail).toHaveBeenCalledTimes(2)
+  })
 })
