@@ -1,6 +1,7 @@
-# HANDOFF — 최신 상태 (2026-12-12)
+# HANDOFF — 최신 상태 (2026-12-13)
 
 ## ① 현재 상태
+- 작업 그룹 #65(B07 메신저) 항목 b36fa082: 대화 공통 인터페이스 초안 — `ChatRepo.send(threadId, text, { replyTo })`, 선택 메서드 `sendMedia`·`editMessage`·`deleteMessage`, `Message`의 선택 칸 `replyTo`·`media`·`editedAt`·`deletedAt`. 로컬 저장소만 구현(시험 포함), 서버 모드는 메시지 칸 추가 migration(대표 Approve) 전까지 없음/답장은 unsupported. 번역 입구는 기존 `translate(text, lang, messageId)` 하나로 유지(PR #66, 중복 메서드 안 만듦). 화면 변경 없음.
 - 운영: master 13bdaf9, vercel-deploy 3잡 구조(prepare 열쇠·코드 없음 → build 코드·열쇠 없음 → deploy 열쇠·결과물 검증) 운영 중 [기존 기록 — 이슈 #41].
 - 작업 그룹 #41(수집 기능 + 승인·작업 프로세스): 이번 항목 d453a0f6 = `scripts/workflow-secrets.test.ts` 보강 — ① 최상위 env 상속(모든 워크플로 최상위 env에 secrets·표현식 금지, build 잡 실제 env = 최상위+잡에 비밀값 없음·쓰는 변수는 모두 그 안에서 채워짐) ② deploy 결과물 검증 단계를 워크플로에서 그대로 꺼내 가짜 tar(정상·심볼릭/하드 링크·../·절대 경로·output 밖·config.json 없음·400MB 초과)로 실제 실행 ③ prepare의 VITE_ 거르기 단계를 가짜 Preview 변수 파일로 실제 실행(비밀값 제거·이름만 출력).
 - Preview 변수 최소화 검토: build로 넘어가는 것은 이미 VITE_ 값뿐(시험으로 고정). 남은 최소화는 Vercel Preview 환경에서 쓰지 않는 서버 변수를 지우는 설정 작업(대표 판단, 코드 변경 없음).

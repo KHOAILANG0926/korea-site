@@ -1,6 +1,6 @@
 // DB가 연결되기 전의 저장소(브라우저 localStorage). 실제 DB 어댑터가 같은 메서드를 구현해 갈아끼운다.
 // 화면은 이 파일을 직접 쓰지 않고 core/index.ts의 store만 쓴다.
-import { emptyState, type Character, type Favorite, type Gender, type Listing, type ListingKind, type Member, type Message, type State, type Thread, type ThreadKind } from './types'
+import { emptyState, type Character, type Favorite, type Gender, type Listing, type ListingKind, type Member, type Message, type MessageMedia, type State, type Thread, type ThreadKind } from './types'
 
 export interface StorageLike { getItem(k: string): string | null; setItem(k: string, v: string): void }
 const KEY = 'gh_local_state_v1'
@@ -119,21 +119,41 @@ export class LocalStore {
   private lastActivity(threadId: string) { const ms = this.messagesOf(threadId); return ms.length ? ms[ms.length - 1].createdAt : (this.thread(threadId)?.createdAt ?? 0) }
   messagesOf(threadId: string): Message[] { return this.state.messages.filter((m) => m.threadId === threadId) }
   lastMessage(threadId: string): Message | null { const ms = this.messagesOf(threadId); return ms.length ? ms[ms.length - 1] : null }
-  send(threadId: string, text: string): Message {
+  send(threadId: string, text: string, opts: { replyTo?: string | null; media?: MessageMedia | null } = {}): Message {
     const me = this.requireMe(); const t = this.thread(threadId)
     if (!t) throw new StoreError('not_found')
     if (!t.memberIds.includes(me.id)) throw new StoreError('not_member')
-    if (!text.trim()) throw new StoreError('empty')
+    if (!text.trim() && !opts.media) throw new StoreError('empty')
     this.requireActive(me)
     if (t.kind !== 'group') {
       const other = t.memberIds.find((x) => x !== me.id)
       if (other && this.isBlockedEither(me.id, other)) throw new StoreError('blocked')
     }
+    if (opts.replyTo && !this.state.messages.some((m) => m.id === opts.replyTo && m.threadId === threadId)) throw new StoreError('not_found')
     const msg: Message = { id: newId('g'), threadId, senderId: me.id, text: text.trim(), lang: me.language, createdAt: this.now() }
+    if (opts.replyTo) msg.replyTo = opts.replyTo
+    if (opts.media) msg.media = opts.media
     this.state.messages.push(msg)
-    for (const id of t.memberIds) if (id !== me.id) this.state.notices.push({ id: newId('n'), memberId: id, text: `${me.nickname}: ${msg.text.slice(0, 60)}`, link: `/chat/${threadId}`, read: false, createdAt: msg.createdAt })
+    const preview = (msg.text || msg.media?.name || '').slice(0, 60)
+    for (const id of t.memberIds) if (id !== me.id) this.state.notices.push({ id: newId('n'), memberId: id, text: `${me.nickname}: ${preview}`, link: `/chat/${threadId}`, read: false, createdAt: msg.createdAt })
     this.state.reads[`${threadId}:${me.id}`] = msg.createdAt
     this.save(); return msg
+  }
+  /** 내가 보낸, 아직 안 지운 글(아니면 not_found / forbidden) */
+  private myMessage(messageId: string): Message {
+    const me = this.requireMe(); this.requireActive(me)
+    const m = this.state.messages.find((x) => x.id === messageId)
+    if (!m || m.deletedAt) throw new StoreError('not_found')
+    if (m.senderId !== me.id) throw new StoreError('forbidden')
+    return m
+  }
+  editMessage(messageId: string, text: string) {
+    const m = this.myMessage(messageId); if (!text.trim()) throw new StoreError('empty')
+    m.text = text.trim(); m.editedAt = this.now(); this.save()
+  }
+  deleteMessage(messageId: string) {
+    const m = this.myMessage(messageId)
+    m.text = ''; m.media = null; m.deletedAt = this.now(); this.save()
   }
   markRead(threadId: string) {
     const me = this.me(); if (!me) return

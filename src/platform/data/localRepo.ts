@@ -56,8 +56,15 @@ export function createLocalRepo(storage: StorageLike, session: StorageLike | nul
       const thread = s.thread(id); const me = s.me(); if (!thread || !me || !thread.memberIds.includes(me.id)) return null
       return { thread, members: thread.memberIds.map((x) => s.member(x)).filter((m): m is Member => !!m), messages: s.messagesOf(id) }
     }),
-    send: (id, t) => ok(() => void s.send(id, t)),
+    send: (id, t, o) => ok(() => void s.send(id, t, { replyTo: o?.replyTo })),
     markRead: (id) => ok(() => s.markRead(id)),
+    // 로컬(시험용)은 브라우저 저장 용량 때문에 사진만 받는다(파일은 invalid_file).
+    sendMedia: async (id, file, o) => {
+      const img = await shrinkImage(file); const url = await blobToDataUrl(img)
+      await ok(() => void s.send(id, o?.caption ?? '', { replyTo: o?.replyTo, media: { kind: 'image', url, name: img.name, mime: img.type, size: img.size } }))
+    },
+    editMessage: (mid, t) => ok(() => s.editMessage(mid, t)),
+    deleteMessage: (mid) => ok(() => s.deleteMessage(mid)),
 
     friends: () => ok((): FriendEntry[] => s.friendsOf()),
     friendStatus: (other) => ok((): FriendStatus => { const me = needMe(); const e = s.friendEdge(me.id, other); return !e ? 'none' : e.status === 'accepted' ? 'accepted' : e.a === me.id ? 'pending-out' : 'pending-in' }),

@@ -47,6 +47,29 @@ describe('대화', () => {
     const r = s.createRoom('x'); as(b)
     expect(() => s.send(r.id, 'hi')).toThrowError(StoreError)
   })
+  it('답장은 같은 대화방 글에만 달린다', () => {
+    const t1 = s.openDirect(b); const m = s.send(t1.id, 'q')
+    expect(s.send(t1.id, 'a', { replyTo: m.id }).replyTo).toBe(m.id)
+    const r = s.createRoom('x')
+    expect(() => s.send(r.id, 'a', { replyTo: m.id })).toThrow(/not_found/)
+  })
+  it('첨부가 있으면 글 없이 보낼 수 있고 알림에는 파일 이름이 보인다', () => {
+    const t1 = s.openDirect(b)
+    const m = s.send(t1.id, '', { media: { kind: 'image', url: 'data:x', name: 'p.jpg', mime: 'image/jpeg', size: 3 } })
+    expect(m.media?.name).toBe('p.jpg')
+    as(b); expect(s.notices()[0].text).toContain('p.jpg')
+    expect(() => s.send(t1.id, ' ')).toThrow(/empty/)
+  })
+  it('수정·삭제는 보낸 사람만, 지운 글은 자리만 남고 다시 고칠 수 없다', () => {
+    const t1 = s.openDirect(b); const m = s.send(t1.id, 'old')
+    as(b); expect(() => s.editMessage(m.id, 'x')).toThrow(/forbidden/); expect(() => s.deleteMessage(m.id)).toThrow(/forbidden/)
+    as(a); s.editMessage(m.id, 'new')
+    expect(s.messagesOf(t1.id)[0]).toMatchObject({ text: 'new', editedAt: expect.any(Number) })
+    expect(() => s.editMessage(m.id, ' ')).toThrow(/empty/)
+    s.deleteMessage(m.id)
+    expect(s.messagesOf(t1.id)[0]).toMatchObject({ id: m.id, text: '', media: null, deletedAt: expect.any(Number) })
+    expect(() => s.editMessage(m.id, 'x')).toThrow(/not_found/)
+  })
 })
 
 describe('차단·신고·친구', () => {

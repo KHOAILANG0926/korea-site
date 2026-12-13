@@ -65,7 +65,11 @@ export interface PlazaRepo {
   onlinePeople(): Promise<PersonHit[]>
   rooms(): Promise<(Thread & { memberCount: number })[]>
 }
-/** 대화(1:1·그룹·문의) */
+/** 보낼 때 함께 주는 선택값(답장 대상 글 id — 같은 대화방 글만, 없으면 not_found) */
+export interface SendOptions { replyTo?: string | null }
+/** 대화(1:1·그룹·문의). 다른 블록(광장·일자리·생활·메인)은 이 메서드만 부른다(직접 DB 접근 금지).
+ *  메시지 번역의 입구는 TranslateRepo.translate(text, lang, messageId) 하나다(서버가 글 id×언어로 저장·재사용, PR #66).
+ *  선택 메서드(?)는 그 저장소가 지원할 때만 있다 — 서버 모드는 메시지 칸 추가(DB 구조 변경, 대표 Approve) 전까지 없음. */
 export interface ChatRepo {
   openDirect(otherId: string, kind?: 'dm' | 'job' | 'trade', ref?: string | null): Promise<string>
   createRoom(title: string): Promise<string>
@@ -73,8 +77,15 @@ export interface ChatRepo {
   leaveRoom(threadId: string): Promise<void>
   threads(): Promise<ThreadSummary[]>
   conversation(threadId: string): Promise<ConversationData | null>
-  send(threadId: string, text: string): Promise<void>
+  /** opts.replyTo를 지원하지 않는 저장소는 unsupported 오류(조용히 버리지 않는다). */
+  send(threadId: string, text: string, opts?: SendOptions): Promise<void>
   markRead(threadId: string): Promise<void>
+  /** 사진·파일 보내기(caption = 함께 보내는 글, 비어도 됨). 올릴 수 없는 파일이면 invalid_file. */
+  sendMedia?(threadId: string, file: File, opts?: SendOptions & { caption?: string }): Promise<void>
+  /** 내가 보낸 글만, 지운 글은 not_found. */
+  editMessage?(messageId: string, text: string): Promise<void>
+  /** 내가 보낸 글만. 글 자리는 남기고 내용만 비운다(deletedAt). */
+  deleteMessage?(messageId: string): Promise<void>
 }
 /** 친구·차단·신고 */
 export interface SocialRepo {

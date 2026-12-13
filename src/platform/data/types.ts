@@ -31,7 +31,19 @@ export interface Member {
 }
 export interface Character { memberId: string; name: string; age: number; gender: Gender; city: string; updatedAt: number }
 export interface Thread { id: string; kind: ThreadKind; title: string; memberIds: string[]; ref: string | null; createdAt: number }
-export interface Message { id: string; threadId: string; senderId: string; text: string; lang: string; createdAt: number }
+/** 대화 첨부(사진·파일). url은 저장소가 정한다(서버 모드는 비공개 버킷 서명 주소 예정 — 이슈 #65 제기 2). */
+export interface MessageMedia { kind: 'image' | 'file'; url: string; name: string; mime: string; size: number }
+/** 대화 글. 아래 선택 칸은 B07 공통 인터페이스 초안(이슈 #65) — 칸이 없는 저장분은 '없음'으로 읽는다. */
+export interface Message {
+  id: string; threadId: string; senderId: string; text: string; lang: string; createdAt: number
+  /** 답장 대상 글 id(같은 대화방 안) */
+  replyTo?: string | null
+  media?: MessageMedia | null
+  /** 마지막 수정 시각 */
+  editedAt?: number | null
+  /** 삭제 시각(지운 글은 text·media를 비우고 자리만 남긴다 — 답장 연결 유지) */
+  deletedAt?: number | null
+}
 export interface Friend { a: string; b: string; status: 'pending' | 'accepted' } // a가 요청한 쪽
 export interface Block { by: string; target: string }
 export interface Report { id: string; reporterId: string; targetKind: 'member' | 'message' | 'listing'; targetId: string; reason: string; status?: 'open' | 'resolved'; createdAt: number }

@@ -226,7 +226,8 @@ export function createSupabaseRepo(rawUrl: string, rawKey: string): Repo {
       const map = await members(ids)
       return { thread: { id: th.data.id, kind: th.data.kind, title: th.data.title, memberIds: ids, ref: th.data.ref ?? null, createdAt: t(th.data.created_at) }, members: [...map.values()], messages: (ms.data ?? []).map(toMessage) }
     },
-    async send(threadId, text) {
+    async send(threadId, text, opts) {
+      if (opts?.replyTo) throw new RepoError('unsupported', 'reply') // 답장 칸은 메시지 칸 추가 migration(대표 Approve) 뒤
       if (!text.trim()) throw new RepoError('empty')
       await mutate(async () => sb.from('messages').insert({ thread_id: threadId, body: text.trim(), lang: await myLang() }))
     },
