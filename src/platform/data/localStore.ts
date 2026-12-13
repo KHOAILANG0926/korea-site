@@ -97,13 +97,34 @@ export class LocalStore {
   }
   createRoom(title: string): Thread {
     const me = this.requireMe(); if (!title.trim()) throw new StoreError('empty')
-    const t: Thread = { id: newId('t'), kind: 'group', title: title.trim(), memberIds: [me.id], ref: null, createdAt: this.now() }
+    const t: Thread = { id: newId('t'), kind: 'group', title: title.trim(), memberIds: [me.id], ref: null, createdAt: this.now(), createdBy: me.id }
     this.state.threads.push(t); this.save(); return t
   }
   joinRoom(threadId: string) {
     const me = this.requireMe(); const t = this.thread(threadId)
     if (!t || t.kind !== 'group') throw new StoreError('not_found')
+    if (t.bannedIds?.includes(me.id)) throw new StoreError('forbidden')
     if (!t.memberIds.includes(me.id)) { t.memberIds.push(me.id); this.save() }
+  }
+  kickMember(threadId: string, who: string) {
+    const me = this.requireMe(); const t = this.thread(threadId)
+    if (!t || t.kind !== 'group' || t.createdBy !== me.id || who === me.id) throw new StoreError('forbidden')
+    this.requireActive(me)
+    if (!t.memberIds.includes(who)) throw new StoreError('not_member')
+    t.memberIds = t.memberIds.filter((x) => x !== who); t.bannedIds = [...(t.bannedIds ?? []).filter((x) => x !== who), who]
+    this.state.notices.push({ id: newId('n'), memberId: who, text: `"${t.title}"`.slice(0, 80), link: null, read: false, createdAt: this.now() })
+    this.save()
+  }
+  inviteToRoom(threadId: string, who: string) {
+    const me = this.requireMe(); const t = this.thread(threadId)
+    if (!t || t.kind !== 'group' || !t.memberIds.includes(me.id)) throw new StoreError('forbidden')
+    this.requireActive(me)
+    if (this.friendEdge(me.id, who)?.status !== 'accepted' || this.isBlockedEither(me.id, who)) throw new StoreError('forbidden')
+    if (t.bannedIds?.includes(who)) { if (t.createdBy !== me.id) throw new StoreError('forbidden'); t.bannedIds = t.bannedIds.filter((x) => x !== who) }
+    if (t.memberIds.includes(who)) throw new StoreError('forbidden')
+    t.memberIds.push(who)
+    this.state.notices.push({ id: newId('n'), memberId: who, text: `${me.nickname}: "${t.title}"`.slice(0, 80), link: `/chat/${t.id}`, read: false, createdAt: this.now() })
+    this.save()
   }
   leaveRoom(threadId: string) {
     const me = this.requireMe(); const t = this.thread(threadId)

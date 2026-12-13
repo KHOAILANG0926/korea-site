@@ -5,6 +5,7 @@ import { useAsync, useRepo, useSession } from '../../platform/data/provider'
 import { useI18n } from '../../platform/i18n'
 import Gate from '../../platform/ui/Gate'
 import MessageText from '../../platform/ui/MessageText'
+import RoomMembers from './RoomMembers'
 import { errorKey } from '../../platform/ui/errorText'
 
 export function Inbox() {
@@ -49,7 +50,7 @@ export function Conversation() {
                 <button data-testid="block" onClick={() => void act(repo.block(otherId).then(() => nav('/chat')))}>{t('common.block')}</button>
               </div>
             )}
-            {!direct && <div className="row"><small>{t('chat.members')}: {conv.data.members.map((m) => m.nickname).join(', ')}</small><button onClick={() => void act(repo.leaveRoom(id).then(() => nav('/plaza')))}>{t('chat.leave')}</button></div>}
+            {!direct && <RoomMembers thread={th} members={conv.data.members} meId={me.id} act={(p) => void act(p)} onLeave={() => void act(repo.leaveRoom(id).then(() => nav('/plaza')))} />}
             <CallPanel threadId={id} meId={me.id} />
             <div className="msgs" data-testid="msgs">{conv.data.messages.map((m) => (
               <p key={m.id} className={m.senderId === me.id ? 'mine' : 'theirs'} data-testid="msg"><small>{nameOf(m.senderId)}</small><br /><MessageText text={m.text} messageId={m.id} /></p>

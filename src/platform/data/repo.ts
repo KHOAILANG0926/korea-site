@@ -71,6 +71,10 @@ export interface ChatRepo {
   createRoom(title: string): Promise<string>
   joinRoom(threadId: string): Promise<void>
   leaveRoom(threadId: string): Promise<void>
+  /** 그룹 방장만: 내보내고 스스로 재참여 못 하게 함 */
+  kickMember(threadId: string, memberId: string): Promise<void>
+  /** 그룹 참여자가 수락된 친구를 초대(강퇴된 사람은 방장만 — 강퇴 해제) */
+  inviteToRoom(threadId: string, memberId: string): Promise<void>
   threads(): Promise<ThreadSummary[]>
   conversation(threadId: string): Promise<ConversationData | null>
   send(threadId: string, text: string): Promise<void>

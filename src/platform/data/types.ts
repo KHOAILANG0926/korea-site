@@ -30,7 +30,7 @@ export interface Member {
   lastSeen: number
 }
 export interface Character { memberId: string; name: string; age: number; gender: Gender; city: string; updatedAt: number }
-export interface Thread { id: string; kind: ThreadKind; title: string; memberIds: string[]; ref: string | null; createdAt: number }
+export interface Thread { id: string; kind: ThreadKind; title: string; memberIds: string[]; ref: string | null; createdAt: number; /** 그룹 방장(만든 사람) */ createdBy?: string | null; /** 시험 모드 전용: 강퇴된 사람 */ bannedIds?: string[] }
 export interface Message { id: string; threadId: string; senderId: string; text: string; lang: string; createdAt: number }
 export interface Friend { a: string; b: string; status: 'pending' | 'accepted' } // a가 요청한 쪽
 export interface Block { by: string; target: string }

@@ -54,6 +54,13 @@ try {
   await B.goto(base + '/plaza/people'); await B.getByTestId('find-name').fill('오너'); await seen(B, 'person'); await seen(B, 'friend-add', 15000); await B.getByTestId('friend-add').click()
   await A.goto(base + '/me'); ok('친구 요청이 내 정보에 표시', await seen(A, 'friend-accept')); await A.getByTestId('friend-accept').click()
   await A.waitForTimeout(300); await B.goto(base + '/me'); await B.waitForTimeout(500); ok('수락 후 양쪽 친구', (await B.getByTestId('friend').first().innerText()).includes('✓'))
+  // 그룹 대화방: 방장 표시 → 친구 초대 → 방장이 내보내기
+  await A.goto(base + '/plaza'); await A.getByTestId('room-name').fill('E2E 모임'); await A.getByTestId('room-create').click(); await A.waitForURL('**/chat/**')
+  ok('그룹 방장 표시', await seen(A, 'room-owner'))
+  await seen(A, 'invite-pick', 8000); await A.getByTestId('invite-pick').selectOption({ label: 'Seeker' }); await A.getByTestId('invite-send').click()
+  ok('친구 초대 → 참여자 2명', await A.getByTestId('room-member').nth(1).waitFor({ timeout: 8000 }).then(() => true, () => false))
+  A.once('dialog', (d) => void d.accept()); await A.getByTestId('member-kick').first().click()
+  ok('방장이 내보내면 참여자 1명', await A.waitForFunction(() => document.querySelectorAll('[data-testid=room-member]').length === 1, null, { timeout: 8000 }).then(() => true, () => false))
   // 차단
   await B.goto(base + '/chat'); await B.getByTestId('thread').first().getByRole('link').click(); await seen(B, 'block'); await B.getByTestId('block').click()
   await B.waitForURL('**/chat'); ok('차단 후 대화 목록으로', true)

@@ -56,6 +56,8 @@ export function createLocalRepo(storage: StorageLike, session: StorageLike | nul
       const thread = s.thread(id); const me = s.me(); if (!thread || !me || !thread.memberIds.includes(me.id)) return null
       return { thread, members: thread.memberIds.map((x) => s.member(x)).filter((m): m is Member => !!m), messages: s.messagesOf(id) }
     }),
+    kickMember: (t, who) => ok(() => s.kickMember(t, who)),
+    inviteToRoom: (t, who) => ok(() => s.inviteToRoom(t, who)),
     send: (id, t) => ok(() => void s.send(id, t)),
     markRead: (id) => ok(() => s.markRead(id)),
 

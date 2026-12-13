@@ -42,6 +42,9 @@ function fail(error: { message: string; code?: string } | null): void {
   const known: RepoErrorCode[] = ['last_admin', 'not_signed_in', 'blocked', 'self', 'not_found', 'empty', 'forbidden']
   const hit = known.find((k) => m.includes(k))
   if (hit) throw new RepoError(hit)
+  if (/suspended/.test(m)) throw new RepoError('suspended', m)
+  if (/not_member/.test(m)) throw new RepoError('not_member', m)
+  if (/not_friend|banned|already_member|cannot_kick_self/.test(m)) throw new RepoError('forbidden', m)
   if (error.code === '42501' || /row-level security|permission denied/i.test(m)) throw new RepoError('forbidden', m)
   if (error.code === '23514') throw new RepoError('empty', m) // 길이·형식 검사 위반
   throw new RepoError('unknown', m)
@@ -224,8 +227,10 @@ export function createSupabaseRepo(rawUrl: string, rawKey: string): Repo {
       if (!ids.includes(me)) return null
       const ms = await sb.from('messages').select('*').eq('thread_id', threadId).order('id', { ascending: true }).limit(500); fail(ms.error)
       const map = await members(ids)
-      return { thread: { id: th.data.id, kind: th.data.kind, title: th.data.title, memberIds: ids, ref: th.data.ref ?? null, createdAt: t(th.data.created_at) }, members: [...map.values()], messages: (ms.data ?? []).map(toMessage) }
+      return { thread: { id: th.data.id, kind: th.data.kind, title: th.data.title, memberIds: ids, ref: th.data.ref ?? null, createdAt: t(th.data.created_at), createdBy: th.data.created_by ?? null }, members: [...map.values()], messages: (ms.data ?? []).map(toMessage) }
     },
+    async kickMember(threadId, memberId) { const { error } = await sb.rpc('kick_member', { t: threadId, who: memberId }); fail(error); bump() },
+    async inviteToRoom(threadId, memberId) { const { error } = await sb.rpc('invite_to_room', { t: threadId, who: memberId }); fail(error); bump() },
     async send(threadId, text) {
       if (!text.trim()) throw new RepoError('empty')
       await mutate(async () => sb.from('messages').insert({ thread_id: threadId, body: text.trim(), lang: await myLang() }))
