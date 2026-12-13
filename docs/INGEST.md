@@ -17,7 +17,7 @@
 결과: `받음 N건 → 등록 N건(공개 N·숨김 N), 제외 {이유: 건수}` 한 줄. 열쇠는 파일·저장소에 적지 않고 실행할 때만 환경변수로 준다.
 
 ## 실행(GitHub Actions — 열쇠를 아는 사람이 없어도 됨)
-`scripts/crawl/items/<이름>.json`(위 항목 모양의 배열)을 넣은 PR이 병합되면 승인 게이트가 `ingest-send`를 바로 부른다(파일마다 한 번, 입력 `name` = 파일 이름 — 다시 보낼 때만 수동 실행). 수집 열쇠는 `ingest-setup`이 배포 열쇠로 만든 값(`scripts/ops/ingest-token.mjs`)이라 워크플로가 같은 값을 다시 만들어 같은 `send.mjs`로 보낸다(Vercel Sensitive 변수는 값을 읽을 수 없어 이 방식, 값은 출력하지 않음). 401이면 `ingest-setup` 실행 → 재배포가 먼저다. 결과 한 줄은 실행 요약에 남는다.
+`scripts/crawl/items/<이름>.json`(위 항목 모양의 배열)을 master에 넣고 `ingest-send` 워크플로를 수동 실행(입력 `name` = 파일 이름)한다. 수집 열쇠는 `ingest-setup`이 배포 열쇠로 만든 값(`scripts/ops/ingest-token.mjs`)이라 워크플로가 같은 값을 다시 만들어 같은 `send.mjs`로 보낸다(Vercel Sensitive 변수는 값을 읽을 수 없어 이 방식, 값은 출력하지 않음). 401이면 `ingest-setup` 실행 → 재배포가 먼저다. 결과 한 줄은 실행 요약에 남는다.
 
 ## 대표님 설정(1회)
 `ingest-setup` 워크플로를 한 번 실행한다(입력 `owner_id` = 관리자 프로필 id) → 재배포. Vercel 운영 변수 `INGEST_TOKEN`(배포 열쇠로 만든 값 — 사람이 알 필요 없음)·`INGEST_OWNER_ID`가 들어간다. `SUPABASE_SERVICE_ROLE_KEY`는 이미 있음. 노트북에서 직접 보내려면 대표가 Vercel의 `INGEST_TOKEN`을 원하는 값으로 바꾸면 되지만, 그러면 `ingest-send`는 401이 된다(둘 중 하나만).

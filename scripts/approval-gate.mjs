@@ -350,23 +350,29 @@ async function evaluate(repo, number) {
 }
 
 /** 병합 뒤 직접 불러야 하는 워크플로. GITHUB_TOKEN 병합은 push 트리거를 깨우지 않는다 — 배포는 항상,
- * DB 적용(migrations-apply)은 그 워크플로의 push 경로(paths)와 같은 파일이 바뀐 PR일 때만 부른다(경로 목록은 시험이 워크플로와 대조).
- * 승인 이후 자동 재개: 병합으로 들어온 수집 항목 파일(scripts/crawl/items/<이름>.json, 새로 넣었거나 바뀐 것)은 사람·세션을 기다리지 않고 바로 보낸다(ingest-send, 파일마다 한 번). */
+ * DB 적용(migrations-apply)은 그 워크플로의 push 경로(paths)와 같은 파일이 바뀐 PR일 때만 부른다(경로 목록은 시험이 워크플로와 대조). */
 export const MIGRATION_PATHS = [/^supabase\/migrations\//, /^supabase\/tests\/[^/]*_production_check\.sql$/, /^scripts\/ops\/apply-migrations\.mjs$/, /^scripts\/ops\/live-check\.mjs$/]
-export const INGEST_ITEM = /^scripts\/crawl\/items\/([a-z0-9][a-z0-9-]{0,60})\.json$/
-export function postMergeRuns(files = []) {
+export function postMergeWorkflows(files = []) {
   const db = files.some((f) => MIGRATION_PATHS.some((re) => re.test(f.filename) || (f.previous_filename && re.test(f.previous_filename))))
-  const items = [...new Set(files.filter((f) => f.status !== 'removed').map((f) => INGEST_ITEM.exec(f.filename)?.[1]).filter(Boolean))]
-  return [{ workflow: 'vercel-deploy.yml' }, ...(db ? [{ workflow: 'migrations-apply.yml' }] : []), ...items.map((name) => ({ workflow: 'ingest-send.yml', inputs: { name } }))]
+  return ['vercel-deploy.yml', ...(db ? ['migrations-apply.yml'] : [])]
 }
-const runLabel = (r) => `${r.workflow.replace(/\.ya?ml$/, '')}${r.inputs ? `(${Object.values(r.inputs).join(', ')})` : ''}`
+const wfLabel = (wf) => wf.replace(/\.ya?ml$/, '')
 
-export async function runPr(repo, number) {
+export const QUEUE_AUTHOR = 'claude[bot]'
+export async function runPr(repo, number, readied = false) {
   const e = await evaluate(repo, number); if (!e) return
   const { pr, d, comments: cmts, plan, files } = e
+  // 일반 작업 자동 완료: 작업 큐(claude[bot])가 만든 초안 PR은 사람이 Ready로 바꿔 주지 않으면 영원히 멈춘다 — 필수 검사가 모두 통과하면 게이트가 Ready로 바꾼다.
+  // 그 뒤는 기존 판정 그대로(일반 = 자동 병합, 승인 대상 = 독립 검증 → 승인 요청). 사람·개발 세션이 만든 초안은 건드리지 않는다(작성자가 정한 상태).
+  if (pr.draft && !readied && pr.user?.login === QUEUE_AUTHOR && !d.failed.length && !d.waiting.length && !d.forbidden.length && !d.pending.length && !d.conflict) {
+    const r = await gh('/graphql', { method: 'POST', body: JSON.stringify({ query: 'mutation($id:ID!){markPullRequestReadyForReview(input:{pullRequestId:$id}){pullRequest{isDraft}}}', variables: { id: pr.node_id } }) }).catch((err) => ({ errors: [{ message: err.message }] }))
+    if (r?.errors?.length) { console.log(`PR #${number}: Ready 전환 실패 — ${r.errors[0].message}(다음 판정에서 다시)`) }
+    else { console.log(`PR #${number}: 큐가 만든 초안 — 필수 검사 통과, Ready로 전환`); return runPr(repo, number, true) }
+  }
   const sha7 = pr.head.sha.slice(0, 7)
   // 승인 요청 전에 독립 검증을 시작한다(필수 검사가 모두 통과하고 금지 패턴·판정 대기가 없을 때, 커밋당 한 번 — 결과가 없을 때만).
-  if (d.needsLee && !d.failed.length && !d.waiting.length && !d.forbidden.length && !d.pending.length && !d.conflict && plan.action === 'request') {
+  // 초안 PR은 아직 고치는 중이라 검증하지 않는다(커밋마다 검증 비용이 나가고, 끝난 커밋에 다시 검증·승인하게 됨) — Ready가 된 커밋만.
+  if (d.needsLee && !d.failed.length && !d.waiting.length && !d.forbidden.length && !d.pending.length && !d.conflict && !pr.draft && plan.action === 'request') {
     const mk = await gh(`/repos/${repo}/issues/${number}/comments`, { method: 'POST', body: JSON.stringify({ body: `<!-- review-requested:${pr.head.sha}:${plan.attempt} -->\n독립 검증 요청(커밋 ${sha7}, ${plan.attempt}번째) — 개발 세션과 다른 검증관이 최초 요구사항과 실제 코드를 대조합니다. 통과해야 승인 요청이 나갑니다.` }) })
     try { await gh(`/repos/${repo}/actions/workflows/claude-task.yml/dispatches`, { method: 'POST', body: JSON.stringify({ ref: 'master', inputs: { review_pr: String(number) } }) }) }
     catch (err) { await gh(`/repos/${repo}/issues/comments/${mk.id}`, { method: 'DELETE', okStatus: [404] }); console.log(`PR #${number}: 독립 검증 시작 실패 — ${err.message}(다음 판정에서 다시)`) }
@@ -387,7 +393,7 @@ export async function runPr(repo, number) {
   // 승인 요청 댓글은 필수 검사가 모두 통과한 뒤에만(JOBI와 같은 순서). 그 전에는 요청하지 않는다.
   const marker = '<!-- approval-gate -->'
   let body = null
-  if (d.askLee) body = `${marker}\n**Lee Approve 필요** (현재 커밋 ${pr.head.sha.slice(0, 7)}, 필수 검사 통과 + ${d.review.why})\n${d.manual.map((m) => `- ${m.n ? `${'①②③④⑤'[m.n - 1]} ` : ''}${m.why}`).join('\n')}\n\n승인 1회로 이어지는 것(추가 승인 없음): 병합 → ${postMergeRuns(files).map(runLabel).join(' · ')} 자동 시작.\n\n_자동 판정(scripts/approval-gate.mjs, JOBI 승인 판정 방식)._`
+  if (d.askLee) body = `${marker}\n**Lee Approve 필요** (현재 커밋 ${pr.head.sha.slice(0, 7)}, 필수 검사 통과 + ${d.review.why})\n${d.manual.map((m) => `- ${m.n ? `${'①②③④⑤'[m.n - 1]} ` : ''}${m.why}`).join('\n')}\n\n승인 1회로 이어지는 것(추가 승인 없음): 병합 → ${postMergeWorkflows(files).map(wfLabel).join(' · ')} 자동 시작 → 작업 그룹의 다음 항목 재개.\n\n_자동 판정(scripts/approval-gate.mjs, JOBI 승인 판정 방식)._`
   else if (d.forbidden.length) body = `${marker}\n**승인 요청 차단 — 금지 패턴** (커밋 ${pr.head.sha.slice(0, 7)})\n${d.forbidden.map((m) => `- ${m}`).join('\n')}\n\n해당 줄을 고치면 다시 판정합니다.`
   else if (d.mergeable && !d.needsLee) body = `${marker}\n승인 불필요(일반 변경) — 필수 검사 통과, 자동 병합합니다.`
   if (body) {
@@ -406,9 +412,9 @@ export async function runPr(repo, number) {
     console.log(`PR #${number}: 병합됨 ${m.sha.slice(0, 7)}`)
     // GITHUB_TOKEN 병합은 push 트리거(배포·DB 적용)를 깨우지 않으므로 직접 부른다(workflow_dispatch는 허용됨). 하나가 실패해도 나머지는 부르고 사유를 남긴다.
     const started = []
-    for (const r of postMergeRuns(files)) {
-      try { await gh(`/repos/${repo}/actions/workflows/${r.workflow}/dispatches`, { method: 'POST', body: JSON.stringify({ ref: 'master', ...(r.inputs ? { inputs: r.inputs } : {}) }) }); started.push(runLabel(r)) }
-      catch (err) { console.log(`::error::PR #${number}: 병합 뒤 ${runLabel(r)} 시작 실패 — ${err.message}(수동 실행 필요)`); started.push(`${runLabel(r)} — 시작 실패(수동 실행 필요)`) }
+    for (const wf of postMergeWorkflows(files)) {
+      try { await gh(`/repos/${repo}/actions/workflows/${wf}/dispatches`, { method: 'POST', body: JSON.stringify({ ref: 'master' }) }); started.push(wfLabel(wf)) }
+      catch (err) { console.log(`::error::PR #${number}: 병합 뒤 ${wf} 시작 실패 — ${err.message}(수동 실행 필요)`); started.push(`${wfLabel(wf)} — 시작 실패(수동 실행 필요)`) }
     }
     // 병합 뒤 무엇이 자동으로 이어졌는지 PR에 한 번 남긴다(승인자가 따로 실행·확인을 지시하지 않아도 되게).
     await gh(`/repos/${repo}/issues/${number}/comments`, { method: 'POST', body: JSON.stringify({ body: `<!-- approval-gate-merged -->\n병합됨(${m.sha.slice(0, 7)}) — 자동 시작: ${started.join(' · ')}` }) }).catch((err) => console.log(`PR #${number}: 병합 뒤 기록 실패 — ${err.message}`))
