@@ -1,4 +1,5 @@
 // 전용 Supabase 프로젝트 저장소. 쓰기 권한은 DB의 RLS가 정한다(supabase/migrations). 여기서는 호출만 한다.
+import { pollWhileBusy } from './translateWait'
 import { createSupabaseRealtime } from './realtime'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { RepoError, type RepoErrorCode } from './errors'
@@ -290,11 +291,17 @@ export function createSupabaseRepo(rawUrl: string, rawKey: string): Repo {
       if (r?.status === 503) throw new RepoError('unsupported'); if (r?.status === 401) throw new RepoError('not_signed_in'); if (r?.status === 404) throw new RepoError('not_found')
       const j = r?.ok ? await r.json().catch(() => null) : null; if (!validCoord(j?.lat, j?.lng)) throw new RepoError('unknown'); return { lat: j.lat, lng: j.lng }
     },
-    async translate(text, to) {
+    async translate(text, to, messageId) {
       const { data } = await sb.auth.getSession(); const token = data.session?.access_token; if (!token) throw new RepoError('not_signed_in')
-      const r = await fetch('/api/translate', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: JSON.stringify({ text, to }) }).catch(() => null)
-      if (r?.status === 503) throw new RepoError('unsupported'); if (r?.status === 401) throw new RepoError('not_signed_in')
-      const j = r?.ok ? await r.json().catch(() => null) : null; if (typeof j?.text !== 'string') throw new RepoError('unknown'); return j.text
+      const mid = messageId !== undefined && /^\d+$/.test(messageId) ? Number(messageId) : undefined
+      const out = await pollWhileBusy(async () => { // 같은 번역이 이미 진행 중(409)이면 AI를 다시 부르지 않고 저장 결과를 받는다
+        const r = await fetch('/api/translate', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: JSON.stringify({ text, to, messageId: mid }) }).catch(() => null)
+        if (r?.status === 409) return { busy: true, value: '' }
+        if (r?.status === 503) throw new RepoError('unsupported'); if (r?.status === 401) throw new RepoError('not_signed_in')
+        const j = r?.ok ? await r.json().catch(() => null) : null; if (typeof j?.text !== 'string') throw new RepoError('unknown'); return { busy: false, value: j.text as string }
+      })
+      if (out !== undefined) return out
+      throw new RepoError('unknown')
     },
 
     async adminReports(): Promise<ReportRow[]> {

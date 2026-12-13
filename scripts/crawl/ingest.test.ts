@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 // @ts-expect-error 서버 함수 쪽 순수 JS 모듈
 import { normalizeItem, planBatch, sourceKey } from '../../api/_lib/ingest.js'
 
@@ -32,5 +34,17 @@ describe('수집 항목 변환', () => {
     const base = { source: 'facebook', text: '공장 직원 모집 010-1234-5678', title: '공장 직원 모집', company: '가나다산업' }
     expect(planBatch([{ ...base, source_id: '1', region: '인천' }, { ...base, source: 'daangn', source_id: '2', region: '부산' }]).rows.length).toBe(2)
     expect(planBatch([{ ...base, source_id: '1', company: '', region: '' }, { ...base, source: 'daangn', source_id: '2', company: '', region: '' }]).rows.length).toBe(2)
+  })
+})
+
+describe('보낼 항목 파일(scripts/crawl/items) — ingest-send 워크플로가 그대로 보낸다', () => {
+  const dir = resolve(__dirname, 'items'); const names = readdirSync(dir).filter((f) => f.endsWith('.json'))
+  it('파일 이름은 워크플로가 받는 모양(영문 소문자·숫자·-)', () => { expect(names.length).toBeGreaterThan(0); for (const n of names) expect(n).toMatch(/^[a-z0-9][a-z0-9-]{0,60}\.json$/) })
+  it.each(names)('%s: 모든 항목이 제외 없이 변환되고 원문 주소(URL)가 없음', (n) => {
+    const raw = readFileSync(join(dir, n), 'utf8'); const items = JSON.parse(raw)
+    expect(raw).not.toMatch(/https?:\/\//)
+    const { rows, skipped } = planBatch(items)
+    expect(skipped).toEqual({}); expect(rows).toHaveLength(items.length)
+    for (const r of rows) { expect(r.attrs.extracted.company).toBeTruthy(); expect(r.price).toBeTruthy(); expect(r.address).toBeTruthy() }
   })
 })

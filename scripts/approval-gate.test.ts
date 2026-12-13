@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 // @ts-expect-error mjs
-import { classify, decide as rawDecide, leeApprovedAt, forbiddenFindings, approvalCommentAction, independentReview, reviewRequestPlan, syncFixItem, postMergeWorkflows, MIGRATION_PATHS } from './approval-gate.mjs'
+import { classify, decide as rawDecide, leeApprovedAt, forbiddenFindings, approvalCommentAction, independentReview, reviewRequestPlan, syncFixItem, postMergeWorkflows, MIGRATION_PATHS, settleReviewRun } from './approval-gate.mjs'
 import { readFileSync } from 'node:fs'
 
 // 기존 시험은 독립 검증이 통과한 상태를 기본으로 둔다(독립 검증 자체는 아래 별도 시험이 단독으로 다룬다).
@@ -170,5 +170,51 @@ describe('병합 뒤 부를 워크플로(GITHUB_TOKEN 병합은 push 트리거�
     expect(paths.length).toBe(MIGRATION_PATHS.length)
     const sample = (g: string) => g.replace('**', 'x.sql').replace('*', 'x')
     for (const g of paths) expect(MIGRATION_PATHS.some((re: RegExp) => re.test(sample(g))), g).toBe(true)
+  })
+})
+
+describe('검증 실행이 끝났는지: 게이트를 부르는 잡이 같은 실행 안에서 돌아 실행 전체는 아직 진행 중으로 보인다', () => {
+  const SHA = 'a'.repeat(40)
+  const mark = (n: number, at: string) => ({ body: `<!-- review-requested:${SHA}:${n} -->`, created_at: at })
+  const run = { id: 9, status: 'in_progress', conclusion: null, created_at: '2026-12-12T00:01:00Z' }
+  const job = (name: string, status: string, conclusion: string | null = null) => ({ name, status, conclusion })
+  it('검증·게시 잡이 둘 다 끝났으면 끝난 실행으로 센다(게이트 호출 잡이 아직 도는 중이어도)', () => {
+    const r = settleReviewRun(run, [job('review', 'completed', 'success'), job('review-publish', 'completed', 'skipped'), job('review-gate', 'in_progress')])
+    expect(r.status).toBe('completed'); expect(r.conclusion).toBe('success/skipped')
+  })
+  it('검증 잡이나 게시 잡이 아직 돌면 진행 중 그대로(잡 목록을 못 받았을 때도)', () => {
+    expect(settleReviewRun(run, [job('review', 'in_progress'), job('review-publish', 'queued')]).status).toBe('in_progress')
+    expect(settleReviewRun(run, [job('review', 'completed', 'success'), job('review-publish', 'in_progress')]).status).toBe('in_progress')
+    expect(settleReviewRun(run, []).status).toBe('in_progress')
+  })
+  it('이미 끝난 실행은 그대로', () => { const done = { ...run, status: 'completed', conclusion: 'failure' }; expect(settleReviewRun(done, [])).toBe(done) })
+  it('결과 없음 + 실행 진행 중(검증·게시 잡은 끝남) → 기다리지 않고 재요청, 두 번째도 그러면 보류', () => {
+    const jobs = [job('review', 'completed', 'failure'), job('review-publish', 'completed', 'skipped'), job('review-gate', 'in_progress')]
+    expect(reviewRequestPlan({ comments: [mark(1, '2026-12-12T00:00:00Z')], runs: [run], sha: SHA }).action).toBe('wait')   // 고치기 전 판정: 계속 기다림
+    expect(reviewRequestPlan({ comments: [mark(1, '2026-12-12T00:00:00Z')], runs: [settleReviewRun(run, jobs)], sha: SHA })).toEqual({ action: 'request', attempt: 2 })
+    const second = settleReviewRun({ ...run, id: 10, created_at: '2026-12-12T00:11:00Z' }, jobs)
+    expect(reviewRequestPlan({ comments: [mark(1, '2026-12-12T00:00:00Z'), mark(2, '2026-12-12T00:10:00Z')], runs: [second], sha: SHA })).toEqual({ action: 'blocked', attempt: 2, cause: 'failure/skipped' })
+  })
+})
+
+describe('승인 프로세스 정상화(Lee 2026-12-13): 승인 시점', () => {
+  const green = { checks: 'success', deploy: 'success' }
+  const doc = [file('CLAUDE.md', ['규칙'])]
+  it('master와 충돌한 승인 대상 PR은 검증을 통과해도 승인 요청을 하지 않는다(충돌을 풀면 커밋이 바뀌어 재승인이 되므로)', () => {
+    const d = rawDecide({ files: doc, checks: green, ctx: ctx(), review: PASS, conflict: true })
+    expect(d.needsLee).toBe(true); expect(d.askLee).toBe(false); expect(d.state).toBe('failure'); expect(d.text).toContain('충돌'); expect(d.mergeable).toBe(false)
+    expect(rawDecide({ files: doc, checks: green, ctx: ctx(), review: PASS }).askLee).toBe(true)   // 충돌이 없으면 기존대로
+  })
+  it('충돌은 승인 판정 기준을 바꾸지 않는다(승인 필요 여부·금지 패턴·판정 대기는 그대로)', () => {
+    expect(rawDecide({ files: [file('docs/INGEST.md', ['a'])], checks: green, ctx: ctx(), review: PASS, conflict: true }).needsLee).toBe(false)
+    expect(rawDecide({ files: [file('.github/workflows/x.yml', ['curl /env?decrypt=true'])], checks: green, ctx: ctx(), review: PASS, conflict: true }).text).toContain('금지 패턴')
+  })
+})
+
+describe('독립 검증: 요구사항을 확인하지 못한 결과는 통과가 아니다(대표 2026-12-13, PR #72 검증 사례)', () => {
+  it('requirements: unknown → fail(승인 요청·병합 없음)', () => {
+    const r = independentReview({ comments: [rec('a'.repeat(40), 0, 'unknown')], headSha: 'a'.repeat(40) })
+    expect(r.status).toBe('fail'); expect(r.why).toContain('확인하지 못함')
+    expect(rawDecide({ files: [file('CLAUDE.md', ['규칙'])], checks: { checks: 'success', deploy: 'success' }, ctx: ctx(), review: r }).askLee).toBe(false)
   })
 })

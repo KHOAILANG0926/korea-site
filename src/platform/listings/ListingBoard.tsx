@@ -8,7 +8,7 @@ import { useKindDef } from '../blocks'
 import type { ListingKind } from '../data/types'
 import { useI18n, type TextKey } from '../i18n'
 import { errorKey } from '../ui/errorText'
-import { distanceLabel, sortByDistance, type Coord } from '../geo/geo'
+import { distanceLabel, requestPosition, sortByDistance, type Coord } from '../geo/geo'
 
 const ListingMap = lazyRetry(() => import('../geo/ListingMap'))
 const ago = (ms: number, lang: string) => { const m = Math.max(1, Math.round((Date.now() - ms) / 60000)); const f = new Intl.RelativeTimeFormat(lang, { numeric: 'always', style: 'narrow' }); return m < 60 ? f.format(-m, 'minute') : m < 1440 ? f.format(-Math.round(m / 60), 'hour') : f.format(-Math.round(m / 1440), 'day') }
@@ -22,7 +22,7 @@ export default function ListingBoard({ kinds, basePath, titleKey, variant }: { k
   const all = items.data ?? []; const cities = [...new Set(all.map((l) => l.city).filter(Boolean))]
   const inCity = city ? all.filter((l) => l.city === city) : all
   const shown = here ? sortByDistance(inCity, here) : inCity.map((l) => ({ ...l, km: null as number | null }))
-  const nearby = () => { if (here) { setHere(null); return } navigator.geolocation?.getCurrentPosition((p) => setHere({ lat: p.coords.latitude, lng: p.coords.longitude }), () => setMsg(t('geo.denied'))) ?? setMsg(t('geo.denied')) }
+  const nearby = () => { if (here) { setHere(null); return } requestPosition(navigator.geolocation, (c) => { setMsg(''); setHere(c) }, () => setMsg(t('geo.denied'))) }
   if (variant === 'job') return (
     <section className="jb">
       <div className="jb-bar"><h2>{t(titleKey)}</h2>
