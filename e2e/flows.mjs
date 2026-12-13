@@ -23,12 +23,17 @@ try {
   ok('이미지 미리보기', await seen(A, 'post-image-preview'))
   // 등록 → 내 정보
   await A.goto(base + '/post'); await A.locator('a.svc[href="/jobs/new"]').click()
-  await A.getByTestId('post-title').fill('Kho hàng Incheon'); await A.getByTestId('post-desc').fill('창고 포장'); await A.getByTestId('post-address').fill('12 Nguyễn Huệ, Hà Nội'); await A.getByTestId('post-submit').click()
+  await A.getByTestId('post-title').fill('Kho hàng Incheon'); await A.getByTestId('post-desc').fill('창고 포장'); await A.getByTestId('post-address').fill('12 Nguyễn Huệ, Hà Nội'); await A.getByTestId('post-attr-visa').fill('E-9'); await A.getByTestId('post-submit').click()
   ok('등록 뒤 상세에 주소 표시', await seen(A, 'detail-address'))
+  ok('일자리 칸(비자)이 상세에 표시', (await A.getByTestId('detail-attr').allInnerTexts().catch(() => [])).some((x) => x.includes('E-9')))
   await A.goto(base + '/me'); ok('등록 공고가 내 정보에 표시', await seen(A, 'my-listing'))
   // 검색: 성조 없이 입력해도 찾고, 없는 낱말은 못 찾는다(화면 → 목록 연결)
   await B.goto(base + '/jobs'); await B.getByTestId('listing-search').fill('kho hang'); ok("성조 없는 검색 'kho hang'으로 찾음", await seen(B, 'listing'))
   await B.getByTestId('listing-search').fill('kho seoul'); await B.waitForTimeout(300); ok('없는 낱말 조합은 못 찾음', (await B.getByTestId('listing').count()) === 0)
+  // 일자리 칸으로 거르기: 등록된 값(E-9)이 선택지에 나오고, 고르면 그 공고만 남는다
+  await B.getByTestId('listing-search').fill(''); await B.getByTestId('filter-visa').selectOption('E-9'); await B.waitForTimeout(300)
+  ok('비자 칸으로 거르기', (await B.getByTestId('listing').count()) === 1 && (await B.getByTestId('listing').first().innerText()).includes('Kho hàng'))
+  await B.getByTestId('filter-visa').selectOption(''); await B.waitForTimeout(200)
   // 메인: 실제 등록 공고가 '인기 일자리'에 보이고, 메뉴·광장 진입·하단 메뉴가 동작
   await B.goto(base + '/'); ok('메인 인기 일자리에 실제 공고', await seen(B, 'home-job'))
   await B.getByTestId('menu-room').click(); ok('방/숙소 바로가기 → 생활(방)', B.url().includes('/living?kind=room'))
