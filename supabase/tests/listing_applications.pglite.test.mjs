@@ -17,7 +17,7 @@ for (const f of ['20261210000000_member_admin', '20261211000000_member_admin_gra
 await db.exec(`insert into auth.users(id,email) values ('${OWN}','o@x.com'),('${A}','a@x.com'),('${B}','b@x.com'),('${ADM}','adm@x.com'),('${BOT}','bot@x.com'); update public.profiles set role='admin' where id='${ADM}';`)
 // 적용 전부터 있던 등록물(기존 줄): 적용 뒤 30일 만료가 채워져야 한다.
 await db.exec(`insert into public.listings(id, kind, owner_id, title) values ('10000000-0000-0000-0000-000000000001','job','${OWN}','Kho hàng')`)
-await db.exec(sql('../migrations/20261218000000_listing_applications.sql'))
+await db.exec(sql('../migrations/20261222000000_listing_applications.sql'))
 await db.exec(sql('./listing_applications_production_check.sql'))
 
 const as = async (uid, fn) => { await db.exec(`set role ${uid ? 'authenticated' : 'anon'}; select set_config('request.jwt.claim.sub', '${uid ?? ''}', false)`); try { return await fn() } finally { await db.exec(`reset role; select set_config('request.jwt.claim.sub', '', false)`) } }

@@ -7,9 +7,13 @@ import { blobToDataUrl, resizeAvatar, shrinkImage } from './files'
 import { isListingRef, listingIdOf } from '../listings/ref'
 import type { Listing, Member } from './types'
 
+const translations = new Map<string, string>()
 export function createLocalRepo(storage: StorageLike, session: StorageLike | null = null, now: () => number = Date.now): Repo & { store: LocalStore } {
   const s = new LocalStore(storage, now, session)
+  // 다른 탭이 저장분을 바꾸면 바로 다시 읽어 화면에 알린다(시험 모드의 탭 간 실시간 — 바뀐 것이 있을 때만 갱신)
+  if (typeof window !== 'undefined' && storage === window.localStorage) window.addEventListener('storage', () => s.sync())
   const needMe = () => { const m = s.me(); if (!m) throw new RepoError('not_signed_in'); return m }
+  const files = new Map<string, string>() // 시험 모드 첨부(브라우저 메모리, 새로고침하면 사라짐)
   const ok = async <T>(fn: () => T): Promise<T> => { s.sync(); return fn() }
   const hits = (cs: ReturnType<LocalStore['findPeople']>): PersonHit[] => cs.map((character) => ({ character, online: s.isOnline(character.memberId) }))
   const repo: Repo & { store: LocalStore } = {
@@ -54,9 +58,23 @@ export function createLocalRepo(storage: StorageLike, session: StorageLike | nul
     }),
     conversation: (id) => ok((): ConversationData | null => {
       const thread = s.thread(id); const me = s.me(); if (!thread || !me || !thread.memberIds.includes(me.id)) return null
-      return { thread, members: thread.memberIds.map((x) => s.member(x)).filter((m): m is Member => !!m), messages: s.messagesOf(id) }
+      return { thread, members: thread.memberIds.map((x) => s.member(x)).filter((m): m is Member => !!m), messages: s.messagesOf(id), reads: Object.fromEntries(thread.memberIds.map((x) => [x, s.readAt(id, x)])) }
     }),
+    kickMember: (t, who) => ok(() => s.kickMember(t, who)),
+    inviteToRoom: (t, who) => ok(() => s.inviteToRoom(t, who)),
     send: (id, t) => ok(() => void s.send(id, t)),
+    sendRich: (id, input) => ok(() => void s.sendRich(id, input)),
+    editMessage: (id, text) => ok(() => s.editMessage(id, text)),
+    deleteMessage: (id) => ok(() => { const p = s.deleteMessage(id); const u = p ? files.get(p) : undefined; if (p && u) { URL.revokeObjectURL(u); files.delete(p) } }),
+    respondAppointment: (id, a) => ok(() => s.respondAppointment(id, a)),
+    // 시험 모드 번역(가짜, 운영 아님): 서버처럼 메시지 본문(DB)을 쓰고 메시지×언어로 저장해 재사용한다. 결과 모양 `[언어] 본문`.
+    translate: (text, to, messageId) => ok(() => {
+      const m = messageId ? s.findMessage(messageId) : null; const src = m ? m.text : text
+      const k = `${messageId ?? ''}\u0000${to}\u0000${src}`; let v = translations.get(k); if (v === undefined) { v = `[${to}] ${src}`; translations.set(k, v) }
+      return v
+    }),
+    uploadChatFile: (threadId, file, name) => ok(async () => { const path = `${threadId}/${s.me()?.id ?? ''}/local-${files.size + 1}`; files.set(path, URL.createObjectURL(file)); return { path, name, size: file.size, mime: file.type } }).then((p) => p),
+    attachmentUrl: (path) => ok(() => files.get(path) ?? ''),
     markRead: (id) => ok(() => s.markRead(id)),
 
     friends: () => ok((): FriendEntry[] => s.friendsOf()),

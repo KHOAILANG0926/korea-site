@@ -1,11 +1,11 @@
 // DB가 연결되기 전의 저장소(브라우저 localStorage). 실제 DB 어댑터가 같은 메서드를 구현해 갈아끼운다.
 // 화면은 이 파일을 직접 쓰지 않고 core/index.ts의 store만 쓴다.
-import { emptyState, isExpired, type Application, type ApplicationStatus, type Character, type Favorite, type Gender, type Listing, type ListingKind, type Member, type Message, type State, type Thread, type ThreadKind } from './types'
+import { emptyState, isExpired, type Application, type ApplicationStatus, type Character, type Favorite, type Gender, type Listing, type ListingKind, type Member, type Message, type MessageKind, type State, type Thread, type ThreadKind, ONLINE_MS } from './types'
+import { detectLang } from './detectLang'
 
 export interface StorageLike { getItem(k: string): string | null; setItem(k: string, v: string): void }
 const KEY = 'gh_local_state_v1'
 const SESSION_KEY = 'gh_current_member'
-const ONLINE_MS = 2 * 60 * 1000
 
 export { RepoError as StoreError } from './errors'
 import { RepoError as StoreError } from './errors'
@@ -97,17 +97,38 @@ export class LocalStore {
   }
   createRoom(title: string): Thread {
     const me = this.requireMe(); if (!title.trim()) throw new StoreError('empty')
-    const t: Thread = { id: newId('t'), kind: 'group', title: title.trim(), memberIds: [me.id], ref: null, createdAt: this.now() }
+    const t: Thread = { id: newId('t'), kind: 'group', title: title.trim(), memberIds: [me.id], ref: null, createdAt: this.now(), createdBy: me.id }
     this.state.threads.push(t); this.save(); return t
   }
   joinRoom(threadId: string) {
     const me = this.requireMe(); const t = this.thread(threadId)
     if (!t || t.kind !== 'group') throw new StoreError('not_found')
+    if (t.bannedIds?.includes(me.id)) throw new StoreError('forbidden')
     if (!t.memberIds.includes(me.id)) { t.memberIds.push(me.id); this.save() }
+  }
+  kickMember(threadId: string, who: string) {
+    const me = this.requireMe(); const t = this.thread(threadId)
+    if (!t || t.kind !== 'group' || t.createdBy !== me.id || !t.memberIds.includes(me.id) || who === me.id) throw new StoreError('forbidden')
+    this.requireActive(me)
+    if (!t.memberIds.includes(who)) throw new StoreError('not_member')
+    t.memberIds = t.memberIds.filter((x) => x !== who); t.bannedIds = [...(t.bannedIds ?? []).filter((x) => x !== who), who]
+    this.state.notices.push({ id: newId('n'), memberId: who, text: `"${t.title}"`.slice(0, 80), link: null, read: false, createdAt: this.now() })
+    this.save()
+  }
+  inviteToRoom(threadId: string, who: string) {
+    const me = this.requireMe(); const t = this.thread(threadId)
+    if (!t || t.kind !== 'group' || !t.memberIds.includes(me.id)) throw new StoreError('forbidden')
+    this.requireActive(me)
+    if (this.friendEdge(me.id, who)?.status !== 'accepted' || this.isBlockedEither(me.id, who)) throw new StoreError('forbidden')
+    if (t.bannedIds?.includes(who)) { if (t.createdBy !== me.id) throw new StoreError('forbidden'); t.bannedIds = t.bannedIds.filter((x) => x !== who) }
+    if (t.memberIds.includes(who)) throw new StoreError('forbidden')
+    t.memberIds.push(who)
+    this.state.notices.push({ id: newId('n'), memberId: who, text: `${me.nickname}: "${t.title}"`.slice(0, 80), link: `/chat/${t.id}`, read: false, createdAt: this.now() })
+    this.save()
   }
   leaveRoom(threadId: string) {
     const me = this.requireMe(); const t = this.thread(threadId)
-    if (t && t.kind === 'group') { t.memberIds = t.memberIds.filter((x) => x !== me.id); this.save() }
+    if (t && t.kind === 'group') { t.memberIds = t.memberIds.filter((x) => x !== me.id); if (t.createdBy === me.id) t.createdBy = t.memberIds[0] ?? null; this.save() }
   }
   thread(id: string) { return this.state.threads.find((t) => t.id === id) ?? null }
   openRooms(): Thread[] { return this.state.threads.filter((t) => t.kind === 'group') }
@@ -117,6 +138,7 @@ export class LocalStore {
       .sort((a, b) => this.lastActivity(b.id) - this.lastActivity(a.id))
   }
   private lastActivity(threadId: string) { const ms = this.messagesOf(threadId); return ms.length ? ms[ms.length - 1].createdAt : (this.thread(threadId)?.createdAt ?? 0) }
+  findMessage(id: string): Message | null { return this.state.messages.find((m) => m.id === id) ?? null }
   messagesOf(threadId: string): Message[] { return this.state.messages.filter((m) => m.threadId === threadId) }
   lastMessage(threadId: string): Message | null { const ms = this.messagesOf(threadId); return ms.length ? ms[ms.length - 1] : null }
   send(threadId: string, text: string): Message {
@@ -129,17 +151,56 @@ export class LocalStore {
       const other = t.memberIds.find((x) => x !== me.id)
       if (other && this.isBlockedEither(me.id, other)) throw new StoreError('blocked')
     }
-    const msg: Message = { id: newId('g'), threadId, senderId: me.id, text: text.trim(), lang: me.language, createdAt: this.now() }
+    const msg: Message = { id: newId('g'), threadId, senderId: me.id, text: text.trim(), lang: detectLang(text, me.language), createdAt: this.now() }
     this.state.messages.push(msg)
     for (const id of t.memberIds) if (id !== me.id) this.state.notices.push({ id: newId('n'), memberId: id, text: `${me.nickname}: ${msg.text.slice(0, 60)}`, link: `/chat/${threadId}`, read: false, createdAt: msg.createdAt })
     this.state.reads[`${threadId}:${me.id}`] = msg.createdAt
     this.save(); return msg
+  }
+  /** 사진·파일·음성·일정·통화 기록·답장(시험 모드). 서버 규칙과 같게: 글자는 비면 안 되고, 일정은 대기 상태로 시작. */
+  sendRich(threadId: string, input: { kind: MessageKind; text?: string; replyTo?: string | null; meta?: Record<string, unknown> }): Message {
+    const me = this.requireMe(); const t = this.thread(threadId)
+    if (!t) throw new StoreError('not_found')
+    if (!t.memberIds.includes(me.id)) throw new StoreError('not_member')
+    const text = (input.text ?? '').trim(); if (input.kind === 'text' && !text) throw new StoreError('empty')
+    this.requireActive(me)
+    if (t.kind !== 'group') { const other = t.memberIds.find((x) => x !== me.id); if (other && this.isBlockedEither(me.id, other)) throw new StoreError('blocked') }
+    if (input.replyTo && !this.state.messages.some((m) => m.id === input.replyTo && m.threadId === threadId)) throw new StoreError('not_found')
+    const meta = input.kind === 'appointment' ? { ...input.meta, state: 'pending' } : input.meta ?? {}
+    const msg: Message = { id: newId('g'), threadId, senderId: me.id, text, lang: detectLang(text, me.language), createdAt: this.now(), kind: input.kind, replyTo: input.replyTo ?? null, meta, editedAt: null, deletedAt: null }
+    this.state.messages.push(msg)
+    const label = { image: '📷', video: '🎞', file: '📎', voice: '🎤', appointment: '📅', call: '📞', text: text }[input.kind]
+    for (const id of t.memberIds) if (id !== me.id) this.state.notices.push({ id: newId('n'), memberId: id, text: `${me.nickname}: ${label}`.slice(0, 80), link: `/chat/${threadId}`, read: false, createdAt: this.now() })
+    this.state.reads[`${threadId}:${me.id}`] = msg.createdAt
+    this.save(); return msg
+  }
+  private ownMessage(id: string): Message {
+    const me = this.requireMe(); const m = this.state.messages.find((x) => x.id === id)
+    if (!m || m.senderId !== me.id) throw new StoreError('forbidden')
+    return m
+  }
+  editMessage(id: string, text: string) {
+    const m = this.ownMessage(id); this.requireActive(this.requireMe())
+    if ((m.kind ?? 'text') !== 'text' || m.deletedAt) throw new StoreError('forbidden')
+    if (this.now() - m.createdAt > 24 * 3600 * 1000) throw new StoreError('forbidden')
+    if (!text.trim()) throw new StoreError('empty')
+    m.text = text.trim(); m.lang = detectLang(m.text, this.requireMe().language); m.editedAt = this.now(); this.save()
+  }
+  /** 지운 첨부의 경로를 돌려준다(저장소 파일도 지우도록). */
+  deleteMessage(id: string): string | undefined { const m = this.ownMessage(id); const p = m.meta?.path; m.text = ''; m.meta = {}; m.deletedAt = m.deletedAt ?? this.now(); this.save(); return typeof p === 'string' ? p : undefined }
+  respondAppointment(id: string, answer: 'accepted' | 'declined') {
+    const me = this.requireMe(); const m = this.state.messages.find((x) => x.id === id)
+    if (!m || m.kind !== 'appointment' || m.senderId === me.id || !this.thread(m.threadId)?.memberIds.includes(me.id)) throw new StoreError('forbidden')
+    this.requireActive(me)
+    if (m.deletedAt || m.meta?.state !== 'pending') throw new StoreError('forbidden')
+    m.meta = { ...m.meta, state: answer }; this.save()
   }
   markRead(threadId: string) {
     const me = this.me(); if (!me) return
     this.state.reads[`${threadId}:${me.id}`] = this.now() + 1
     this.save()
   }
+  readAt(threadId: string, memberId: string): number { return this.state.reads[`${threadId}:${memberId}`] ?? 0 }
   unreadCount(threadId: string): number {
     const me = this.state.currentMemberId; if (!me) return 0
     const seen = this.state.reads[`${threadId}:${me}`] ?? 0

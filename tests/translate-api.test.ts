@@ -69,4 +69,10 @@ describe('translate api', () => {
     const o = await run({ text: '안녕', to: 'vi' })
     expect(o.code).toBe(400); expect(calls.some((c) => c.url.includes('anthropic'))).toBe(false)
   })
+  it('저장이 거절되면(번역 중 수정·삭제 등) 그 번역을 성공으로 돌려주지 않는다(409 → 다시 신청)', async () => {
+    const base = (fetch as unknown as ReturnType<typeof vi.fn>).getMockImplementation()!
+    ;(fetch as unknown as ReturnType<typeof vi.fn>).mockImplementation(async (url: string, init?: unknown) => (String(url).includes('rpc/save_translation') ? { ok: true, status: 200, json: async () => false } : base(url, init)))
+    const o = await run({ text: '안녕', to: 'vi', messageId: 7 })
+    expect(o.code).toBe(409); expect(o.body).toEqual({ error: 'busy' })
+  })
 })

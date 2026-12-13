@@ -29,9 +29,13 @@ export interface Member {
   createdAt: number
   lastSeen: number
 }
+/** 마지막 접속이 이 시간 안이면 '접속 중'(광장·대화 공통) */
+export const ONLINE_MS = 2 * 60 * 1000
 export interface Character { memberId: string; name: string; age: number; gender: Gender; city: string; updatedAt: number }
-export interface Thread { id: string; kind: ThreadKind; title: string; memberIds: string[]; ref: string | null; createdAt: number }
-export interface Message { id: string; threadId: string; senderId: string; text: string; lang: string; createdAt: number }
+export interface Thread { id: string; kind: ThreadKind; title: string; memberIds: string[]; ref: string | null; createdAt: number; /** 그룹 방장(만든 사람) */ createdBy?: string | null; /** 시험 모드 전용: 강퇴된 사람 */ bannedIds?: string[] }
+export type MessageKind = 'text' | 'image' | 'video' | 'file' | 'voice' | 'call' | 'appointment'
+/** 메시지. kind 외 칸은 B07 확장(없으면 글자 메시지). meta: 첨부({path,name,size,mime})·일정({at,place,state})·통화({mode,result,seconds}) */
+export interface Message { id: string; threadId: string; senderId: string; text: string; lang: string; createdAt: number; kind?: MessageKind; replyTo?: string | null; meta?: Record<string, unknown>; editedAt?: number | null; deletedAt?: number | null }
 export interface Friend { a: string; b: string; status: 'pending' | 'accepted' } // a가 요청한 쪽
 export interface Block { by: string; target: string }
 export interface Report { id: string; reporterId: string; targetKind: 'member' | 'message' | 'listing'; targetId: string; reason: string; status?: 'open' | 'resolved'; createdAt: number }
