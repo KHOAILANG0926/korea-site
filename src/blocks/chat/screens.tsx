@@ -6,6 +6,7 @@ import { readPref, writePref } from '../../platform/data/prefs'
 import { useAsync, useRepo, useSession } from '../../platform/data/provider'
 import { useI18n } from '../../platform/i18n'
 import { openChat } from '../../platform/chat/openChat'
+import { disablePush, enablePush, pushState, type PushState } from '../../platform/chat/push'
 import type { ThreadSummary } from '../../platform/data/repo'
 import Gate from '../../platform/ui/Gate'
 import Composer from './Composer'
@@ -27,6 +28,9 @@ export function Inbox() {
   const [tab, setTab] = useState<'rooms' | 'friends'>('rooms'); const [kind, setKind] = useState<'' | 'dm' | 'group' | 'job' | 'trade'>('')
   const [q, setQ] = useState('')
   const [pins, setPins] = useState<string[]>(() => (me ? loadPins(me.id) : [])); const [note, setNote] = useState('')
+  const [push, setPush] = useState<PushState>('unsupported')
+  useEffect(() => { let live = true; void pushState(repo).then((p) => live && setPush(p), () => undefined); return () => { live = false } }, [repo])
+  const togglePush = async () => { try { setPush(push === 'on' ? await disablePush(repo) : await enablePush(repo)) } catch { setNote(t('chat.push.failed')) } }
   const all = threads.data ?? []; const needle = q.trim().toLowerCase()
   const shown = all.filter((s) => (!kind || s.thread.kind === kind) && (!needle || s.title.toLowerCase().includes(needle) || (s.last?.text ?? '').toLowerCase().includes(needle)))
   const pinned = pins.map((id) => all.find((s) => s.thread.id === id)).filter((s): s is ThreadSummary => !!s)
@@ -55,6 +59,7 @@ export function Inbox() {
     <Gate>
       <section className="cm">
         <h2>{t('chat.title')}</h2>
+        {push !== 'unsupported' && <p className="cm-push"><button type="button" className={`chip${push === 'on' ? ' on' : ''}`} data-testid="chat-push" aria-pressed={push === 'on'} disabled={push === 'denied'} onClick={() => void togglePush()}>🔔 {t(push === 'on' ? 'chat.push.on' : push === 'denied' ? 'chat.push.denied' : 'chat.push.off')}</button></p>}
         <div className="cm-tabs" role="tablist">
           <button role="tab" aria-selected={tab === 'rooms'} className={tab === 'rooms' ? 'on' : ''} data-testid="chat-tab-rooms" onClick={() => setTab('rooms')}>{t('chat.tab.rooms')}{unreadOf('') > 0 && <b className="badge"> {unreadOf('')}</b>}</button>
           <button role="tab" aria-selected={tab === 'friends'} className={tab === 'friends' ? 'on' : ''} data-testid="chat-tab-friends" onClick={() => setTab('friends')}>{t('chat.tab.friends')}{requests.length > 0 && <b className="badge"> {requests.length}</b>}</button>

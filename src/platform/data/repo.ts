@@ -122,6 +122,8 @@ export interface InboxRepo {
 export interface FileRepo { uploadImage(file: File): Promise<string> }
 /** 글 번역(서버 연결 모드에서만 존재. 서버에 번역 키가 없으면 unsupported 오류) */
 export interface TranslateRepo { translate?(text: string, to: string, messageId?: string): Promise<string> }
+/** 웹 푸시 알림(서버 연결 모드에서만 존재). publicKey가 null이면 서버 미설정 → 알림 켜기를 숨긴다. 새 메시지 푸시는 send·sendRich가 저장 뒤 스스로 요청한다. */
+export interface PushRepo { pushKey?(): Promise<string | null>; savePushSubscription?(sub: { endpoint: string; p256dh: string; auth: string }): Promise<void>; deletePushSubscription?(endpoint: string): Promise<void> }
 /** 주소 → 좌표(서버 연결 모드에서만 존재. 서버에 지도 키가 없으면 unsupported, 못 찾으면 not_found) */
 export interface GeoRepo { geocode?(address: string): Promise<{ lat: number; lng: number }> }
 /** 관리자 */
@@ -138,4 +140,4 @@ export interface AdminRepo {
   /** until=null이면 정지 해제 */
   adminSuspend(id: string, until: number | null, reason?: string): Promise<void>
 }
-export type Repo = CoreRepo & AccountRepo & PlazaRepo & ChatRepo & SocialRepo & ListingRepo & InboxRepo & FileRepo & TranslateRepo & GeoRepo & AdminRepo
+export type Repo = CoreRepo & AccountRepo & PlazaRepo & ChatRepo & SocialRepo & ListingRepo & InboxRepo & FileRepo & TranslateRepo & PushRepo & GeoRepo & AdminRepo

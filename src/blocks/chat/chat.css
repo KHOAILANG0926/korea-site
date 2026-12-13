@@ -25,3 +25,4 @@
 .cm-members li { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px 2px 2px; border: 1px solid var(--line, #e2e8f0); border-radius: 999px; font-size: 13px; }
 .cm-members li .cm-av { width: 22px; height: 22px; font-size: 12px; }
 .cm-members li button { padding: 0 6px; font-size: 12px; }
+.cm-push { margin: 0 0 8px; }
