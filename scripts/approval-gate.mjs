@@ -212,6 +212,13 @@ export function forbiddenFindings(files = []) {
   return [...new Set(out)]
 }
 /** 같은 커밋에 승인 요청을 한 번만: 같은 내용(커밋 포함)이면 건너뜀, 다른 커밋이면 기존 댓글을 고침(새 알림 없음), 경합으로 생긴 중복 댓글은 지움. */
+/** approval-gate 상태를 다시 올릴지. 같은 커밋에 가장 최근 approval-gate 상태가 같은 state·설명이면 올리지 않는다
+ * (판정은 매번 하되, 결과가 그대로면 상태 알림을 반복하지 않음). statuses = GET /commits/{sha}/statuses(최신 먼저). */
+export function statusNeedsPost(statuses, state, description) {
+  const last = (Array.isArray(statuses) ? statuses : []).find((s) => s.context === 'approval-gate')
+  return !last || last.state !== state || last.description !== description
+}
+
 export function approvalCommentAction(comments, body, marker = '<!-- approval-gate -->') {
   const mine = comments.filter((c) => c.body?.startsWith(marker))
   if (!mine.length) return { op: 'create', remove: [] }
@@ -420,7 +427,9 @@ export async function runPr(repo, number, again = false) {
       }
     }
   }
-  await gh(`/repos/${repo}/statuses/${pr.head.sha}`, { method: 'POST', body: JSON.stringify({ state: d.state, context: 'approval-gate', description: d.text.slice(0, 140) }) })
+  const desc = d.text.slice(0, 140)
+  const prev = await gh(`/repos/${repo}/commits/${pr.head.sha}/statuses?per_page=100`).catch(() => null)
+  if (statusNeedsPost(prev, d.state, desc)) await gh(`/repos/${repo}/statuses/${pr.head.sha}`, { method: 'POST', body: JSON.stringify({ state: d.state, context: 'approval-gate', description: desc }) })
   // 승인 요청 댓글은 필수 검사가 모두 통과한 뒤에만(JOBI와 같은 순서). 그 전에는 요청하지 않는다.
   const marker = '<!-- approval-gate -->'
   let body = null

@@ -249,6 +249,11 @@ jobs:
             4. 절대로 API 키, Secret, 토큰 등 민감한 값을 코드나 PR 설명에 쓰지 않는다. '@' 글자 뒤에 영문·숫자가 오는 표기(계정 언급, 코드 칸 안의 @types·데코레이터 포함)를 쓰지 않는다(게시 단계가 거절).
             5. Edit 도구로 `.claude-out/pr-title.txt`(한 줄), `.claude-out/pr.md`(PR 설명 — .github/pull_request_template.md 양식),
                `.claude-out/commit-message.txt`(한 줄)를 쓴다.
+      - name: 실행 실패 원인 표시(결과 글만 — 비밀값 모양 가림)
+        if: failure() && steps.claude.outcome == 'failure'
+        env:
+          OUT: ${{ steps.claude.outputs.execution_file }}
+        run: node "${{ runner.temp }}/trusted/scripts/claude-fail-reason.mjs" "$OUT"   # 결과 글만, 비밀값 모양 가림·명령 주입 차단(시험: scripts/claude-fail-reason.test.ts)
       - name: 결과 모으기 (토큰 없음, 깨끗한 환경)
         if: always() && steps.claude.outcome == 'success'
         shell: /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=/home/runner /bin/bash --noprofile --norc -e {0}
@@ -486,6 +491,11 @@ jobs:
                5줄 `requirements-read: <requirement.md 맨 끝의 요구사항 확인 번호>`(읽지 못했으면 `requirements-read: none`)
                그 아래 한국어로 대조한 요구사항 항목을 한 줄씩(항목 — 충족/미충족 — 근거 파일), 지적마다 파일:줄 — 문제 — 고칠 방향. 지적이 없고 충족이면 항목 목록 뒤에 "지적 없음" 한 줄.
             5. 코드·PR·라벨을 바꾸지 않는다. 비밀값을 쓰지 않는다. '@' 글자 뒤에 영문·숫자가 오는 표기를 쓰지 않는다(게시 단계가 거절).
+      - name: 실행 실패 원인 표시(결과 글만 — 비밀값 모양 가림)
+        if: failure() && steps.claude.outcome == 'failure'
+        env:
+          OUT: ${{ steps.claude.outputs.execution_file }}
+        run: node "${{ runner.temp }}/trusted/scripts/claude-fail-reason.mjs" "$OUT"   # 결과 글만, 비밀값 모양 가림·명령 주입 차단(시험: scripts/claude-fail-reason.test.ts)
       - name: 결과 모으기 (토큰 없음, 깨끗한 환경)
         if: always() && steps.claude.outcome == 'success'
         shell: /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=/home/runner /bin/bash --noprofile --norc -e {0}
