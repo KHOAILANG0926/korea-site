@@ -30,7 +30,7 @@ export interface Member {
   lastSeen: number
 }
 export interface Character { memberId: string; name: string; age: number; gender: Gender; city: string; updatedAt: number }
-export interface Thread { id: string; kind: ThreadKind; title: string; memberIds: string[]; ref: string | null; createdAt: number }
+export interface Thread { id: string; kind: ThreadKind; title: string; memberIds: string[]; ref: string | null; createdAt: number; /** 그룹 방장(만든 사람) */ createdBy?: string | null; /** 시험 모드 전용: 강퇴된 사람 */ bannedIds?: string[] }
 export type MessageKind = 'text' | 'image' | 'video' | 'file' | 'voice' | 'call' | 'appointment'
 /** 메시지. kind 외 칸은 B07 확장(없으면 글자 메시지). meta: 첨부({path,name,size,mime})·일정({at,place,state})·통화({mode,result,seconds}) */
 export interface Message { id: string; threadId: string; senderId: string; text: string; lang: string; createdAt: number; kind?: MessageKind; replyTo?: string | null; meta?: Record<string, unknown>; editedAt?: number | null; deletedAt?: number | null }

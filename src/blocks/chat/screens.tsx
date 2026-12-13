@@ -10,6 +10,7 @@ import type { ThreadSummary } from '../../platform/data/repo'
 import Gate from '../../platform/ui/Gate'
 import Composer from './Composer'
 import MessageBubble from './MessageBubble'
+import RoomMembers from './RoomMembers'
 import type { Message } from '../../platform/data/types'
 import { errorKey } from '../../platform/ui/errorText'
 import './chat.css'
@@ -71,7 +72,7 @@ export function Inbox() {
         ) : (
           <div data-testid="chat-friends">
             {requests.length > 0 && <><h3>{t('chat.requests')} {requests.length}</h3><ul className="cm-list">{requests.map((f) => (
-              <li key={f.member.id} className="cm-row cm-dm" data-testid="friend-request-row"><span className="cm-link"><span className="cm-av" aria-hidden>{f.member.nickname.slice(0, 1)}</span><span className="cm-body"><b>{f.member.nickname}</b></span></span><button type="button" onClick={() => void repo.acceptFriend(f.member.id)}>{t('me.accept')}</button></li>
+              <li key={f.member.id} className="cm-row cm-dm" data-testid="friend-request-row"><span className="cm-link"><span className="cm-av" aria-hidden>{f.member.nickname.slice(0, 1)}</span><span className="cm-body"><b>{f.member.nickname}</b></span></span><button type="button" onClick={() => void repo.acceptFriend(f.member.id)}>{t('me.accept')}</button><button type="button" data-testid="friend-decline" onClick={() => void repo.removeFriend(f.member.id)}>{t('chat.decline')}</button></li>
             ))}</ul></>}
             <h3>{t('chat.myFriends')} {mine.length}</h3>
             {!friends.loading && mine.length === 0 && <p className="muted">{t('chat.noFriends')}</p>}
@@ -116,7 +117,7 @@ export function Conversation() {
                 <button data-testid="block" onClick={() => void act(repo.block(otherId).then(() => nav('/chat')))}>{t('common.block')}</button>
               </div>
             )}
-            {!direct && <div className="row"><small>{t('chat.members')}: {conv.data.members.map((m) => m.nickname).join(', ')}</small><button onClick={() => void act(repo.leaveRoom(id).then(() => nav('/plaza')))}>{t('chat.leave')}</button></div>}
+            {!direct && <RoomMembers thread={th} members={conv.data.members} meId={me.id} act={(p) => void act(p)} onLeave={() => void act(repo.leaveRoom(id).then(() => nav('/plaza')))} />}
             <label className="cm-auto"><input type="checkbox" data-testid="auto-translate" checked={auto} onChange={(e) => { setAuto(e.target.checked); writePref(autoKey, e.target.checked) }} /> {t('chat.autoTranslate')}</label>
             <CallPanel threadId={id} meId={me.id} onRecord={(r) => void repo.sendRich(id, { kind: 'call', meta: { mode: r.mode, result: r.result, seconds: r.seconds } }).catch(() => undefined)} />
             <div className="msgs" data-testid="msgs">{conv.data.messages.map((m, i, all) => {
