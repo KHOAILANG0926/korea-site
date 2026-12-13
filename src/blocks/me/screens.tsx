@@ -8,6 +8,7 @@ import PhoneField from '../../platform/auth/PhoneField'
 import { dialFor, joinPhone, splitPhone } from '../../platform/auth/rules'
 import { useListingPath } from '../../platform/blocks'
 import { listingRef } from '../../platform/listings/ref'
+import { openChat } from '../../platform/chat/openChat'
 
 export function Me() {
   const { t, language } = useI18n(); const repo = useRepo(); const { me, isAdmin } = useSession(); const pathOf = useListingPath(); const nav = useNavigate()
@@ -39,7 +40,7 @@ export function Me() {
         <div className="card"><h3>{t('me.friends')}</h3>
           {(friends.data ?? []).length === 0 && <p className="muted">{t('common.none')}</p>}
           <ul className="list">{(friends.data ?? []).map(({ member, status }) => <li key={member.id} data-testid="friend"><span>{member.nickname} <small>{status === 'accepted' ? '✓' : status === 'pending-in' ? t('me.friendIn') : t('me.friendOut')}</small></span>
-            <span>{status === 'pending-in' && <button data-testid="friend-accept" onClick={() => void repo.acceptFriend(member.id)}>{t('me.accept')}</button>}{status === 'accepted' && <button onClick={() => void repo.openDirect(member.id).then((id) => { window.location.assign(`/chat/${id}`) })}>{t('plaza.dm')}</button>}<button onClick={() => void repo.removeFriend(member.id)}>{t('me.remove')}</button></span></li>)}</ul>
+            <span>{status === 'pending-in' && <button data-testid="friend-accept" onClick={() => void repo.acceptFriend(member.id)}>{t('me.accept')}</button>}{status === 'accepted' && <button onClick={() => void openChat(repo, nav, member.id)}>{t('plaza.dm')}</button>}<button onClick={() => void repo.removeFriend(member.id)}>{t('me.remove')}</button></span></li>)}</ul>
         </div>
         <div className="card"><h3>{t('me.blocked')}</h3><ul className="list">{(blocked.data ?? []).map((m) => <li key={m.id}><span>{m.nickname}</span><button onClick={() => void repo.unblock(m.id)}>{t('common.unblock')}</button></li>)}</ul></div>
         <div className="card"><h3>{t('me.activity')} · {t('common.mine')}</h3>
