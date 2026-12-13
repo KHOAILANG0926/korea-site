@@ -65,4 +65,8 @@ describe('translate api', () => {
     const o = await run({ text: '안녕', to: 'vi', messageId: 7 })
     expect(o.code).toBe(503); expect(calls.some((c) => c.url.includes('anthropic'))).toBe(false)
   })
+  it('메시지 번호 없는 번역(저장 안 되는 번역)은 받지 않는다(400, AI 미호출 — 같은 글 반복 번역 차단)', async () => {
+    const o = await run({ text: '안녕', to: 'vi' })
+    expect(o.code).toBe(400); expect(calls.some((c) => c.url.includes('anthropic'))).toBe(false)
+  })
 })
