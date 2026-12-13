@@ -6,6 +6,7 @@
 - 독립 검증(claude-task review)은 12-13 구독 토큰(GitHub Secrets `CLAUDE_CODE_OAUTH_TOKEN`)으로 돈다(실행 49066837031 성공). 그전 실패 원인 = API 잔액 소진.
 - 개발 체크리스트(docs/DEV_CHECKLIST.md)에 승인 흐름 정비(PR #72·#80·#83)와 작업 큐 열쇠 작동을 반영(이슈 #90). PR #80·#83은 승인 21초 뒤 자동 병합·배포 성공 [기존 기록 — 이슈 #90]. 큐 결과물의 자동 Ready 전환 운영 확인은 이 PR이 처음이라 미완료.
 - 재승인 사례 기록(#64→#67): 이슈 #41 댓글. 규정은 CLAUDE.md 8절 「승인 시점·승인 이후 자동 재개」.
+- 메신저(#65) 연결 구조: 대화 열기 입구는 `platform/chat/openChat.ts` 한 곳. 내 정보 친구 목록의 대화 단추만 `repo.openDirect`를 직접 부르고 전체 새로고침으로 이동하던 것을 openChat으로 바꿈(작업 항목 c8b806a1). 상자 검사(tsc·test·build)는 이 실행에서 권한 거절로 못 돌림 — 게시 단계·CI 결과 확인 필요.
 - 검증 상세·미확인 목록: docs/CHECKLIST.md.
 
 ## ② 다음 할 일 3개
