@@ -11,6 +11,8 @@ begin
   end loop;
   if has_table_privilege('authenticated', 'public.messages', 'update') or has_table_privilege('authenticated', 'public.messages', 'delete') then missing := missing || '회원이 메시지를 직접 수정·삭제할 수 있음(함수로만 해야 함)'::text; end if;
   if not exists (select 1 from pg_trigger where tgname = 'messages_check_extension') then missing := missing || '트리거 없음: messages_check_extension'::text; end if;
+  if has_function_privilege('authenticated', 'public.claim_translation(bigint,text,uuid)', 'execute') then missing := missing || '회원이 번역 신청 직접 실행 가능'::text; end if;
+  if position('for share' in pg_get_functiondef('public.claim_translation(bigint,text,uuid)'::regprocedure)) = 0 then missing := missing || '번역 신청이 메시지를 잠그지 않음'::text; end if;
   if to_regclass('storage.buckets') is not null then
     if not exists (select 1 from storage.buckets where id = 'chat-media' and public = false) then missing := missing || 'chat-media 버킷이 없거나 공개임'::text; end if;
     if not exists (select 1 from pg_policies where schemaname = 'storage' and tablename = 'objects' and policyname in ('chat_media_read','chat_media_insert','chat_media_delete') having count(*) = 3) then missing := missing || 'chat-media 정책 3개가 없음'::text; end if;
