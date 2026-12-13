@@ -108,7 +108,7 @@ export class LocalStore {
   }
   kickMember(threadId: string, who: string) {
     const me = this.requireMe(); const t = this.thread(threadId)
-    if (!t || t.kind !== 'group' || t.createdBy !== me.id || who === me.id) throw new StoreError('forbidden')
+    if (!t || t.kind !== 'group' || t.createdBy !== me.id || !t.memberIds.includes(me.id) || who === me.id) throw new StoreError('forbidden')
     this.requireActive(me)
     if (!t.memberIds.includes(who)) throw new StoreError('not_member')
     t.memberIds = t.memberIds.filter((x) => x !== who); t.bannedIds = [...(t.bannedIds ?? []).filter((x) => x !== who), who]
@@ -128,7 +128,7 @@ export class LocalStore {
   }
   leaveRoom(threadId: string) {
     const me = this.requireMe(); const t = this.thread(threadId)
-    if (t && t.kind === 'group') { t.memberIds = t.memberIds.filter((x) => x !== me.id); this.save() }
+    if (t && t.kind === 'group') { t.memberIds = t.memberIds.filter((x) => x !== me.id); if (t.createdBy === me.id) t.createdBy = t.memberIds[0] ?? null; this.save() }
   }
   thread(id: string) { return this.state.threads.find((t) => t.id === id) ?? null }
   openRooms(): Thread[] { return this.state.threads.filter((t) => t.kind === 'group') }

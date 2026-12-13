@@ -70,4 +70,13 @@ assert.equal((await db.query(`select count(*)::int n from public.room_bans`)).ro
 await db.exec(`insert into public.member_suspensions(member_id, until, reason) values ('${A}', now() + interval '1 day', 'x')`)
 no(await run(A, `select public.kick_member($1,$2)`, [t, B]), '정지 방장 강퇴 불가', /suspended/)
 no(await run(A, `select public.invite_to_room($1,$2)`, [t, B]), '정지 회원 초대 불가')
+await db.exec(`delete from public.member_suspensions where member_id = '${A}'`)
+
+// 방장이 나가면 권한이 없어지고, 남은 사람 중 먼저 들어온 사람이 방장이 된다
+ok(await run(A, `delete from public.thread_members where thread_id = $1 and member_id = $2`, [t, A]), '방장 나가기')
+no(await run(A, `select public.kick_member($1,$2)`, [t, D]), '나간 방장은 강퇴 못 함', /forbidden/)
+assert.equal((await db.query(`select created_by from public.threads where id = $1`, [t])).rows[0].created_by, B, '먼저 들어온 참여자가 방장 승계')
+ok(await run(B, `select public.kick_member($1,$2)`, [t, D]), '새 방장 강퇴')
+ok(await run(B, `delete from public.thread_members where thread_id = $1 and member_id = $2`, [t, B]), '마지막 참여자 나가기')
+assert.equal((await db.query(`select created_by from public.threads where id = $1`, [t])).rows[0].created_by, null, '참여자 없으면 방장 비움')
 console.log('room_members: PASS')

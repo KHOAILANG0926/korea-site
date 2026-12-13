@@ -19,12 +19,24 @@ create policy tm_join_group on public.thread_members for insert to authenticated
   member_id = auth.uid() and exists (select 1 from public.threads t where t.id = thread_id and t.kind = 'group')
   and not exists (select 1 from public.room_bans b where b.thread_id = thread_members.thread_id and b.member_id = auth.uid()));
 
--- 강퇴: 그룹 방장만, 자기 자신은 안 됨. 참여를 지우고 재참여를 막고 알린다.
+-- 방장 승계: 그룹 방장이 나가거나 참여가 지워지면 남은 참여자 중 가장 먼저 들어온 사람이 방장이 된다(없으면 비움).
+create function public.room_owner_handover() returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  update public.threads th set created_by = (
+    select m.member_id from public.thread_members m where m.thread_id = old.thread_id order by m.joined_at, m.member_id limit 1)
+  where th.id = old.thread_id and th.kind = 'group' and th.created_by = old.member_id;
+  return null;
+end $$;
+revoke all on function public.room_owner_handover() from public, anon, authenticated;
+create trigger thread_members_owner_handover after delete on public.thread_members
+  for each row execute function public.room_owner_handover();
+
+-- 강퇴: 지금 참여 중인 그룹 방장만, 자기 자신은 안 됨. 참여를 지우고 재참여를 막고 알린다.
 create function public.kick_member(t uuid, who uuid) returns void language plpgsql security definer set search_path = public as $$
 declare th public.threads;
 begin
   select * into th from public.threads where id = t;
-  if not found or th.kind <> 'group' or th.created_by is distinct from auth.uid() then raise exception 'forbidden'; end if;
+  if not found or th.kind <> 'group' or th.created_by is distinct from auth.uid() or not public.is_member(t) then raise exception 'forbidden'; end if;
   if who = auth.uid() then raise exception 'cannot_kick_self'; end if;
   if public.is_suspended() then raise exception 'suspended'; end if;
   delete from public.thread_members where thread_id = t and member_id = who;
