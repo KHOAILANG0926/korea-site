@@ -242,3 +242,24 @@ describe('승인 게이트 실행: 작업 큐 초안 자동 Ready — 큐 기록
     queueDraft(); rec(); st.files = [{ filename: '.github/workflows/x.yml', status: 'added', patch: '@@ -0,0 +1 @@\n+curl /env?decrypt=true' }]; await stays()
   })
 })
+
+describe('승인 게이트 실행: 자동 Ready 5차 검증 지적(사람의 초안 되돌림·표현이 다른 대표 대기)', () => {
+  const PLAIN = [{ filename: 'src/x.ts', status: 'modified', patch: '@@ -1 +1 @@\n-a\n+b' }]
+  const rec = (issue = 9, item = '-') => st.comments.push({ id: st.nextId++, created_at: new Date().toISOString(), user: { login: 'claude[bot]' }, body: `<!-- queue-task -->\nissue: ${issue}\nitem: ${item}\nnormal: true\nbranch: claude/task-1\n\n설명` })
+  const queueDraft = (o: Record<string, unknown> = {}) => { reset(); st.files = PLAIN; st.draft = true; st.author = 'claude[bot]'; st.prBody = 'Closes #9'; st.issue9 = { number: 9, state: 'open', title: '일반 작업', body: '설명', labels: [], ...o } }
+  const stays = async () => { const a = await gate(); expect(a.calls.filter((c) => c.p === '/graphql').length).toBe(0); expect(a.calls.filter((c) => c.m === 'PUT').length).toBe(0); return a }
+  it('게이트가 Ready로 바꾼 뒤 사람이 다시 초안으로 되돌리면 다시 바꾸지 않는다', async () => {
+    queueDraft(); rec(); st.mergeFail = 'not mergeable'
+    const a = await gate(); expect(a.calls.filter((c) => c.p === '/graphql').length).toBe(1); expect(st.draft).toBe(false)
+    st.draft = true; st.mergeFail = ''   // 사람이 초안으로 되돌림
+    await stays()
+  })
+  it('표현이 다른 대표 결정 대기(Lee·판단·Approve·보류)와 Draft 문장도 보류', async () => {
+    for (const title of ['새 기능 (Lee 결정 대기)', '고급 기능 (대표 결정 후 진행)']) { queueDraft({ title }); rec(); await stays() }
+    for (const body of ['대표님 결정이 필요합니다', '(대기: Lee)', '대표 판단 대기', '대표 Approve 대기', '보류 — 대표 결정 전까지 진행 금지']) { queueDraft({ body }); rec(); await stays() }
+    const { itemKey } = await import('./work-group.mjs')
+    for (const tail of ['모든 PR을 Draft로 둔다', '모든 PR은 초안(Draft)으로', 'PR은 전부 Draft', '대표 판단은 DB 구조 변경에 한한다']) { queueDraft(); st.group.body = `- [ ] 일반 항목\n\n${tail}`; rec(41, itemKey('일반 항목')); await stays() }
+    queueDraft(); st.group.body = '- [ ] 고급 기능 (Lee 승인 대기)'; rec(41, itemKey('고급 기능 (Lee 승인 대기)')); await stays()
+    queueDraft(); st.group.body = '- [ ] 같은 항목\n- [ ] 같은 항목 (대기: 대표)'; rec(41, itemKey('같은 항목')); await stays()
+  })
+})

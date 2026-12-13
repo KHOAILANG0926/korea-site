@@ -301,11 +301,12 @@ export function nextItem(repo, number) {
   return it ? { key: itemKey(it.text), text: it.text } : null
 }
 
-/** 대표 결정 대기 표시(라벨이 아닌 글): `(대기: 대표 …)`·'대표 결정/승인 대기'·needs-lee. 제목·항목 글·본문 어디든 같은 기준. */
-const OWNER_WAIT = /대기\s*[:：]\s*대표|대표\s*(결정|승인|확인)\s*(대기|필요)|needs-lee/i
-export const ownerWait = (text = '') => OWNER_WAIT.test(String(text))
-/** 그룹 전체를 초안으로 묶어 둔다는 본문 문장('모든 PR은 Draft'). */
-const GROUP_DRAFT = /(모든|전체) PR은 Draft/
+/** 대표 결정 대기로 읽는 글(라벨이 아닌 글) — 낱말 목록을 늘리는 대신 줄 단위 한 규칙: 한 줄에 대표(대표·Lee)와 결정·승인·판단·확인·대기·보류·Approve가 함께 있으면 대기로 본다
+ *  (정식 표기 `(대기: 대표 …)`·needs-lee 포함). 넓게 잡는다 — 잘못 잡으면 초안으로 남을 뿐이고(사람이 Ready), 놓치면 대표 결정 없이 병합된다. 제목·본문·항목 글 모두 같은 기준. */
+const OWNER = /대표|\bLee\b/i, DECIDE = /결정|승인|판단|확인|대기|보류|approve/i
+export const ownerWait = (text = '') => String(text).split('\n').some((l) => /needs-lee/i.test(l) || (OWNER.test(l) && DECIDE.test(l)))
+/** PR을 초안으로 묶어 둔다는 본문 문장: 한 줄에 PR과 Draft(초안)가 함께 있으면 그룹 전체 보류로 본다('모든 PR은 Draft' 등 — 표현이 달라도). */
+const groupDraft = (body = '') => String(body).split('\n').some((l) => /PR/i.test(l) && /draft|초안/i.test(l))
 
 /** 작업 큐가 집은 작업(이슈 + 그룹이면 항목 키)이 일반 작업인지 — 아니면 보류 사유, 일반 작업이면 null.
  *  큐가 집을 때(기록)와 승인 게이트가 Ready 전환·병합 직전(현재 상태 재확인)에 같은 함수를 쓴다. 확인할 수 없으면 보류다.
@@ -317,10 +318,13 @@ export function taskHold(issue, itemKey = '') {
   if (ownerWait(issue.title)) return `#${issue.number} 제목에 대표 결정 대기 표시`
   const body = String(issue.body ?? '').replace(/<!--[\s\S]*?-->/g, '')
   const items = parseChecklist(body)
+  if (groupDraft(body)) return `#${issue.number} 본문이 PR을 Draft(초안)로 두라고 적음`
   if (!names(issue).includes('work-group') && !items.length) return ownerWait(body) ? `#${issue.number} 본문에 대표 결정 대기 표시` : null
-  if (GROUP_DRAFT.test(body)) return `작업 그룹 #${issue.number} 본문이 모든 PR을 Draft로 둠`
+  // 그룹 본문의 항목 밖 글(머리말·맺음말)에 대표 결정 대기가 적혀 있으면 그룹 전체를 보류로 본다(어느 항목에 걸리는지 코드가 알 수 없다).
+  if (ownerWait(body.split('\n').filter((l) => !ITEM.test(l)).join('\n'))) return `작업 그룹 #${issue.number} 본문(항목 밖)에 대표 결정 대기 표시`
   if (!/^[0-9a-f]{8}$/.test(itemKey)) return `작업 그룹 #${issue.number}: 어느 항목인지 기록 없음`
-  const it = items.find((i) => keyOf(i.text) === itemKey)
+  const same = items.filter((i) => keyOf(i.text) === itemKey); const it = same[0]
+  if (same.length > 1) return `작업 그룹 #${issue.number}: 항목 ${itemKey}이(가) 여러 개(어느 것인지 알 수 없음)`
   if (!it) return `작업 그룹 #${issue.number}: 항목 ${itemKey}을(를) 찾을 수 없음`
   if (it.done) return `작업 그룹 #${issue.number}: 항목 ${itemKey}은(는) 이미 완료 표시`
   if (it.wait || ownerWait(it.text)) return `작업 그룹 #${issue.number}: 항목 ${itemKey}이(가) 대기 중(${it.wait?.kind ?? '대표'})`

@@ -4,7 +4,8 @@
 - 요청: 대표 — 큐 코드가 일반 작업으로 판정·기록한 작업만 자동 Ready / AI가 쓴 본문·댓글·라벨로 권한 부여 금지 / 통합·이동 때 대표 결정 대기 유지 / Ready 전환·병합 직전 재확인 / 메신저 보류 유지 / 불합격 4회 사례를 회귀 시험에.
 - 변경: `scripts/work-group.mjs` `taskHold`(일반 작업 판정 한 곳)·`integratedLine`(통합 때 `(대기: 대표)` 유지)·명령 `task-hold`. `claude-task.yml` 큐 집기 단계가 판정해 `normal` 입력으로 넘김. `scripts/claude-publish.mjs` `queueRecord`(PR에 고정 형식 기록). `scripts/approval-gate.mjs` `queueTask`(기록 읽기 — 큐 봇·같은 브랜치만)·Ready 전환·병합 직전 재확인(`queueHold`).
 - 지운 것/합친 것: 앞선 시도본의 본문 연결 줄 기반 판정(`draftHold`·`linkedNeedsLee`)은 쓰지 않음 — 판정은 `taskHold` 한 곳.
-- 검증: vitest 345개(게이트 실행 시험에 불합격 1~4차 사례)·typecheck·build. 실제 작동은 병합 뒤 확인(GITHUB_TOKEN의 Ready 전환 권한 포함).
+- 독립 검증(5차) 지적 반영: 기록 위조·보류 소실 경로는 없음으로 확인됨. 지적 3건 — 사람이 초안으로 되돌린 PR을 다시 Ready(→ PR마다 한 번만) / 표현이 다른 대표 대기(→ 줄 단위 한 규칙) / 'Draft' 문장 표현 차이(→ PR+Draft·초안이 한 줄).
+- 검증: vitest 347개(게이트 실행 시험에 불합격 1~5차 사례)·typecheck·build. 실제 작동은 병합 뒤 확인(GITHUB_TOKEN의 Ready 전환 권한 포함).
 - 남은 문제: 기록 없는 기존 큐 초안은 자동 전환하지 않는다(사람이 Ready).
 
 ## 2026-12-13 — 승인 프로세스 정상화 마무리(요구사항 일부 전달 강제 차단·병렬 작업 분리)

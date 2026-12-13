@@ -387,7 +387,9 @@ export async function runPr(repo, number, again = false) {
   const sha7 = pr.head.sha.slice(0, 7)
   // 일반 작업 자동 완료: 작업 큐 코드가 일반 작업으로 기록한 초안만, 필수 검사가 모두 통과하고 지금도 보류 사유가 없을 때 Ready로 바꾼다. 기록이 없는 초안(사람·개발 세션의 초안, 예전 큐 초안)은 그대로 둔다.
   // 바꾼 뒤에는 처음부터 다시 판정한다(승인 대상이면 독립 검증·승인 요청, 일반 변경이면 현재 상태를 다시 확인한 뒤 병합).
-  if (pr.draft && task && !again && !pr.labels.some((l) => l.name === 'needs-lee') && !d.failed.length && !d.waiting.length && !d.forbidden.length && !d.pending.length && !d.conflict) {
+  // 한 PR에 한 번만: 게이트가 이미 Ready로 바꾼 적이 있는데 다시 초안이면 사람이 되돌린 것이다 — 다시 바꾸지 않는다(사람의 보류를 덮어쓰지 않음).
+  const readiedBefore = cmts.some((c) => c.user?.login === 'github-actions[bot]' && String(c.body ?? '').startsWith(READIED))
+  if (pr.draft && task && !again && !readiedBefore && !pr.labels.some((l) => l.name === 'needs-lee') && !d.failed.length && !d.waiting.length && !d.forbidden.length && !d.pending.length && !d.conflict) {
     if (hold) console.log(`PR #${number}: 초안 유지 — ${hold}`)
     else {
       const r = await gh('/graphql', { method: 'POST', body: JSON.stringify({ query: 'mutation($id:ID!){markPullRequestReadyForReview(input:{pullRequestId:$id}){pullRequest{isDraft}}}', variables: { id: pr.node_id } }) }).catch((err) => ({ errors: [{ message: err.message }] }))
