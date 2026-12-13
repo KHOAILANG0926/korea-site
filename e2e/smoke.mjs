@@ -65,6 +65,17 @@ try {
     ok('거절하면 건 쪽에 안내', await B.getByTestId('call-declined').waitFor({ timeout: 8000 }).then(() => true, () => false))
     await B.waitForTimeout(800)
     ok('거절 기록', (await B.getByTestId('msg-call').allInnerTexts()).some((x) => x.includes('거절됨')))
+    // 다른 화면에서 수신: A는 메인 화면, B가 걸면 A 화면 위에 수신 창 → 받기 → 대화방으로 가서 바로 연결
+    await A.goto(base + '/'); await A.waitForTimeout(800)
+    await B.getByTestId('call-voice').click()
+    const ringShown = await A.getByTestId('ring-global').waitFor({ timeout: 8000 }).then(() => true, () => false)
+    ok('다른 화면에서 통화 수신 창', ringShown)
+    if (ringShown) {
+      await A.getByTestId('ring-accept').click()
+      await A.waitForFunction(() => document.querySelector('[data-testid=call-state]')?.getAttribute('data-state') === 'connected', null, { timeout: 15000 }).catch(() => {})
+      ok('수신 창에서 받으면 대화방에서 연결', A.url().endsWith('/chat/' + bId) && (await A.getByTestId('call-state').getAttribute('data-state').catch(() => '')) === 'connected')
+      await B.getByTestId('call-hangup').click(); await A.getByTestId('call-voice').waitFor({ timeout: 8000 }).catch(() => {})
+    }
   }
   if (shots) await A.screenshot({ path: `${shots}/chat-mobile.png` })
   await A.goto(base + '/plaza'); if (shots) await A.screenshot({ path: `${shots}/plaza-mobile.png` })
