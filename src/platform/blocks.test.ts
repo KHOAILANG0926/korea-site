@@ -3,6 +3,7 @@ import { BLOCKS } from '../app/registry'
 import { searchAll, popularsOf, kindDef, listingPathIn, picksOf, shortcutsOf, postEntriesOf, type BlockDef } from './blocks'
 import { LANGS, translate } from './i18n'
 import { listingService } from './listings/service'
+import { RepoError } from './data/errors'
 
 describe('블록 계약', () => {
   it('등록된 종류는 모두 소유 블록 주소로 이어진다', () => {
@@ -53,5 +54,14 @@ describe('블록 계약', () => {
     const none = mkb('n', undefined)
     const r = await searchAll([ok, empty, bad, slow, none], {} as never, 'q', 20)
     expect(r.sections.map((x) => x.block.id)).toEqual(['a']); expect(r.failed.sort()).toEqual(['b', 's'])
+  })
+  it('통합 검색: 권한이 없어 못 읽는 서비스(비회원)는 실패로 알리지 않는다', async () => {
+    const mkb = (id: string, search: BlockDef['search']): BlockDef => ({ id, path: id, labelKey: 'nav.home', icon: 'x', routes: [], search })
+    const ok = mkb('a', async () => [{ id: '1', title: 't', to: '/a/1' }])
+    const denied = mkb('d', async () => { throw new RepoError('forbidden', 'permission denied for table threads') })
+    const signIn = mkb('s', async () => { throw new RepoError('not_signed_in') })
+    const broken = mkb('b', async () => { throw new RepoError('unknown', 'x') })
+    const r = await searchAll([ok, denied, signIn, broken], {} as never, 'q', 20)
+    expect(r.sections.map((x) => x.block.id)).toEqual(['a']); expect(r.failed).toEqual(['b'])
   })
 })
