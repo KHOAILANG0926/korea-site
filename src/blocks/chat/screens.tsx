@@ -89,7 +89,14 @@ export function Inbox() {
 
 export function Conversation() {
   const { id = '' } = useParams(); const { t, language } = useI18n(); const repo = useRepo(); const nav = useNavigate(); const { me } = useSession(); const pathOf = useListingPath()
-  const conv = useAsync((r) => r.conversation(id), [id], { needsLogin: true })
+  // 연결 복구: 인터넷이 다시 연결되거나 화면으로 돌아오면 대화를 다시 불러온다(끊긴 동안 놓친 메시지)
+  const [resync, setResync] = useState(0)
+  useEffect(() => {
+    const again = () => { if (document.visibilityState === 'visible') setResync((n) => n + 1) }
+    window.addEventListener('online', again); document.addEventListener('visibilitychange', again)
+    return () => { window.removeEventListener('online', again); document.removeEventListener('visibilitychange', again) }
+  }, [])
+  const conv = useAsync((r) => r.conversation(id), [id, resync], { needsLogin: true })
   const autoKey = `chat.auto.${id}`; const [auto, setAuto] = useState(() => readPref(autoKey) === true)
   const [note, setNote] = useState(''); const [replyTo, setReplyTo] = useState<Message | null>(null); const [fwd, setFwd] = useState<Message | null>(null); const endRef = useRef<HTMLDivElement>(null)
   const count = conv.data?.messages.length ?? 0
