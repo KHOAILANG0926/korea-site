@@ -210,3 +210,11 @@ describe('승인 프로세스 정상화(Lee 2026-12-13): 승인 시점', () => {
     expect(rawDecide({ files: [file('.github/workflows/x.yml', ['curl /env?decrypt=true'])], checks: green, ctx: ctx(), review: PASS, conflict: true }).text).toContain('금지 패턴')
   })
 })
+
+describe('독립 검증: 요구사항을 확인하지 못한 결과는 통과가 아니다(대표 2026-12-13, PR #72 검증 사례)', () => {
+  it('requirements: unknown → fail(승인 요청·병합 없음)', () => {
+    const r = independentReview({ comments: [rec('a'.repeat(40), 0, 'unknown')], headSha: 'a'.repeat(40) })
+    expect(r.status).toBe('fail'); expect(r.why).toContain('확인하지 못함')
+    expect(rawDecide({ files: [file('CLAUDE.md', ['규칙'])], checks: { checks: 'success', deploy: 'success' }, ctx: ctx(), review: r }).askLee).toBe(false)
+  })
+})

@@ -224,15 +224,17 @@ export function parseArgs(argv) {
 }
 
 export const REVIEW_MARKER = '<!-- claude-fallback-review -->'
-/** 독립 검증 결과 글 형식(승인 게이트가 같은 형식을 읽는다): 1줄 표시, 2줄 `sha: 검증한 커밋`, 3줄 `findings: 수`, 4줄 `requirements: met|unmet`. */
-export function checkReviewText(text, headSha, known = []) {
+/** 독립 검증 결과 글 형식(승인 게이트가 같은 형식을 읽는다): 1줄 표시, 2줄 `sha: 검증한 커밋`, 3줄 `findings: 수`, 4줄 `requirements: met|unmet|unknown`,
+ *  5줄 `requirements-read: 확인 번호`. 확인 번호(reqCode)는 요구사항 파일 안에만 있다 — 요구사항을 읽지 않은 검증관은 `met`을 낼 수 없다(unmet·unknown은 번호 없이도 게시: 통과가 아니므로). */
+export function checkReviewText(text, headSha, known = [], reqCode = '') {
   const t = String(text ?? '').replace(/\r\n/g, '\n').trim(); const lines = t.split('\n')
   if (!t) return '글이 비어 있음'
   if (t.length > LIMITS.text) return `글이 너무 김(${t.length}자)`
   if (lines[0].trim() !== REVIEW_MARKER) return `첫 줄이 ${REVIEW_MARKER}가 아님`
   if (lines[1]?.trim() !== `sha: ${headSha}`) return '둘째 줄이 검증한 커밋(sha)과 다름'
   if (!/^findings: \d{1,3}$/.test(lines[2]?.trim() ?? '')) return '셋째 줄 findings 형식 아님'
-  if (!/^requirements: (met|unmet)$/.test(lines[3]?.trim() ?? '')) return '넷째 줄 requirements: met|unmet 형식 아님'
+  if (!/^requirements: (met|unmet|unknown)$/.test(lines[3]?.trim() ?? '')) return '넷째 줄 requirements: met|unmet|unknown 형식 아님'
+  if (lines[3].trim() === 'requirements: met' && (!/^[0-9a-f]{12}$/.test(reqCode) || lines[4]?.trim() !== `requirements-read: ${reqCode}`)) return '요구사항을 읽은 확인 번호가 없거나 다름 — 요구사항 확인 없이 충족(met) 판정 불가'
   const men = mentionFinding(t); if (men) return `@언급 금지: ${men}`
   const mk = markerFinding(lines.slice(1).join('\n')); if (mk) return mk
   const sec = secretFinding(t, known); return sec ? `비밀값 의심: ${sec}` : ''
@@ -241,7 +243,7 @@ export function checkReviewText(text, headSha, known = []) {
 async function publishReview(a, known) {
   if (!/^\d+$/.test(a.number ?? '')) throw new Error('--number 형식 오류')
   const text = readDraft(a.out, 'review.md')
-  const e = text === null ? 'review.md 없음' : checkReviewText(text, a.headSha, known)
+  const e = text === null ? 'review.md 없음' : checkReviewText(text, a.headSha, known, a.reqCode ?? '')
   if (e) { console.log(`::error title=검증 결과 거절::${e}`); return { ok: false, problems: [e] } }
   if (a.dryRun) { console.log('검증 통과(시험 실행 — 게시 안 함): review'); return { ok: true, problems: [], dryRun: true } }
   const token = await appToken()
