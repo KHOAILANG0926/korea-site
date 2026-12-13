@@ -51,6 +51,9 @@ export const isExpired = (l: Pick<Listing, 'expiresAt'>, now = Date.now()) => !!
 export interface Favorite { memberId: string; ref: string } // ref = "kind:id" (예 listing:abc)
 export interface Notice { id: string; memberId: string; text: string; link: string | null; read: boolean; createdAt: number }
 
+/** 환율: 통화 1단위 = vndPerUnit 동(관리자가 넣은 값) */
+export interface ExchangeRate { currency: string; vndPerUnit: number; source: string; updatedAt: number }
+
 export interface State {
   members: Member[]
   characters: Character[]
@@ -64,6 +67,7 @@ export interface State {
   favorites: Favorite[]
   notices: Notice[]
   applications: Application[]
+  rates?: ExchangeRate[]
   currentMemberId: string | null
 }
 export const emptyState = (): State => ({

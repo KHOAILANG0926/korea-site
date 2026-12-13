@@ -23,8 +23,11 @@ try {
   ok('이미지 미리보기', await seen(A, 'post-image-preview'))
   // 등록 → 내 정보
   await A.goto(base + '/post'); await A.locator('a.svc[href="/jobs/new"]').click()
-  await A.getByTestId('post-title').fill('Kho hàng Incheon'); await A.getByTestId('post-desc').fill('창고 포장'); await A.getByTestId('post-address').fill('12 Nguyễn Huệ, Hà Nội'); await A.getByTestId('post-attr-visa').fill('E-9'); await A.getByTestId('post-submit').click()
+  await A.getByTestId('post-title').fill('Kho hàng Incheon'); await A.getByTestId('post-desc').fill('창고 포장'); await A.getByTestId('post-address').fill('12 Nguyễn Huệ, Hà Nội'); await A.getByTestId('post-attr-visa').fill('E-9'); await A.getByTestId('post-attr-wage').fill('10030'); await A.getByTestId('post-attr-wageUnit').selectOption('hour'); await A.getByTestId('post-submit').click()
   ok('등록 뒤 상세에 주소 표시', await seen(A, 'detail-address'))
+  const jobUrl = A.url()
+  ok('급여는 원래 급여로 표시(환율 없으면 환산 없음)', (await A.getByTestId('detail-wage').innerText().catch(() => '')).includes('10,030') && (await A.getByTestId('wage-vnd').count()) === 0)
+  await A.getByTestId('detail-translate').click(); ok('시험 모드 번역 단추는 안내만', (await A.getByTestId('detail-msg').innerText().catch(() => '')).length > 0)
   ok('일자리 칸(비자)이 상세에 표시', (await A.getByTestId('detail-attr').allInnerTexts().catch(() => [])).some((x) => x.includes('E-9')))
   await A.goto(base + '/me'); ok('등록 공고가 내 정보에 표시', await seen(A, 'my-listing'))
   // 생활 등록: 종류마다 그 종류의 칸만 나온다(방 → 보증금, 중고 → 물건 상태)
@@ -143,6 +146,12 @@ try {
   await C.goto(base + '/admin'); ok('관리자 화면에 회원·등록물', await seen(C, 'admin-page') && (await C.getByTestId('admin-listings').locator('li').count()) >= 1)
   await C.getByTestId('admin-toggle').first().click(); await C.waitForTimeout(300)
   ok('관리자가 등록물을 숨김', (await C.getByTestId('admin-listings').locator('li').first().innerText()).includes('(') )
+  // 환율: 서버가 하루 한 번 저장한 값(여기서는 저장된 상태로 준비)이 있으면 급여 옆에 동 환산이 함께 보인다. 관리 화면은 읽기만.
+  ok('관리 화면에 환율 직접 입력 없음', (await C.getByTestId('admin-rate-cur').count()) === 0 && await seen(C, 'admin-rate-auto'))
+  await C.evaluate(() => { const st = JSON.parse(localStorage.getItem('gh_local_state_v1')); st.rates = [{ currency: 'KRW', vndPerUnit: 18.5, source: 'ExchangeRate-API', updatedAt: Date.now() }]; localStorage.setItem('gh_local_state_v1', JSON.stringify(st)) })
+  await C.goto(jobUrl); ok('급여 원래 금액 + 동 환산 함께', (await C.getByTestId('wage-original').innerText().catch(() => '')).includes('10,030') && (await C.getByTestId('wage-vnd').innerText().catch(() => '')).includes('186,000'))
+  ok('환율 출처 표시', (await C.getByTestId('wage-rate-src').getAttribute('href').catch(() => '')) === 'https://www.exchangerate-api.com')
+  await C.goto(base + '/admin')
   // 정지: 관리자가 회원을 정지하면 그 회원은 글을 올릴 수 없고 안내 배너가 보인다
   await C.getByTestId('admin-member').filter({ hasText: 'Owner' }).getByTestId('admin-suspend').click(); await C.waitForTimeout(300)
   await A.goto(base + '/jobs/new'); ok('정지 회원에게 안내 배너', await seen(A, 'suspended-banner'))

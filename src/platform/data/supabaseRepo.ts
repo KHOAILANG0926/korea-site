@@ -11,7 +11,7 @@ import { blobToDataUrl, imagePath, resizeAvatar, shrinkImage } from './files'
 import { reportError } from './errorBus'
 import { sanitizeInternalRedirect } from '../auth/redirect'
 import { isListingRef, listingIdOf } from '../listings/ref'
-import { isExpired, type Application, type Character, type Listing, type Member, type Message, type Notice, type Thread } from './types'
+import { isExpired, type Application, type Character, type ExchangeRate, type Listing, type Member, type Message, type Notice, type Thread } from './types'
 import { ONLINE_MS } from './types'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -335,7 +335,7 @@ export function createSupabaseRepo(rawUrl: string, rawKey: string): Repo {
     },
 
     async geocode(address) {
-      const { data } = await sb.auth.getSession(); const token = data.session?.access_token; if (!token) throw new RepoError('not_signed_in')
+      const { data } = await sb.auth.getSession(); const token = data.session?.access_token // 비회원도 번역(토큰은 있을 때만 보냄)
       const r = await fetch('/api/geocode', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: JSON.stringify({ address }) }).catch(() => null)
       if (r?.status === 503) throw new RepoError('unsupported'); if (r?.status === 401) throw new RepoError('not_signed_in'); if (r?.status === 404) throw new RepoError('not_found')
       const j = r?.ok ? await r.json().catch(() => null) : null; if (!validCoord(j?.lat, j?.lng)) throw new RepoError('unknown'); return { lat: j.lat, lng: j.lng }
@@ -348,7 +348,7 @@ export function createSupabaseRepo(rawUrl: string, rawKey: string): Repo {
     async savePushSubscription(sub) { const { error } = await sb.rpc('save_push_subscription', { ep: sub.endpoint, k: sub.p256dh, a: sub.auth }); fail(error) },
     async deletePushSubscription(endpoint) { const { error } = await sb.from('push_subscriptions').delete().eq('endpoint', endpoint); fail(error) },
     async translate(text, to, messageId) {
-      const { data } = await sb.auth.getSession(); const token = data.session?.access_token; if (!token) throw new RepoError('not_signed_in')
+      const { data } = await sb.auth.getSession(); const token = data.session?.access_token // 비회원도 번역(토큰은 있을 때만 보냄)
       const mid = messageId !== undefined && /^\d+$/.test(messageId) ? Number(messageId) : undefined
       const out = await pollWhileBusy(async () => { // 같은 번역이 이미 진행 중(409)이면 AI를 다시 부르지 않고 저장 결과를 받는다
         const r = await fetch('/api/translate', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: JSON.stringify({ text, to, messageId: mid }) }).catch(() => null)
@@ -358,6 +358,25 @@ export function createSupabaseRepo(rawUrl: string, rawKey: string): Repo {
       })
       if (out !== undefined) return out
       throw new RepoError('unknown')
+    },
+
+    async translateListing(listingId, to) {
+      const { data } = await sb.auth.getSession(); const token = data.session?.access_token // 비회원도 번역(토큰은 있을 때만 보냄)
+      const out = await pollWhileBusy(async () => { // 같은 공고 번역이 진행 중(409)이면 AI를 다시 부르지 않고 저장 결과를 기다린다
+        const r = await fetch('/api/listing-translate', { method: 'POST', headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify({ listingId, to }) }).catch(() => null)
+        if (r?.status === 409) return { busy: true, value: null }
+        if (r?.status === 429) throw new RepoError('rate_limited')
+        if (r?.status === 503) throw new RepoError('unsupported', (await r.json().catch(() => null))?.error === 'budget_exhausted' ? 'budget_exhausted' : undefined); if (r?.status === 401) throw new RepoError('not_signed_in'); if (r?.status === 404) throw new RepoError('not_found')
+        const j = r?.ok ? await r.json().catch(() => null) : null; if (typeof j?.title !== 'string' || typeof j?.desc !== 'string') throw new RepoError('unknown')
+        return { busy: false, value: { title: j.title as string, desc: j.desc as string } }
+      })
+      if (out) return out
+      throw new RepoError('unknown')
+    },
+    async exchangeRates(): Promise<ExchangeRate[]> {
+      const { data, error } = await sb.from('exchange_rates').select('*')
+      if (error) { if (error.code === '42P01' || error.code === 'PGRST205') return []; fail(error) } // 환율 표가 아직 없으면 환산 없이 원래 급여만
+      return (data ?? []).map((r: Row) => ({ currency: r.currency, vndPerUnit: Number(r.vnd_per_unit), source: r.source ?? '', updatedAt: t(r.updated_at) }))
     },
 
     async adminReports(): Promise<ReportRow[]> {

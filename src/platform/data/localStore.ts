@@ -1,6 +1,6 @@
 // DB가 연결되기 전의 저장소(브라우저 localStorage). 실제 DB 어댑터가 같은 메서드를 구현해 갈아끼운다.
 // 화면은 이 파일을 직접 쓰지 않고 core/index.ts의 store만 쓴다.
-import { emptyState, isExpired, type Application, type ApplicationStatus, type Character, type Favorite, type Gender, type Listing, type ListingKind, type Member, type Message, type MessageKind, type State, type Thread, type ThreadKind, ONLINE_MS } from './types'
+import { emptyState, isExpired, type Application, type ApplicationStatus, type Character, type ExchangeRate, type Favorite, type Gender, type Listing, type ListingKind, type Member, type Message, type MessageKind, type State, type Thread, type ThreadKind, ONLINE_MS } from './types'
 import { detectLang } from './detectLang'
 
 export interface StorageLike { getItem(k: string): string | null; setItem(k: string, v: string): void }
@@ -257,6 +257,8 @@ export class LocalStore {
   }
   /** 정지 중이면 새 글·대화·친구 요청을 막는다(DB 정책과 같은 규칙). */
   private requireActive(m: Member) { if (m.suspendedUntil && m.suspendedUntil > this.now()) throw new StoreError('suspended') }
+  // ── 환율(급여 동 환산) — 읽기만. 실제 DB는 서버가 하루 한 번 갱신(api/rates-refresh.js), 로컬은 저장된 값(state.rates)만 보인다. ──
+  exchangeRates(): ExchangeRate[] { return [...(this.state.rates ?? [])] }
   adminMembers(): Member[] { this.requireAdmin(); return [...this.state.members].sort((a, b) => b.createdAt - a.createdAt) }
   report(targetKind: 'member' | 'message' | 'listing', targetId: string, reason: string) {
     const me = this.requireMe(); if (!reason.trim()) throw new StoreError('empty')

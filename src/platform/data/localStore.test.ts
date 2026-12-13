@@ -158,3 +158,10 @@ describe('여러 탭이 같은 저장분을 쓸 때', () => {
     a.sync(); expect(a.findPeople({ name: '오너' }).length).toBe(1)
   })
 })
+
+describe('환율(급여 동 환산)', () => {
+  it('읽기만 한다 — 화면·관리자가 넣는 경로 없음(서버가 하루 한 번 갱신)', () => {
+    expect(s.exchangeRates()).toEqual([])
+    expect((s as unknown as Record<string, unknown>).adminSetRate).toBeUndefined()
+  })
+})

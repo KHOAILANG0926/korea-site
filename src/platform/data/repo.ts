@@ -1,7 +1,7 @@
 // 화면과 저장소 사이의 유일한 통로. 구현은 둘: LocalRepo(브라우저, 시험용) / SupabaseRepo(전용 DB).
 // 서비스(blocks/*)는 Supabase·localStorage를 직접 만지지 않고 이 인터페이스만 쓴다(자동 검사로 강제).
 import type { Realtime } from './realtime'
-import type { Application, ApplicationStatus, Character, Gender, Listing, ListingKind, Member, Message, MessageKind, Notice, RecruitPeriod, Thread } from './types'
+import type { Application, ApplicationStatus, Character, ExchangeRate, Gender, Listing, ListingKind, Member, Message, MessageKind, Notice, RecruitPeriod, Thread } from './types'
 
 export interface AuthUser { id: string; email: string | null }
 export interface ThreadSummary { thread: Thread; title: string; otherId: string | null; last: Message | null; unread: number; memberCount: number }
@@ -134,7 +134,15 @@ export interface InboxRepo {
 /** 파일 */
 export interface FileRepo { uploadImage(file: File): Promise<string> }
 /** 글 번역(서버 연결 모드에서만 존재. 서버에 번역 키가 없으면 unsupported 오류) */
-export interface TranslateRepo { translate?(text: string, to: string, messageId?: string): Promise<string> }
+export interface TranslateRepo {
+  translate?(text: string, to: string, messageId?: string): Promise<string>
+  /** 등록물 제목·설명 번역(서버가 DB의 글을 읽어 번역하고, 같은 글은 저장된 번역을 다시 쓴다) */
+  translateListing?(listingId: string, to: string): Promise<{ title: string; desc: string }>
+}
+/** 환율(급여 동 환산용). 누구나 읽는다(서버가 하루 한 번 저장). */
+export interface RateRepo {
+  exchangeRates(): Promise<ExchangeRate[]>
+}
 /** 웹 푸시 알림(서버 연결 모드에서만 존재). publicKey가 null이면 서버 미설정 → 알림 켜기를 숨긴다. 새 메시지 푸시는 send·sendRich가 저장 뒤 스스로 요청한다. */
 export interface PushRepo { pushKey?(): Promise<string | null>; savePushSubscription?(sub: { endpoint: string; p256dh: string; auth: string }): Promise<void>; deletePushSubscription?(endpoint: string): Promise<void> }
 /** 주소 → 좌표(서버 연결 모드에서만 존재. 서버에 지도 키가 없으면 unsupported, 못 찾으면 not_found) */
@@ -153,4 +161,4 @@ export interface AdminRepo {
   /** until=null이면 정지 해제 */
   adminSuspend(id: string, until: number | null, reason?: string): Promise<void>
 }
-export type Repo = CoreRepo & AccountRepo & PlazaRepo & ChatRepo & SocialRepo & ListingRepo & ApplicationRepo & InboxRepo & FileRepo & TranslateRepo & PushRepo & GeoRepo & AdminRepo
+export type Repo = CoreRepo & AccountRepo & PlazaRepo & ChatRepo & SocialRepo & ListingRepo & ApplicationRepo & InboxRepo & FileRepo & TranslateRepo & RateRepo & PushRepo & GeoRepo & AdminRepo

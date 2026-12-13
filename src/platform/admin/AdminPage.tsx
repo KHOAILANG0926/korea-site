@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useAsync, useRepo, useSession } from '../data/provider'
 import { useI18n } from '../i18n'
+import '../listings/wageMessages'
 
 /** 관리자(공통): 신고 목록·처리·글 숨기기. 권한은 DB(role='admin')가 정한다. */
 export default function AdminPage() {
@@ -9,6 +10,7 @@ export default function AdminPage() {
   const reports = useAsync(async (r) => (isAdmin ? r.adminReports() : []), [me?.id, isAdmin, tick])
   const members = useAsync(async (r) => (isAdmin ? r.adminMembers() : []), [me?.id, isAdmin, tick])
   const listings = useAsync(async (r) => (isAdmin ? r.adminListings() : []), [me?.id, isAdmin, tick])
+  const rates = useAsync((r) => r.exchangeRates().catch(() => []), [tick])
   if (!ready) return <p className="muted">{t('common.loading')}</p>
   if (!isAdmin) return <p className="muted" data-testid="admin-denied">{t('err.forbidden')}</p>
   return (
@@ -33,6 +35,11 @@ export default function AdminPage() {
         <li key={l.id}><span>[{l.kind}] {l.title}{l.hidden && <small> ({t('admin.hidden')})</small>}</span>
           <span><button data-testid="admin-toggle" onClick={() => void repo.adminSetHidden(l.id, !l.hidden).then(refresh)}>{l.hidden ? t('admin.unhide') : t('admin.hide')}</button></span></li>
       ))}</ul>
+      <h2>{t('admin.rates')}</h2>
+      <ul className="list" data-testid="admin-rates">{(rates.data ?? []).map((r) => (
+        <li key={r.currency} data-testid="admin-rate"><span>1 {r.currency} = {r.vndPerUnit} ₫ <small>{r.source} · {new Date(r.updatedAt).toLocaleDateString()}</small></span></li>
+      ))}</ul>
+      <p className="muted" data-testid="admin-rate-auto">{t('admin.rateAuto')}</p>
     </section>
   )
 }
