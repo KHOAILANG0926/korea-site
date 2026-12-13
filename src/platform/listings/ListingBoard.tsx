@@ -8,6 +8,7 @@ import { useKindDef } from '../blocks'
 import type { ListingKind } from '../data/types'
 import { useI18n, type TextKey } from '../i18n'
 import { errorKey } from '../ui/errorText'
+import { WageText, useRates } from './WageText'
 import { distanceLabel, requestPosition, sortByDistance, type Coord } from '../geo/geo'
 
 const ListingMap = lazyRetry(() => import('../geo/ListingMap'))
@@ -20,14 +21,17 @@ export default function ListingBoard({ kinds, basePath, titleKey, variant }: { k
   const [kind, setKind] = useState<ListingKind | ''>(k0 && kinds.includes(k0) ? k0 : ''); const [q, setQ] = useState(''); const [msg, setMsg] = useState(''); const [here, setHere] = useState<Coord | null>(null); const [city, setCity] = useState(''); const [af, setAf] = useState<Record<string, string>>({})
   const items = useAsync((r) => r.listings({ kinds: kind ? [kind] : kinds, query: q }), [kind, q, kinds.join()])
   const all = items.data ?? []; const cities = [...new Set(all.map((l) => l.city).filter(Boolean))]
-  const fields = kinds.length === 1 ? (kindOf(kinds[0])?.fields ?? []) : []
+  // 숫자 칸(급여 등)은 고르는 칸으로 거르지 않는다. 선택 칸은 화면 글자로 보인다.
+  const fields = (kinds.length === 1 ? (kindOf(kinds[0])?.fields ?? []) : []).filter((f) => f.type !== 'number')
+  const optLabel = (f: (typeof fields)[number], o: string) => (f.type === 'select' ? t(`${f.labelKey}.${o}`) : o)
+  const rates = useRates()
   const optsOf = (key: string) => [...new Set(all.map((l) => String(l.attrs[key] ?? '')).filter(Boolean))]
   const byAttr = all.filter((l) => fields.every((f) => !af[f.key] || String(l.attrs[f.key] ?? '') === af[f.key]))
   const inCity = city ? byAttr.filter((l) => l.city === city) : byAttr
   // 서비스별 칸(비자·기숙사 등)으로 거르는 선택 칸: 등록된 값이 있는 칸만 보인다.
   const attrChips = fields.filter((f) => optsOf(f.key).length > 0).map((f) => (
     <select key={f.key} className={`chip${af[f.key] ? ' on' : ''}`} value={af[f.key] ?? ''} data-testid={`filter-${f.key}`} aria-label={t(f.labelKey as TextKey)} onChange={(e) => setAf({ ...af, [f.key]: e.target.value })}>
-      <option value="">{t(f.labelKey as TextKey)}</option>{optsOf(f.key).map((o) => <option key={o} value={o}>{o}</option>)}
+      <option value="">{t(f.labelKey as TextKey)}</option>{optsOf(f.key).map((o) => <option key={o} value={o}>{optLabel(f, o)}</option>)}
     </select>
   ))
   const shown = here ? sortByDistance(inCity, here) : inCity.map((l) => ({ ...l, km: null as number | null }))
@@ -61,7 +65,7 @@ export default function ListingBoard({ kinds, basePath, titleKey, variant }: { k
             <span className="jb-co">{kindName(l.kind)} · {ago(l.createdAt, language)}</span>
             <b className="jb-title">{l.title}</b>
             <span className="jb-loc">{[l.city, l.km !== null ? distanceLabel(l.km) : ''].filter(Boolean).join(' · ') || '\u00a0'}</span>
-            <em className="jb-pay">{l.price}</em>
+            <em className="jb-pay"><WageText l={l} rates={rates} fallback={l.price} /></em>
           </Link>
         </li>
       ))}</ul>

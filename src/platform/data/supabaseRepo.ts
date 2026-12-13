@@ -10,7 +10,7 @@ import { blobToDataUrl, imagePath, resizeAvatar, shrinkImage } from './files'
 import { reportError } from './errorBus'
 import { sanitizeInternalRedirect } from '../auth/redirect'
 import { isListingRef, listingIdOf } from '../listings/ref'
-import type { Character, Listing, Member, Message, Notice, Thread } from './types'
+import type { Character, ExchangeRate, Listing, Member, Message, Notice, Thread } from './types'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Row = Record<string, any>
@@ -303,6 +303,25 @@ export function createSupabaseRepo(rawUrl: string, rawKey: string): Repo {
       if (out !== undefined) return out
       throw new RepoError('unknown')
     },
+
+    async translateListing(listingId, to) {
+      const { data } = await sb.auth.getSession(); const token = data.session?.access_token; if (!token) throw new RepoError('not_signed_in')
+      const out = await pollWhileBusy(async () => { // 같은 공고 번역이 진행 중(409)이면 AI를 다시 부르지 않고 저장 결과를 기다린다
+        const r = await fetch('/api/listing-translate', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: JSON.stringify({ listingId, to }) }).catch(() => null)
+        if (r?.status === 409) return { busy: true, value: null }
+        if (r?.status === 503) throw new RepoError('unsupported'); if (r?.status === 401) throw new RepoError('not_signed_in'); if (r?.status === 404) throw new RepoError('not_found')
+        const j = r?.ok ? await r.json().catch(() => null) : null; if (typeof j?.title !== 'string' || typeof j?.desc !== 'string') throw new RepoError('unknown')
+        return { busy: false, value: { title: j.title as string, desc: j.desc as string } }
+      })
+      if (out) return out
+      throw new RepoError('unknown')
+    },
+    async exchangeRates(): Promise<ExchangeRate[]> {
+      const { data, error } = await sb.from('exchange_rates').select('*')
+      if (error) { if (error.code === '42P01' || error.code === 'PGRST205') return []; fail(error) } // 환율 표가 아직 없으면 환산 없이 원래 급여만
+      return (data ?? []).map((r: Row) => ({ currency: r.currency, vndPerUnit: Number(r.vnd_per_unit), source: r.source ?? '', updatedAt: t(r.updated_at) }))
+    },
+    async adminSetRate(currency, vndPerUnit, source = '') { await rpc('admin_set_rate', { cur: currency, vnd: vndPerUnit, src: source }) },
 
     async adminReports(): Promise<ReportRow[]> {
       const { data, error } = await sb.from('reports').select('*').order('created_at', { ascending: false }).limit(100); fail(error)

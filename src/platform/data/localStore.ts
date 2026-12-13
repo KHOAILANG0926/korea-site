@@ -1,6 +1,6 @@
 // DB가 연결되기 전의 저장소(브라우저 localStorage). 실제 DB 어댑터가 같은 메서드를 구현해 갈아끼운다.
 // 화면은 이 파일을 직접 쓰지 않고 core/index.ts의 store만 쓴다.
-import { emptyState, type Character, type Favorite, type Gender, type Listing, type ListingKind, type Member, type Message, type State, type Thread, type ThreadKind } from './types'
+import { emptyState, type Character, type ExchangeRate, type Favorite, type Gender, type Listing, type ListingKind, type Member, type Message, type State, type Thread, type ThreadKind } from './types'
 
 export interface StorageLike { getItem(k: string): string | null; setItem(k: string, v: string): void }
 const KEY = 'gh_local_state_v1'
@@ -196,6 +196,14 @@ export class LocalStore {
   }
   /** 정지 중이면 새 글·대화·친구 요청을 막는다(DB 정책과 같은 규칙). */
   private requireActive(m: Member) { if (m.suspendedUntil && m.suspendedUntil > this.now()) throw new StoreError('suspended') }
+  // ── 환율(급여 동 환산) — DB admin_set_rate와 같은 규칙 ──
+  exchangeRates(): ExchangeRate[] { return [...(this.state.rates ?? [])] }
+  adminSetRate(currency: string, vndPerUnit: number, source = '') {
+    this.requireAdmin(); const cur = currency.toUpperCase()
+    if (!/^[A-Z]{3}$/.test(cur) || cur === 'VND' || !(vndPerUnit > 0 && vndPerUnit < 1e6)) throw new StoreError('unknown')
+    const rows = (this.state.rates ?? []).filter((r) => r.currency !== cur)
+    this.state.rates = [...rows, { currency: cur, vndPerUnit, source: source.slice(0, 80), updatedAt: this.now() }]; this.save()
+  }
   adminMembers(): Member[] { this.requireAdmin(); return [...this.state.members].sort((a, b) => b.createdAt - a.createdAt) }
   report(targetKind: 'member' | 'message' | 'listing', targetId: string, reason: string) {
     const me = this.requireMe(); if (!reason.trim()) throw new StoreError('empty')

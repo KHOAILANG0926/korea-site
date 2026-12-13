@@ -130,3 +130,14 @@ describe('여러 탭이 같은 저장분을 쓸 때', () => {
     a.sync(); expect(a.findPeople({ name: '오너' }).length).toBe(1)
   })
 })
+
+describe('환율(급여 동 환산)', () => {
+  it('누구나 읽고, 관리자만 넣는다. DB와 같은 규칙으로 잘못된 값은 거절', () => {
+    expect(s.exchangeRates()).toEqual([])
+    expect(() => s.adminSetRate('KRW', 18.5)).toThrow(/forbidden/)
+    as(b); (s.me() as { role: string }).role = 'admin'
+    expect(() => s.adminSetRate('VND', 1)).toThrow(); expect(() => s.adminSetRate('KR', 1)).toThrow(); expect(() => s.adminSetRate('KRW', 0)).toThrow()
+    s.adminSetRate('krw', 18.5, 'manual'); s.adminSetRate('KRW', 19, 'manual')
+    expect(s.exchangeRates()).toEqual([{ currency: 'KRW', vndPerUnit: 19, source: 'manual', updatedAt: clock }])
+  })
+})

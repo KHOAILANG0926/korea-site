@@ -1,7 +1,7 @@
 // 화면과 저장소 사이의 유일한 통로. 구현은 둘: LocalRepo(브라우저, 시험용) / SupabaseRepo(전용 DB).
 // 서비스(blocks/*)는 Supabase·localStorage를 직접 만지지 않고 이 인터페이스만 쓴다(자동 검사로 강제).
 import type { Realtime } from './realtime'
-import type { Character, Gender, Listing, ListingKind, Member, Message, Notice, Thread } from './types'
+import type { Character, ExchangeRate, Gender, Listing, ListingKind, Member, Message, Notice, Thread } from './types'
 
 export interface AuthUser { id: string; email: string | null }
 export interface ThreadSummary { thread: Thread; title: string; otherId: string | null; last: Message | null; unread: number; memberCount: number }
@@ -106,7 +106,16 @@ export interface InboxRepo {
 /** 파일 */
 export interface FileRepo { uploadImage(file: File): Promise<string> }
 /** 글 번역(서버 연결 모드에서만 존재. 서버에 번역 키가 없으면 unsupported 오류) */
-export interface TranslateRepo { translate?(text: string, to: string, messageId?: string): Promise<string> }
+export interface TranslateRepo {
+  translate?(text: string, to: string, messageId?: string): Promise<string>
+  /** 등록물 제목·설명 번역(서버가 DB의 글을 읽어 번역하고, 같은 글은 저장된 번역을 다시 쓴다) */
+  translateListing?(listingId: string, to: string): Promise<{ title: string; desc: string }>
+}
+/** 환율(급여 동 환산용). 누구나 읽고, 관리자만 넣는다. */
+export interface RateRepo {
+  exchangeRates(): Promise<ExchangeRate[]>
+  adminSetRate(currency: string, vndPerUnit: number, source?: string): Promise<void>
+}
 /** 주소 → 좌표(서버 연결 모드에서만 존재. 서버에 지도 키가 없으면 unsupported, 못 찾으면 not_found) */
 export interface GeoRepo { geocode?(address: string): Promise<{ lat: number; lng: number }> }
 /** 관리자 */
@@ -123,4 +132,4 @@ export interface AdminRepo {
   /** until=null이면 정지 해제 */
   adminSuspend(id: string, until: number | null, reason?: string): Promise<void>
 }
-export type Repo = CoreRepo & AccountRepo & PlazaRepo & ChatRepo & SocialRepo & ListingRepo & InboxRepo & FileRepo & TranslateRepo & GeoRepo & AdminRepo
+export type Repo = CoreRepo & AccountRepo & PlazaRepo & ChatRepo & SocialRepo & ListingRepo & InboxRepo & FileRepo & TranslateRepo & RateRepo & GeoRepo & AdminRepo

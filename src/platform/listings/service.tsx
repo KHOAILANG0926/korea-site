@@ -3,6 +3,7 @@
 import { lazyRetry } from '../ui/lazyRetry'
 import type { BlockDef, BlockKind } from '../blocks'
 import type { TextKey } from '../i18n'
+import './wageMessages'
 
 const Board = lazyRetry(() => import('./ListingBoard'))
 const Form = lazyRetry(() => import('./ListingForm'))

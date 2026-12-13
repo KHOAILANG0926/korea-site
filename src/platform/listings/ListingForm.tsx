@@ -38,7 +38,9 @@ export default function ListingForm({ kinds, basePath }: { kinds: ListingKind[];
           <label>{t('common.city')}<input value={f.city} onChange={(e) => setF({ ...f, city: e.target.value })} /></label>
           <label>{t('geo.address')}<input data-testid="post-address" value={address} onChange={(e) => { setAddress(e.target.value); setCoord(null) }} /></label>
           {repo.geocode && address.trim().length >= 3 && <p><button type="button" data-testid="geo-find" onClick={() => void find()}>📍 {t('geo.find')}</button> {coord && <span data-testid="geo-ok" className="muted">✔ {t('geo.found')}</span>}</p>}
-          {kindOf(f.kind)?.fields?.map((x) => <label key={x.key}>{t(x.labelKey)}<input type={x.type === 'number' ? 'number' : 'text'} data-testid={`post-attr-${x.key}`} value={attrs[x.key] ?? ''} onChange={(e) => setAttrs({ ...attrs, [x.key]: e.target.value })} /></label>)}
+          {kindOf(f.kind)?.fields?.map((x) => <label key={x.key}>{t(x.labelKey)}{x.type === 'select'
+            ? <select data-testid={`post-attr-${x.key}`} value={attrs[x.key] ?? ''} onChange={(e) => setAttrs({ ...attrs, [x.key]: e.target.value })}><option value="">-</option>{x.options?.map((o) => <option key={o} value={o}>{t(`${x.labelKey}.${o}`)}</option>)}</select>
+            : <input type={x.type === 'number' ? 'number' : 'text'} min={x.type === 'number' ? 0 : undefined} data-testid={`post-attr-${x.key}`} value={attrs[x.key] ?? ''} onChange={(e) => setAttrs({ ...attrs, [x.key]: e.target.value })} />}</label>)}
           <label>{t('listing.image')}<input type="file" accept="image/*" data-testid="post-image" onChange={(e) => pick(e.target.files?.[0] ?? null)} /></label>
           {file && <img src={URL.createObjectURL(file)} alt="" data-testid="post-image-preview" style={{ maxWidth: '100%', maxHeight: 160, borderRadius: 8 }} />}
           <button data-testid="post-submit" disabled={busy}>{t('common.register')}</button>
