@@ -9,21 +9,26 @@ const send = async (items: unknown[]) => { const r = res(); await handler({ meth
 const work24 = JSON.parse(readFileSync(new URL('./items/work24-k130232612120001.json', import.meta.url), 'utf8'))[0]
 
 let rows: any[] = []
-const places = { calls: 0, lookups: 0 }
+const places = { calls: 0, lookups: 0, kakao: 0 }
+let points: any[] = [] // 우리 주소 DB(address_points)
 const visible = () => rows.filter((r) => !r.hidden && (!r.expires_at || Date.parse(r.expires_at) > Date.now()))
 beforeEach(() => {
-  rows = []; places.calls = 0; places.lookups = 0
+  rows = []; points = []; places.calls = 0; places.lookups = 0; places.kakao = 0
   vi.stubEnv('INGEST_TOKEN', 't0k'); vi.stubEnv('INGEST_OWNER_ID', 'owner-1'); vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'k'); vi.stubEnv('VITE_SUPABASE_URL', 'https://db.test'); vi.stubEnv('GOOGLE_PLACES_API_KEY', 'g')
   vi.stubGlobal('fetch', vi.fn(async (u: string, init?: any) => {
     const url = decodeURIComponent(u)
     if (url.includes('places.googleapis.com')) { places.calls++; const q = JSON.parse(init.body).textQuery; return { ok: true, json: async () => ({ places: q.includes('미음국제4로') || q.includes('남동대로') ? [{ location: { latitude: 35.1, longitude: 128.8 }, formattedAddress: q, types: ['establishment'] }] : [] }) } }
+    if (url.includes('dapi.kakao.com')) { places.kakao++; expect(init.headers.Authorization).toBe('KakaoAK kk'); const q = /query=([^&]+)/.exec(url)![1]; expect(q).not.toMatch(/[,(]/); return { ok: true, json: async () => ({ documents: q.includes('미음국제4로') ? [{ address_type: 'ROAD_ADDR', x: '128.81', y: '35.11', address_name: q, road_address: { address_name: q } }] : q.includes('모호로') ? [{ address_type: 'ROAD', x: '127', y: '37', address_name: q }] : [] }) } }
+    if (url.includes('/address_points')) {
+      if (init?.method === 'POST') { const b = JSON.parse(init.body); expect(url).toContain('on_conflict=key'); if (!points.some((p) => p.key === b.key)) points.push(b); return { ok: true } }
+      places.lookups++; const k = /key=eq\.([^&]+)/.exec(url)![1]; return { ok: true, json: async () => points.filter((p) => p.key === k).slice(0, 1).map((p) => ({ lat: p.lat, lng: p.lng })) }
+    }
     if (init?.method === 'POST') {
       // 실제 PostgREST처럼: 묶음의 줄마다 칸 이름이 같아야 한다(다르면 400 PGRST102)
       const body = JSON.parse(init.body); const keys = (o: object) => Object.keys(o).sort().join()
       if (body.some((o: object) => keys(o) !== keys(body[0]))) return { ok: false, status: 400 }
       rows.push(...body); return { ok: true }
     }
-    if (url.includes('select=lat,lng')) { places.lookups++; const since = /geo_at=gte\.([^&]+)/.exec(url)?.[1]; if (!since || Date.now() - Date.parse(decodeURIComponent(since)) > 30 * 864e5 + 60e3) throw new Error('좌표 재사용은 Google이 준 지 30일 안만'); const k = /site_key=eq\.([^&]+)/.exec(url)?.[1], a = /address=eq\.([^&]+)/.exec(url)?.[1]; return { ok: true, json: async () => rows.filter((r) => (k ? r.attrs?.site_key === k : r.address === a) && r.lat != null && r.attrs?.geo_at && r.attrs.geo_at >= decodeURIComponent(since)).slice(0, 1).map((r) => ({ lat: r.lat, lng: r.lng, geo_at: r.attrs.geo_at })) } }
     if (init?.method === 'PATCH') {
       const k = /source_key=eq\.(\w+)/.exec(url)![1]; const body = JSON.parse(init.body)
       const neq = /expires_at\.neq\.([^),]+)/.exec(url)?.[1]; const gt = /expires_at\.gt\.([^),]+)/.exec(url)?.[1]
@@ -80,25 +85,43 @@ describe('수집 → 등록 → 공개 → 마감', () => {
     const a = { ...work24, deadline: '2099-12-26' }
     const b = { ...work24, source_id: 'same-site-2', title: '같은 회사 다른 직무', text: work24.text.replace('010', '011'), contact: undefined }
     const r1 = await send([a, { ...b, source_id: 'same-site-1', title: '같은 회사 세 번째 직무', text: `${b.text}\n야간` }])
-    expect(r1.body.located).toEqual({ searched: 1, reused: 1 }); expect(places.calls).toBe(1)
-    const r2 = await send([b]); expect(r2.body.located).toEqual({ searched: 0, reused: 1 }); expect(places.calls).toBe(1)
+    expect(r1.body.located).toMatchObject({ searched: 1, reused: 1 }); expect(places.calls).toBe(1)
+    const r2 = await send([b]); expect(r2.body.located).toMatchObject({ searched: 0, reused: 1 }); expect(places.calls).toBe(1)
     const last = rows.at(-1); expect([last.lat, last.lng]).toEqual([rows[0].lat, rows[0].lng]); expect(last.attrs.geo).toBe('reused'); expect(rows[0].attrs.geo).toBe('search')
   })
   it('같은 건물(도로명+건물번호)은 호수·층·괄호가 달라도 다시 검색하지 않음, 다른 건물번호는 따로 검색', async () => {
-    const r1 = await send([{ ...work24, deadline: '2099-12-26' }]); expect(r1.body.located).toEqual({ searched: 1, reused: 0 })
+    const r1 = await send([{ ...work24, deadline: '2099-12-26' }]); expect(r1.body.located).toMatchObject({ searched: 1, reused: 0 })
     expect(rows[0].attrs.site_key).toBe('부산|강서구|미음국제4로|23')
     const same = { ...work24, source_id: 'bld-2', title: '같은 건물 2층 다른 회사', address: '부산광역시 강서구 미음국제4로 23, 2층 201호 (미음동)', text: work24.text.replace('010', '011') }
-    const r2 = await send([same]); expect(r2.body.located).toEqual({ searched: 0, reused: 1 }); expect(places.calls).toBe(1)
+    const r2 = await send([same]); expect(r2.body.located).toMatchObject({ searched: 0, reused: 1 }); expect(places.calls).toBe(1)
     expect([rows.at(-1).lat, rows.at(-1).lng]).toEqual([rows[0].lat, rows[0].lng])
     const other = { ...work24, source_id: 'bld-3', title: '옆 건물', address: '부산광역시 강서구 미음국제4로 25', text: work24.text.replace('010', '012') }
-    const r3 = await send([other]); expect(r3.body.located).toEqual({ searched: 1, reused: 0 }); expect(places.calls).toBe(2)
+    const r3 = await send([other]); expect(r3.body.located).toMatchObject({ searched: 1, reused: 0 }); expect(places.calls).toBe(2)
   })
-  it('30일은 Google이 좌표를 준 시각부터: 재사용한 공고는 원본 시각을 물려받고, 30일 지난 좌표는 다시 검색', async () => {
-    await send([{ ...work24, deadline: '2099-12-26' }]); const origin = rows[0].attrs.geo_at
+  it('우리 주소 DB: 찾은 좌표를 쌓고 기한 없이 다시 씀(공고 줄이 없어도, 오래된 좌표도) — 30일 제한 없음', async () => {
+    await send([{ ...work24, deadline: '2099-12-26' }])
+    expect(points).toEqual([{ key: '부산|강서구|미음국제4로|23', lat: 35.1, lng: 128.8, source: 'google', address: work24.address ?? rows[0].address }])
+    rows = [] // 공고가 지워져도(또는 다른 출처 공고여도) 주소 DB만으로 재사용
+    points[0].created_at = '2020-01-01T00:00:00Z' // 오래된 좌표
     const again = { ...work24, source_id: 'geo-2', title: '같은 건물 다른 직무', text: work24.text.replace('010', '011') }
-    await send([again]); expect(rows.at(-1).attrs.geo).toBe('reused'); expect(rows.at(-1).attrs.geo_at).toBe(origin)
-    for (const r of rows) r.attrs.geo_at = new Date(Date.now() - 31 * 864e5).toISOString() // 원본 좌표가 31일 지남
-    const third = { ...work24, source_id: 'geo-3', title: '같은 건물 세 번째', text: work24.text.replace('010', '012') }
-    const r3 = await send([third]); expect(r3.body.located).toEqual({ searched: 1, reused: 0 }); expect(rows.at(-1).attrs.geo).toBe('search')
+    const r = await send([again]); expect(r.body.located).toMatchObject({ searched: 0, reused: 1 }); expect(places.calls).toBe(1)
+    expect(rows.at(-1).attrs.geo).toBe('reused'); expect(rows.at(-1).attrs).not.toHaveProperty('geo_at')
   })
+  it('카카오 먼저: 카카오가 번지까지 찾으면 Google을 부르지 않고 카카오 좌표를 쌓음', async () => {
+    vi.stubEnv('KAKAO_REST_KEY', 'kk')
+    const r = await send([{ ...work24, deadline: '2099-12-26' }])
+    expect(r.body.located).toEqual({ searched: 1, reused: 0, kakao: 1, google: 0 }); expect(places.kakao).toBe(1); expect(places.calls).toBe(0)
+    expect([rows[0].lat, rows[0].lng]).toEqual([35.11, 128.81]); expect(rows[0].hidden).toBe(false); expect(points[0]).toMatchObject({ source: 'kakao', lat: 35.11 })
+    const again = await send([{ ...work24, source_id: 'k-2', title: '같은 건물 다른 직무', text: work24.text.replace('010', '011') }])
+    expect(again.body.located).toMatchObject({ searched: 0, reused: 1 }); expect(places.kakao).toBe(1)
+  })
+  it('카카오가 못 찾거나 도로·동네까지만 맞으면 Google로, 둘 다 못 찾으면 숨김(대략 위치로 대신하지 않음, DB에 쌓지 않음)', async () => {
+    vi.stubEnv('KAKAO_REST_KEY', 'kk')
+    const t = (id: string, addr: string) => ({ source: 'facebook', source_id: id, text: `회사명: 가나다산업\n근무지: ${addr}\n월급 300만원\n문의 010-1234-56${id.slice(-2)}` })
+    const r = await send([t('g-11', '인천 남동구 남동대로 123'), t('g-12', '서울 중구 모호로 9'), t('g-13', '어딘가 모르는 곳 1')])
+    expect(r.body.located).toMatchObject({ searched: 3, kakao: 0, google: 1 }); expect(places.kakao).toBe(3); expect(places.calls).toBe(3)
+    expect(rows.find((x) => x.address?.includes('모호로')).attrs.review).toContain('location_not_found')
+    expect(points.map((p) => p.source)).toEqual(['google'])
+  })
+
 })

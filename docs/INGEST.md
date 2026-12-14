@@ -23,7 +23,7 @@
 `ingest-setup` 워크플로를 한 번 실행한다(입력 `owner_id` = 관리자 프로필 id) → 재배포. Vercel 운영 변수 `INGEST_TOKEN`(배포 열쇠로 만든 값 — 사람이 알 필요 없음)·`INGEST_OWNER_ID`가 들어간다. `SUPABASE_SERVICE_ROLE_KEY`는 이미 있음. 노트북에서 직접 보내려면 대표가 Vercel의 `INGEST_TOKEN`을 원하는 값으로 바꾸면 되지만, 그러면 `ingest-send`는 401이 된다(둘 중 하나만).
 
 ## 등록 상태
-수집 글은 입구에서 한 번에 처리한다: ① 판독(`api/_lib/read.js`: 회사·주소·급여, 수집기가 넘긴 값이 우선, 못 읽으면 비움) ② 위치 확인(`api/_lib/geocode.js`, 회원 화면 `api/geocode.js`와 공용, Google 건물·업체·번지 수준만) ③ 공개 판정: 회사·급여·연락처가 있고 주소가 좌표로 확인된 글만 **공개**, 아니면 **숨김**+이유(`attrs.review`: no_company·no_price·no_address·location_not_found 등). 숨긴 글은 관리자 화면 복구로만 공개한다. 판독은 규칙 기반이라 한국어 글머리표(`회사명:`·`근무지:`·`월급`)만 읽는다(AI 판독은 후속, 키·비용 결정 필요).
+수집 글은 입구에서 한 번에 처리한다: ① 판독(`api/_lib/read.js`: 회사·주소·급여, 수집기가 넘긴 값이 우선, 못 읽으면 비움) ② 위치 확인(`api/_lib/geocode.js`, 회원 화면 `api/geocode.js`와 공용: 카카오 주소 검색 → 못 찾으면 Google, 건물·번지 수준만) ③ 공개 판정: 회사·급여·연락처가 있고 주소가 좌표로 확인된 글만 **공개**, 아니면 **숨김**+이유(`attrs.review`: no_company·no_price·no_address·location_not_found 등). 숨긴 글은 관리자 화면 복구로만 공개한다. 판독은 규칙 기반이라 한국어 글머리표(`회사명:`·`근무지:`·`월급`)만 읽는다(AI 판독은 후속, 키·비용 결정 필요).
 
 ## 수집원·원문·지원 방식 (2026-12-14, 작업 그룹 #120)
 - 수집원 목록 `api/_lib/sources.js` 한 곳: 출처 이름 → 이름표·종류(official 공공 기관 / community 커뮤니티)·지원 방식. 지금 목록 = work24(고용24, official)·facebook(community). 새 출처는 여기 한 줄 더하는 PR로만 늘린다. 목록에 없는 출처의 글은 버리지 않고 숨김+`unknown_source`.
@@ -63,5 +63,5 @@
 - 판독 한 곳: `src/platform/listings/eligibilityRead.mjs`(등록 입구와 화면이 같이 씀). 원문에 적힌 것만 읽는다 — 베트남인·베트남 국적 채용(`vietnamese`), 베트남어 능력 요구(`lang_vi` — 언어 조건이지 국적 조건이 아니다: '베트남어 가능자'는 한국인도 해당, '베트남 고객·법인·공장' 같은 사업 문구는 어느 쪽도 아님), 외국인 채용 가능·결혼이민자·다문화·외국 국적 동포·고용허가제(`foreigner`, 고용허가제는 `eps`), 한국 국적·내국인만·외국인 불가(`korean_only`), 비자(E-9·H-2·F-2·F-4·F-5·F-6 등, 건물 호수는 제외). 안 적히면 일반 공고(칸 없음). 근거 원문 줄은 `attrs.eligibility.evidence`.
 - 비자가 적히면 기존 비자 칸(`attrs.visa`, 목록 고르기 칸)에도 같은 값.
 - 노출: 빼는 공고 없이 순서만 — 베트남인 채용 > 베트남어 능력 > 내 비자와 맞음(고용허가제는 E-9·H-2와 맞음) > 외국인 가능 > 일반 > 한국 국적 필요(한국 국적 구직자에게는 일반과 같음). 같은 점수는 최신순. 사용자가 고른 검색어·지역·칸·'내 주변'이 먼저 걸린다. 목록·메인 인기 목록이 같은 함수(`rankByEligibility`). 목록 조회는 서버에서 지역(`city`)으로 거른 최신 100건 + 우선 공고 100건(첫 쪽만)을 받고, '더보기'로 다음 100건씩 받는다(`ListingQuery.page`).
-- 위치 확인 재사용: 같은 묶음의 같은 사업장은 한 번만 검색하고, 우리 공고 중 같은 건물(도로명주소 건물 열쇠 `attrs.site_key`, `api/_lib/siteKey.js`)이나 같은 주소 글자에 확정 좌표가 있으면 검색 없이 그 좌표를 쓴다 — Google 약관(임시 저장 30일)대로 Google이 좌표를 준 지 30일 안인 좌표만(`attrs.geo_at` — 재사용한 공고는 원본 시각을 물려받아 재사용이 30일을 늘리지 않음, `attrs.geo` = search/reused, 응답 `located`). 다른 건물·비슷한 주소는 합치지 않는다.
+- 위치 확인 순서(대표 2026-12-14 "베트남처럼 우리 주소 DB를 따로 관리"): ① 같은 묶음의 같은 사업장은 한 번만 ② 우리 주소 DB(`address_points` — 열쇠는 같은 건물 `attrs.site_key`(`api/_lib/siteKey.js`) 또는 `@`+주소 글자) ③ 카카오 주소 검색(`KAKAO_REST_KEY`, 도로명·지번 번지까지 맞은 결과만) ④ Google(`GOOGLE_PLACES_API_KEY`) ⑤ 못 찾으면 숨김. ③·④로 찾은 좌표는 주소 DB에 쌓아 **기한 없이** 다시 쓴다(베트남 JOBI 데이터 축적·재사용 원칙과 같음 — 예전 30일 제한은 없앰). 처음 채우기는 이미 확인된 수집 공고 좌표(migration). 다른 건물·비슷한 주소는 합치지 않는다. 공고에 `attrs.geo`(search/reused), 응답 `located`(searched·reused·kakao·google).
 - 수집 계획·비용: `docs/ops/work24-collection-plan.md`.
