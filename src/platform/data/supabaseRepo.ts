@@ -297,12 +297,18 @@ export function createSupabaseRepo(rawUrl: string, rawKey: string): Repo {
       fail(error); bump(); return toListing(data!)
     },
     async listings(q: ListingQuery = {}) {
-      let query = sb.from('listings').select('*').eq('hidden', false).order('created_at', { ascending: false }).limit(100)
-      if (q.kinds?.length) query = query.in('kind', q.kinds)
-      if (q.ownerId) query = query.eq('owner_id', q.ownerId)
-      if (q.country) query = query.or(`country.eq.${clean(q.country)},country.eq.`)
-      for (const w of tokens(q.query ?? '')) query = query.ilike('search_text', `%${w}%`) // 낱말마다 AND(성조 무시: DB search_text)
-      const { data, error } = await query; fail(error); const all = (data ?? []).map(toListing)
+      const base = () => {
+        let query = sb.from('listings').select('*').eq('hidden', false).order('created_at', { ascending: false }).limit(100)
+        if (q.kinds?.length) query = query.in('kind', q.kinds)
+        if (q.ownerId) query = query.eq('owner_id', q.ownerId)
+        if (q.country) query = query.or(`country.eq.${clean(q.country)},country.eq.`)
+        for (const w of tokens(q.query ?? '')) query = query.ilike('search_text', `%${w}%`) // 낱말마다 AND(성조 무시: DB search_text)
+        return query
+      }
+      // 최신 100건 + 같은 조건의 채용 대상 우선 공고(베트남인·외국인 채용 또는 비자가 원문에 적힌 것) 100건 — 공고가 많아도 우선 공고가 최신 100건 밖으로 밀려 안 보이는 일이 없게. 순서는 화면(rankByEligibility)이 정한다.
+      const [{ data, error }, pri] = await Promise.all([base(), q.ownerId ? Promise.resolve({ data: [], error: null }) : base().or('attrs->eligibility->>level.in.(vietnamese,foreigner),attrs->>visa.not.is.null')])
+      fail(error); fail(pri.error)
+      const seen = new Set<string>(); const all = [...(data ?? []), ...(pri.data ?? [])].filter((r) => !seen.has(r.id) && !!seen.add(r.id)).map(toListing)
       return q.ownerId ? all : all.filter((l) => !isExpired(l)) // 내 글 조회는 만료된 것도(갱신하려고), 그 밖에는 만료 제외
     },
     async listing(id) { const { data, error } = await sb.from('listings').select('*').eq('id', id).maybeSingle(); fail(error); return data ? toListing(data) : null },

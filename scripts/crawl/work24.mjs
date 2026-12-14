@@ -45,6 +45,8 @@ export function parseWork24(lines, wantedAuthNo) {
   const duty = s >= 0 && e > s ? lines.slice(s + 1, e) : []
   const hours = (() => { const i = lines.indexOf('상세 근무시간'); const j = lines.indexOf('교대제', i); return i >= 0 && j > i ? lines.slice(i + 1, j).join('\n') : '' })()
   const permit = after('고용허가제')
+  // 우대 칸(외국어·우대조건·기타): 화면 공통 메뉴가 아니라 이 공고 표의 칸만(마지막 이름표 다음 줄). '-'는 미기재.
+  const pref = ['외국어 능력', '우대조건', '기타 우대사항'].map((k) => { const i = lines.lastIndexOf(k); const v = i >= 0 ? lines[i + 1] ?? '' : ''; return v && v !== '-' ? `${k}: ${v}` : '' }).filter(Boolean)
   // 전형방법: 위쪽 탭 이름표와 겹치므로 '접수 마감일' 바로 앞의 전형방법 칸만 읽는다
   const close = lines.indexOf('접수 마감일'); const sel = close > 0 ? lines.lastIndexOf('전형방법', close) : -1
   const opts = sel >= 0 ? lines.slice(sel + 1, close) : []
@@ -56,7 +58,7 @@ export function parseWork24(lines, wantedAuthNo) {
     title, `회사명: ${company}`, `근무지: ${address}`, `임금: ${wage}`, `모집 직종: ${job}`, count && `모집 인원: ${count}`,
     `고용형태: ${after('고용 형태')}`, `근무형태: ${after('근무 형태')}`,
     hours && `[근무 시간]\n${hours}`, duty.length && `[직무내용]\n${duty.join('\n')}`,
-    permit && permit !== '-' && `고용허가제: ${permit}`,
+    ...pref, permit && permit !== '-' && `고용허가제: ${permit}`,
     `사회보험: ${after('사회보험')}`, select && `전형방법: ${select}`,
     `접수 마감일: ${m ? `${m[1]}.${m[2]}.${m[3]}` : closeRaw}`, phone && `채용 담당자 전화번호: ${phone}`,
   ].filter(Boolean).join('\n')

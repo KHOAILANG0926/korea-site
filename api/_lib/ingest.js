@@ -4,6 +4,7 @@
 import { createHash } from 'node:crypto'
 import { readPost } from './read.js'
 import { applyWay, sourceDef } from './sources.js'
+import { readEligibility } from '../../src/platform/listings/eligibilityRead.mjs' // 화면과 같은 판독 규칙(한 곳)
 
 const KINDS = ['job', 'room', 'used', 'shop']
 const PHONE = /(?:\+?82[\s-]?)?0?1[0-9][\s.-]?\d{3,4}[\s.-]?\d{4}|0\d{1,2}[\s.-]?\d{3,4}[\s.-]?\d{4}|\+?84[\s.-]?\d[\d\s.-]{7,10}/
@@ -81,6 +82,7 @@ export function normalizeItem(raw) {
   const jobText = String(raw.job ?? '').trim().slice(0, 80) || read.job
   const deadline = readDeadline(raw, text)
   const periodText = deadline ? '' : readPeriodText(text)
+  const elig = readEligibility(text) // 원문에 적힌 국적·외국인·비자 조건만(없으면 일반 공고) — 노출 순서·표시에 쓴다
   if (deadline && Date.parse(deadline) <= Date.now()) return { skip: 'expired' } // 이미 마감된 공고는 등록하지 않는다
   return {
     key: sourceKey(source, sourceId),
@@ -94,7 +96,7 @@ export function normalizeItem(raw) {
       country: String(raw.country ?? 'KR').trim().slice(0, 2).toUpperCase(),
       // 수집 당시 원문(description)과 추출 결과(extracted)를 따로 남긴다 — 나중에 판독 오류가 났을 때 어느 단계인지 가릴 수 있게.
       // 수집원 종류·지원 방식(sources.js 목록), 원문 지문(raw_hash — 다시 수집됐을 때 원문이 바뀌었는지 가림)
-      attrs: { source, source_id: sourceId, source_key: sourceKey(source, sourceId), source_type: sourceDef(source)?.type ?? 'unknown', apply: applyWay(contact, text), raw_hash: createHash('sha256').update(text).digest('hex').slice(0, 32), collected_at: new Date().toISOString(), content_key: contentKey(title, `${contact}\n${text}`, company, regionText || address), extracted: { title, company, region: regionText, address, price: priceText, job: jobText, contact: contact.slice(0, 60) }, ...(company ? { company } : {}), ...(periodText ? { period_text: periodText } : {}) },
+      attrs: { source, source_id: sourceId, source_key: sourceKey(source, sourceId), source_type: sourceDef(source)?.type ?? 'unknown', apply: applyWay(contact, text), raw_hash: createHash('sha256').update(text).digest('hex').slice(0, 32), collected_at: new Date().toISOString(), content_key: contentKey(title, `${contact}\n${text}`, company, regionText || address), extracted: { title, company, region: regionText, address, price: priceText, job: jobText, contact: contact.slice(0, 60) }, ...(company ? { company } : {}), ...(periodText ? { period_text: periodText } : {}), ...(elig ? { eligibility: elig } : {}), ...(elig?.visas.length ? { visa: elig.visas.join(', ') } : {}) },
     },
   }
 }

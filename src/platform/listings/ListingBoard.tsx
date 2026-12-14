@@ -2,7 +2,9 @@ import React, { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { lazyRetry } from '../ui/lazyRetry'
 import { Icon } from '../ui/icons'
-import { useAsync } from '../data/provider'
+import { useAsync, useSession } from '../data/provider'
+import { rankByEligibility, viewerOf } from './eligibility'
+import { EligTags } from './EligTags'
 import { useFavorites } from './useFavorites'
 import { useKindDef } from '../blocks'
 import type { ListingKind } from '../data/types'
@@ -34,7 +36,9 @@ export default function ListingBoard({ kinds, basePath, titleKey, variant }: { k
       <option value="">{t(f.labelKey as TextKey)}</option>{optsOf(f.key).map((o) => <option key={o} value={o}>{optLabel(f, o)}</option>)}
     </select>
   ))
-  const shown = here ? sortByDistance(inCity, here) : inCity.map((l) => ({ ...l, km: null as number | null }))
+  // 기본 순서 = 최신순 위에 채용 대상 조건 차등(베트남인 채용 > 내 비자 맞음 > 외국인 가능 > 일반 > 한국 국적 필요). 빼는 공고 없음. '내 주변'을 고르면 거리순이 먼저.
+  const { me } = useSession(); const viewer = viewerOf(me)
+  const shown = here ? sortByDistance(inCity, here) : rankByEligibility(inCity, viewer).map((l) => ({ ...l, km: null as number | null }))
   const nearby = () => { if (here) { setHere(null); return } requestPosition(navigator.geolocation, (c) => { setMsg(''); setHere(c) }, () => setMsg(t('geo.denied'))) }
   if (variant === 'job') return (
     <section className="jb">
@@ -64,6 +68,7 @@ export default function ListingBoard({ kinds, basePath, titleKey, variant }: { k
             <div className="jb-img">{l.imageUrl ? <img src={l.imageUrl} alt="" /> : <span>{kindName(l.kind)}</span>}</div>
             <span className="jb-co">{kindName(l.kind)} · {ago(l.createdAt, language)}</span>
             <b className="jb-title">{l.title}</b>
+            <EligTags l={l} testid="listing-elig" />
             <span className="jb-loc">{[l.city, l.km !== null ? distanceLabel(l.km) : ''].filter(Boolean).join(' · ') || '\u00a0'}</span>
             <em className="jb-pay"><WageText l={l} rates={rates} fallback={l.price} text={kindOf(l.kind)?.fields?.some((f) => f.key === 'wage') ? l.price : undefined} /></em>
           </Link>
@@ -93,6 +98,7 @@ export default function ListingBoard({ kinds, basePath, titleKey, variant }: { k
         <li key={l.id} className="card lcard" data-testid="listing">
           {l.imageUrl && <img className="thumb" src={l.imageUrl} alt="" />}
           <Link className="lt" to={`/${basePath}/${l.id}`} data-testid="listing-link"><b>{l.title}</b></Link>
+          <EligTags l={l} testid="listing-elig" />
           <small className="lm">{[kindName(l.kind), l.city, l.km !== null ? distanceLabel(l.km) : ''].filter(Boolean).join(' · ')}</small>
           {l.desc && <p className="muted">{l.desc.slice(0, 120)}</p>}
           <p className="lp">{l.price}</p>

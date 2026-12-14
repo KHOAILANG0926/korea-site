@@ -11,6 +11,7 @@ import { errorKey } from '../ui/errorText'
 import { WageText, useRates } from './WageText'
 import { WAGE_KEYS } from './wage'
 import { ApplyBox, ExpiryLine } from './Applications'
+import { EligTags } from './EligTags'
 import './jobMessages'
 
 /** 등록물 상세: 대화하기·관심·신고. 일자리·생활이 같은 화면을 쓴다. */
@@ -39,6 +40,7 @@ export default function ListingDetail({ basePath }: { basePath: string }) {
       {x.imageUrl && <img className="hero" src={x.imageUrl} alt="" />}
       <h2 data-testid="detail-title">{title}</h2>
       <p className="muted">{t(kind?.labelKey ?? x.kind)} · {x.city}{x.price ? ` · ${x.price}` : ''}</p>
+      <p><EligTags l={x} visa={!kind?.fields?.some((f) => f.key === 'visa')} testid="detail-elig" /></p>
       {kind?.fields?.some((f) => f.key === 'wage') && <p data-testid="detail-wage"><WageText l={x} rates={rates} detail text={x.price} /></p>}
       {kind?.fields?.filter((f) => !WAGE_KEYS.includes(f.key)).map((f) => (x.attrs[f.key] ?? '') !== '' && <p key={f.key} data-testid="detail-attr"><b>{t(f.labelKey)}</b> {f.type === 'select' ? t(`${f.labelKey}.${String(x.attrs[f.key])}`) : String(x.attrs[f.key])}</p>)}
       {x.address && <p data-testid="detail-address">📍 {x.address}</p>}
