@@ -19,15 +19,16 @@ export function costUsd(model, inputTokens, outputTokens, env = process.env) {
 // 월 예산(ai_budget_reserve)에 미리 잡을 최대 비용(micro-USD) — 공고·메신저 번역 공통.
 // 입력 토큰은 글자 수보다 많지 않다고 보고(+지시문 여유 300), 출력은 공통 입구의 최대치(MAX_OUT)로. 가격을 모르는 모델은 비싼 값($5/$25)으로 잡는다.
 export const MAX_OUT = 4000
-export function reserveMicro(input, model, env = process.env) {
+// maxOut: 호출이 쓰는 출력 상한(기본 MAX_OUT — 번역). 짧은 답만 받는 호출(검색 조건 등)은 작게 잡아 예산을 덜 묶는다.
+export function reserveMicro(input, model, env = process.env, maxOut = MAX_OUT) {
   const inTok = String(input).length + 300
-  const usd = costUsd(model, 1, 1, env) > 0 ? costUsd(model, inTok, MAX_OUT, env) : (inTok * 5 + MAX_OUT * 25) / 1e6
+  const usd = costUsd(model, 1, 1, env) > 0 ? costUsd(model, inTok, maxOut, env) : (inTok * 5 + maxOut * 25) / 1e6
   return Math.ceil(usd * 1e6)
 }
 
 const num = (v) => (Number.isFinite(v) && v > 0 ? Math.round(v) : 0)
 
-export async function callTranslateAi({ model, system, prompt, timeoutMs, env = process.env }) {
+export async function callTranslateAi({ model, system, prompt, timeoutMs, maxTokens = MAX_OUT, env = process.env }) {
   const started = Date.now()
   const done = (text, i = 0, o = 0) => ({ text: typeof text === 'string' && text.trim() ? text.trim() : null, inputTokens: num(i), outputTokens: num(o), ms: Date.now() - started })
   const provider = providerOf(model)
@@ -38,7 +39,7 @@ export async function callTranslateAi({ model, system, prompt, timeoutMs, env = 
       const r = await fetch('https://api.openai.com/v1/chat/completions', {
         method: 'POST', signal: AbortSignal.timeout(timeoutMs),
         headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` },
-        body: JSON.stringify({ model, max_completion_tokens: MAX_OUT, messages: [{ role: 'system', content: system }, { role: 'user', content: prompt }] }),
+        body: JSON.stringify({ model, max_completion_tokens: maxTokens, messages: [{ role: 'system', content: system }, { role: 'user', content: prompt }] }),
       })
       const j = r.ok ? await r.json() : null
       return done(j?.choices?.[0]?.message?.content, j?.usage?.prompt_tokens, j?.usage?.completion_tokens)
@@ -47,7 +48,7 @@ export async function callTranslateAi({ model, system, prompt, timeoutMs, env = 
       method: 'POST', signal: AbortSignal.timeout(timeoutMs),
       headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01' },
       // 번역은 짧은 일: 생각 깊이(effort)를 낮춰 응답 시간·출력 토큰을 줄인다. max_tokens는 생각+번역을 합친 상한.
-      body: JSON.stringify({ model, max_tokens: MAX_OUT, output_config: { effort: env.TRANSLATE_EFFORT || 'low' }, system, messages: [{ role: 'user', content: prompt }] }),
+      body: JSON.stringify({ model, max_tokens: maxTokens, output_config: { effort: env.TRANSLATE_EFFORT || 'low' }, system, messages: [{ role: 'user', content: prompt }] }),
     })
     const j = r.ok ? await r.json() : null
     const u = j?.usage ?? {}

@@ -9,6 +9,7 @@ import LangCountry from '../../platform/ui/LangCountry'
 import { Icon } from '../../platform/ui/icons'
 import { useAsync, useSession } from '../../platform/data/provider'
 import { useI18n } from '../../platform/i18n'
+import { chipsOf, dropChip, intentSchema, isEmptyIntent, needsAi, searchByIntent, termsOf, type IntentChip, type IntentLang, type SearchIntent } from '../../platform/search/intent'
 
 const ASSET = DESIGN.mainBackdrop
 
@@ -88,7 +89,6 @@ export function Home() {
           <form className="sbar" onSubmit={(e) => { e.preventDefault(); go(q) }}>
             <span className="s-ic">{Icon.search({ size: 22 })}</span>
             <input data-testid="home-search" placeholder={t('home.ph')} value={q} onChange={(e) => setQ(e.target.value)} />
-            <button type="button" className="ic" aria-label={t('home.photo')} data-testid="home-photo" onClick={() => setNote(t('home.photoSoon'))}>{Icon.camera({ size: 24 })}</button>
             <button type="button" className="ic" aria-label={t('home.voice')} data-testid="home-voice" onClick={voice}>{Icon.mic({ size: 24 })}</button>
             <button className="sr-only" data-testid="home-search-btn">{t('home.search')}</button>
           </form>
@@ -107,19 +107,39 @@ export function Home() {
   )
 }
 
-/** 통합 검색: 각 서비스 블록이 자기 결과를 낸다(BlockDef.search). 한 서비스가 실패해도 나머지는 보인다. */
+/** 통합 검색: 각 서비스 블록이 자기 결과를 낸다(BlockDef.search). 한 서비스가 실패해도 나머지는 보인다.
+ *  메인 AI 검색(대표 2026-12-14): 기본 검색이 0건이거나 문장형 검색어일 때만 AI에게 '찾을 조건'을 묻고, 그 조건으로 같은 통합 검색을 다시 한다(platform/search/intent).
+ *  AI를 쓸 수 없으면(한도·장애·횟수) 기본 검색 결과만 보인다. 조건 칩을 지우면 AI 없이 다시 검색한다. */
 export function Search() {
-  const { t } = useI18n(); const [p] = useSearchParams(); const q = p.get('q') ?? ''; const blocks = useBlocks()
-  const res = useAsync(async (repo) => {
-    return searchAll(blocks, repo, q)
-  }, [q, blocks.length])
-  const sections = res.data?.sections ?? []
+  const { t, language } = useI18n(); const [p] = useSearchParams(); const q = p.get('q') ?? ''; const blocks = useBlocks()
+  const base = useAsync((repo) => searchAll(blocks, repo, q), [q, blocks.length])
+  const baseHits = base.data?.sections.reduce((n, s) => n + s.hits.length, 0) ?? 0
+  // AI 조건(검색어마다 한 번). 칩을 지우면 edited가 그 자리를 대신한다.
+  const ai = useAsync(async (repo): Promise<{ intent: SearchIntent | null; paused: boolean }> => {
+    if (!base.data || !repo.searchIntent || !needsAi(q, baseHits)) return { intent: null, paused: false }
+    try { return { intent: await repo.searchIntent(q, intentSchema(blocks)), paused: false } }
+    catch (e) { const c = (e as { code?: string; message?: string }); return { intent: null, paused: c.code === 'rate_limited' || /budget_exhausted/.test(c.message ?? '') } }
+  }, [q, !!base.data, blocks.length])
+  const [edited, setEdited] = useState<{ q: string; intent: SearchIntent } | null>(null)
+  const intent = edited?.q === q ? edited.intent : ai.data?.intent ?? null
+  const smart = useAsync((repo) => (intent ? searchByIntent(blocks, repo, intent) : Promise.resolve(null)), [JSON.stringify(intent), blocks.length])
+  const useSmart = !!smart.data && smart.data.sections.length > 0
+  const res = useSmart ? smart.data! : base.data
+  const sections = res?.sections ?? []
+  const loading = base.loading || (ai.loading && baseHits === 0)
+  const label = (c: IntentChip) => (c.type === 'kind' ? t(blocks.flatMap((b) => b.kinds ?? []).find((k) => k.id === c.value)?.labelKey ?? c.value) : c.type === 'attr' ? t(`${blocks.flatMap((b) => b.kinds ?? []).flatMap((k) => k.fields ?? []).find((f) => f.key === c.key)?.labelKey ?? c.key}.${c.value}`) : c.value)
+  const more = (b: (typeof sections)[number]['block']) => { if (!b.kinds?.length) return null; const term = intent ? (intent.terms[language as IntentLang] || termsOf(intent)[0] || '') : q; const kind = intent?.kinds.find((k) => b.kinds!.some((x) => x.id === k)); const s = new URLSearchParams(); if (term) s.set('q', term); if (kind && b.kinds.length > 1) s.set('kind', kind); return `/${b.path}${s.toString() ? `?${s}` : ''}` }
   return (
     <section>
       <h2>“{q}”</h2>
-      {!res.loading && sections.length === 0 && <p className="muted" data-testid="search-empty">{t('search.empty')}</p>}
-      {(res.data?.failed.length ?? 0) > 0 && <p className="muted" data-testid="search-partial">{t('search.partial')}</p>}
-      {sections.map(({ block, hits }) => <div key={block.id}><h3>{block.icon} {t(block.labelKey)}</h3><ul className="list">{hits.map((h) => <li key={block.id + h.id}><Link to={h.to} data-testid="search-hit">{h.title}</Link><small>{h.subtitle}</small></li>)}</ul></div>)}
+      {intent && !isEmptyIntent(intent) && <div className="chips" data-testid="search-intent"><span className="muted">{t('search.understood')}</span>
+        {chipsOf(intent, language).map((c) => <button key={c.type + c.key + c.value} type="button" className="chip on" data-testid="intent-chip" onClick={() => setEdited({ q, intent: dropChip(intent, c) })}>{label(c)} ✕</button>)}
+      </div>}
+      {ai.loading && baseHits === 0 && <p className="muted" data-testid="search-ai-wait">{t('search.aiWait')}</p>}
+      {ai.data?.paused && <p className="muted" data-testid="search-ai-paused">{t('search.aiPaused')}</p>}
+      {!loading && sections.length === 0 && <p className="muted" data-testid="search-empty">{t('search.empty')}</p>}
+      {(res?.failed.length ?? 0) > 0 && <p className="muted" data-testid="search-partial">{t('search.partial')}</p>}
+      {sections.map(({ block, hits }) => { const to = useSmart ? more(block) : null; return <div key={block.id}><h3>{block.icon} {t(block.labelKey)}{to && <Link className="more" to={to} data-testid="search-more"> {t('home.more')} {Icon.chevron({ size: 14 })}</Link>}</h3><ul className="list">{hits.map((h) => <li key={block.id + h.id}><Link to={h.to} data-testid="search-hit">{h.title}</Link><small>{h.subtitle}</small></li>)}</ul></div> })}
     </section>
   )
 }

@@ -8,6 +8,8 @@ import type { Lang, MsgKey } from './i18n'
 import type { IconName } from './ui/icons'
 
 export interface SearchHit { id: string; title: string; subtitle?: string; to: string }
+/** 통합 검색의 추가 조건(메인 AI 검색이 알아낸 조건 — src/platform/search/intent.ts). 등록물 서비스만 쓰고, 다른 서비스는 무시한다. */
+export interface SearchOpts { kinds?: string[]; city?: string[]; attrs?: Record<string, string> }
 export interface BlockRoute { path: string; element: ReactNode }
 /** 서비스별 추가 입력 칸(공통 칸 + 서비스별 칸). 값은 등록물의 attrs에 저장되고 상세에 그대로 보인다. */
 /** 추가 칸. select는 options 중 하나(화면 글자 = `${labelKey}.${option}`). */
@@ -28,7 +30,7 @@ export interface BlockDef {
   labelKey: MsgKey
   icon: string
   /** 통합 검색에 내 결과를 내는 함수(선택) */
-  search?: (repo: Repo, query: string) => Promise<SearchHit[]>
+  search?: (repo: Repo, query: string, opts?: SearchOpts) => Promise<SearchHit[]>
   /** path 아래의 하위 주소와 화면(화면은 lazy로 따로 불러온다) */
   routes: BlockRoute[]
   /** 이 블록이 소유하는 등록물 종류(선택). 상세·관심·내 글의 이동 주소를 platform이 여기서 찾는다. */
@@ -63,10 +65,11 @@ export function useKindDef() { const blocks = useBlocks(); return useCallback((k
 /** 통합 검색: 서비스마다 따로 묻고, 실패하거나 오래 걸리는 서비스는 빼고(failed에 담아) 나머지 결과를 돌려준다.
  *  보는 사람에게 권한이 없어 못 읽는 서비스(비회원이 회원 전용 자료 — RepoError not_signed_in·forbidden)는 실패가 아니라 '결과 없음'으로 본다. */
 const NO_ACCESS = ['not_signed_in', 'forbidden']
-export async function searchAll(blocks: BlockDef[], repo: Repo, q: string, timeoutMs = 8000) {
+export async function searchAll(blocks: BlockDef[], repo: Repo, q: string, timeoutMs = 8000, opts?: SearchOpts) {
   const timeout = <T,>(p: Promise<T>) => new Promise<T>((res, rej) => { const id = setTimeout(() => rej(new Error('timeout')), timeoutMs); p.then((v) => { clearTimeout(id); res(v) }, (e) => { clearTimeout(id); rej(e) }) })
-  const targets = blocks.filter((b) => b.search)
-  const parts = await Promise.allSettled(targets.map(async (b) => ({ block: b, hits: await timeout(Promise.resolve().then(() => b.search!(repo, q))) })))
+  // 종류를 정했으면 그 종류를 가진 서비스만 묻는다
+  const targets = blocks.filter((b) => b.search && (!opts?.kinds?.length || b.kinds?.some((k) => opts.kinds!.includes(k.id))))
+  const parts = await Promise.allSettled(targets.map(async (b) => ({ block: b, hits: await timeout(Promise.resolve().then(() => b.search!(repo, q, opts))) })))
   const sections: { block: BlockDef; hits: SearchHit[] }[] = []; const failed: string[] = []
   parts.forEach((x, i) => { if (x.status === 'rejected') { if (!NO_ACCESS.includes((x.reason as { code?: string })?.code ?? '')) failed.push(targets[i].id) } else if (x.value.hits.length) sections.push(x.value) })
   return { sections, failed }
