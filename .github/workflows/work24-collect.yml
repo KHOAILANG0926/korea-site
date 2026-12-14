@@ -1,10 +1,17 @@
 # 고용24 신규 공고 탐색·수집(수동 실행만 — 정기 자동 수집은 대표 승인 전까지 없음, schedule 없음).
 # 최신 등록순 목록 → 상세 읽기(scripts/crawl/work24.mjs --discover, 요청 간격·건수 상한 있음) → 등록 입구(/api/ingest, scripts/crawl/send.mjs).
+# mode=recheck: 우리 사이트에 공개 중인 고용24 공고를 다시 읽어 출처 마감(상세 없어짐)·마감일 바뀜·원문 바뀜을 등록 입구로 보낸다(새 위치 검색 없음).
 # send=false(기본)면 운영에 보내지 않고 읽은 결과 요약만 남긴다. 열쇠 확보는 ingest-send와 같은 방법(값 출력 없음, 보내기 단계에만 넘김).
 name: work24-collect
 on:
   workflow_dispatch:
     inputs:
+      mode:
+        description: 'discover=새 공고 탐색, recheck=공개 중인 공고 다시 확인(마감·변경 반영)'
+        required: true
+        default: discover
+        type: choice
+        options: [discover, recheck]
       limit:
         description: '읽을 공고 수(1~50)'
         required: true
@@ -30,16 +37,32 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: 고용24 탐색(읽기만)
+      - name: 다시 확인할 공개 공고 번호(공개 열쇠로 읽기만)
+        if: inputs.mode == 'recheck'
         env:
           LIMIT: ${{ inputs.limit }}
+          SUPABASE_URL: https://wuorkrreiryqrfhajgwz.supabase.co
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}   # 공개 키(이용자 화면과 같은 공개 조회), 이 단계에서만
         run: |
           set -euo pipefail
           printf '%s' "$LIMIT" | grep -qE '^[0-9]{1,2}$' || { echo "::error::limit은 1~50 숫자"; exit 1; }
-          node scripts/crawl/work24.mjs --discover --pages 5 --limit "$LIMIT" > "$RUNNER_TEMP/items.json" 2> "$RUNNER_TEMP/log.txt" || { cat "$RUNNER_TEMP/log.txt"; exit 1; }
+          node scripts/crawl/open-ids.mjs "$LIMIT" > "$RUNNER_TEMP/ids.txt"
+          echo "다시 확인할 공고 $(wc -l < "$RUNNER_TEMP/ids.txt")건"
+      - name: 고용24 읽기(읽기만)
+        env:
+          LIMIT: ${{ inputs.limit }}
+          MODE: ${{ inputs.mode }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$LIMIT" | grep -qE '^[0-9]{1,2}$' || { echo "::error::limit은 1~50 숫자"; exit 1; }
+          if [ "$MODE" = recheck ]; then
+            node scripts/crawl/work24.mjs --recheck < "$RUNNER_TEMP/ids.txt" > "$RUNNER_TEMP/items.json" 2> "$RUNNER_TEMP/log.txt" || { cat "$RUNNER_TEMP/log.txt"; exit 1; }
+          else
+            node scripts/crawl/work24.mjs --discover --pages 5 --limit "$LIMIT" > "$RUNNER_TEMP/items.json" 2> "$RUNNER_TEMP/log.txt" || { cat "$RUNNER_TEMP/log.txt"; exit 1; }
+          fi
           cat "$RUNNER_TEMP/log.txt"
-          { echo "### 고용24 탐색"; echo; cat "$RUNNER_TEMP/log.txt"; echo; echo '| 번호 | 회사 | 지역 | 직종 | 임금 | 마감 |'; echo '|---|---|---|---|---|---|'
-            node -e 'for (const i of JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))) console.log(`| ${i.source_id} | ${i.company} | ${i.region} | ${i.job} | ${i.price} | ${i.deadline || "원문 글자"} |`)' "$RUNNER_TEMP/items.json"; } >> "$GITHUB_STEP_SUMMARY"
+          { echo "### 고용24 $MODE"; echo; cat "$RUNNER_TEMP/log.txt"; echo; echo '| 번호 | 회사 | 지역 | 직종 | 임금 | 마감 |'; echo '|---|---|---|---|---|---|'
+            node -e 'for (const i of JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))) console.log(i.status === "closed" ? `| ${i.source_id} | 출처에서 없어짐(마감) | | | | |` : `| ${i.source_id} | ${i.company} | ${i.region} | ${i.job} | ${i.price} | ${i.deadline || "원문 글자"} |`)' "$RUNNER_TEMP/items.json"; } >> "$GITHUB_STEP_SUMMARY"
       - name: 수집 열쇠 확보(값은 출력하지 않음)
         if: inputs.send
         id: key

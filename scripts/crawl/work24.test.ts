@@ -74,4 +74,10 @@ describe('고용24 → 채용 대상 조건(등록 입구 공통 판독)', () =>
   it('조건이 안 적힌 공고는 일반 공고(칸 없음)', () => {
     expect((normalizeItem({ source: 'facebook', source_id: 'n1', company: '가나다', text: '포장 직원 모집 010-1234-5678' }) as any).row.attrs.eligibility).toBeUndefined()
   })
+  it('임금 아래 상여금 괄호 줄을 원문 그대로 본문에 남긴다(2026-12-14 실제 공고 100건 대조에서 누락 발견), 대표 금액은 그대로', () => {
+    const l = readFileSync(new URL('./fixtures/work24-K180112612140044.txt', import.meta.url), 'utf8').split('\n').filter(Boolean)
+    const it = parseWork24(l, 'K180112612140044')
+    expect(it.price).toBe('월급 250만원 ~ 270만원')
+    expect(it.text).toContain('임금: 월급 250만원 ~ 270만원 (기본급 기준 상여금 별도 : 120%)')
+  })
 })
