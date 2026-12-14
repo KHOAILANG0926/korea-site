@@ -8,6 +8,7 @@ import { tokens } from './searchText'
 import { validCoord } from '../geo/geo'
 import { detectLang } from './detectLang'
 import type { ConversationData, FriendEntry, FriendStatus, ListingQuery, PersonHit, Repo, ReportRow, ThreadSummary } from './repo'
+import { LISTING_PAGE } from './repo'
 import { blobToDataUrl, imagePath, resizeAvatar, shrinkImage } from './files'
 import { reportError } from './errorBus'
 import { sanitizeInternalRedirect } from '../auth/redirect'
@@ -298,15 +299,17 @@ export function createSupabaseRepo(rawUrl: string, rawKey: string): Repo {
     },
     async listings(q: ListingQuery = {}) {
       const base = () => {
-        let query = sb.from('listings').select('*').eq('hidden', false).order('created_at', { ascending: false }).limit(100)
+        const from = (q.page ?? 0) * LISTING_PAGE
+        let query = sb.from('listings').select('*').eq('hidden', false).order('created_at', { ascending: false }).range(from, from + LISTING_PAGE - 1)
         if (q.kinds?.length) query = query.in('kind', q.kinds)
+        if (q.city) query = query.eq('city', q.city) // 지역은 서버에서 거른다(받은 100건 안에서만 거르면 공고가 많을 때 지역 공고가 빠짐)
         if (q.ownerId) query = query.eq('owner_id', q.ownerId)
         if (q.country) query = query.or(`country.eq.${clean(q.country)},country.eq.`)
         for (const w of tokens(q.query ?? '')) query = query.ilike('search_text', `%${w}%`) // 낱말마다 AND(성조 무시: DB search_text)
         return query
       }
-      // 최신 100건 + 같은 조건의 채용 대상 우선 공고(베트남인·외국인 채용 또는 비자가 원문에 적힌 것) 100건 — 공고가 많아도 우선 공고가 최신 100건 밖으로 밀려 안 보이는 일이 없게. 순서는 화면(rankByEligibility)이 정한다.
-      const [{ data, error }, pri] = await Promise.all([base(), q.ownerId ? Promise.resolve({ data: [], error: null }) : base().or('attrs->eligibility->>level.in.(vietnamese,foreigner),attrs->>visa.not.is.null')])
+      // 최신 100건 + 같은 조건의 채용 대상 우선 공고(베트남인·외국인 채용, 베트남어 능력, 비자가 원문에 적힌 것) 100건 — 공고가 많아도 우선 공고가 최신 100건 밖으로 밀려 안 보이는 일이 없게. 순서는 화면(rankByEligibility)이 정한다.
+      const [{ data, error }, pri] = await Promise.all([base(), q.ownerId || (q.page ?? 0) > 0 ? Promise.resolve({ data: [], error: null }) : base().or('attrs->eligibility->>level.in.(vietnamese,foreigner),attrs->eligibility->>lang_vi.eq.true,attrs->>visa.not.is.null')])
       fail(error); fail(pri.error)
       const seen = new Set<string>(); const all = [...(data ?? []), ...(pri.data ?? [])].filter((r) => !seen.has(r.id) && !!seen.add(r.id)).map(toListing)
       return q.ownerId ? all : all.filter((l) => !isExpired(l)) // 내 글 조회는 만료된 것도(갱신하려고), 그 밖에는 만료 제외

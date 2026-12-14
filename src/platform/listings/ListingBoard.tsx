@@ -2,7 +2,10 @@ import React, { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { lazyRetry } from '../ui/lazyRetry'
 import { Icon } from '../ui/icons'
-import { useAsync, useSession } from '../data/provider'
+import { useAsync, useRepo, useSession } from '../data/provider'
+import { LISTING_PAGE } from '../data/repo'
+import type { Listing } from '../data/types'
+import { KR_REGIONS } from './regions'
 import { rankByEligibility, viewerOf } from './eligibility'
 import { EligTags } from './EligTags'
 import { useFavorites } from './useFavorites'
@@ -21,8 +24,14 @@ export default function ListingBoard({ kinds, basePath, titleKey, variant }: { k
   const { t, language } = useI18n(); const nav = useNavigate(); const [searching, setSearching] = useState(!!new URLSearchParams(window.location.search).get('q')); const fav = useFavorites(); const kindOf = useKindDef(); const kindName = (k: string) => t(kindOf(k)?.labelKey ?? k)
   const [sp] = useSearchParams(); const k0 = sp.get('kind') as ListingKind | null
   const [kind, setKind] = useState<ListingKind | ''>(k0 && kinds.includes(k0) ? k0 : ''); const [q, setQ] = useState(sp.get('q') ?? ''); const [msg, setMsg] = useState(''); const [here, setHere] = useState<Coord | null>(null); const [city, setCity] = useState(''); const [af, setAf] = useState<Record<string, string>>({})
-  const items = useAsync((r) => r.listings({ kinds: kind ? [kind] : kinds, query: q }), [kind, q, kinds.join()])
-  const all = items.data ?? []; const cities = [...new Set(all.map((l) => l.city).filter(Boolean))]
+  // 검색어·종류·지역은 서버에서 거르고(공고가 많아도 빠짐 없이), 한 쪽(100건)씩 받는다. '더보기'로 다음 쪽을 붙인다.
+  const items = useAsync((r) => r.listings({ kinds: kind ? [kind] : kinds, query: q, city: city || undefined }), [kind, q, city, kinds.join()])
+  const repo = useRepo(); const [more, setMore] = useState<{ key: string; page: number; rows: Listing[]; done: boolean }>({ key: '', page: 0, rows: [], done: false })
+  const qkey = `${kind}|${q}|${city}|${kinds.join()}`; const extra = more.key === qkey ? more : { key: qkey, page: 0, rows: [], done: false }
+  const all = [...(items.data ?? []), ...extra.rows.filter((x) => !(items.data ?? []).some((y) => y.id === x.id))]
+  const canMore = !items.loading && !extra.done && (extra.page === 0 ? (items.data?.length ?? 0) >= LISTING_PAGE : true)
+  const loadMore = () => { const page = extra.page + 1; repo.listings({ kinds: kind ? [kind] : kinds, query: q, city: city || undefined, page }).then((rows) => setMore({ key: qkey, page, rows: [...extra.rows, ...rows], done: rows.length < LISTING_PAGE }), (e) => setMsg(t(errorKey(e)))) }
+  const cities = [...new Set([...KR_REGIONS, ...all.map((l) => l.city).filter(Boolean)])]
   // 숫자 칸(급여 등)은 고르는 칸으로 거르지 않는다. 선택 칸은 화면 글자로 보인다.
   const fields = (kinds.length === 1 ? (kindOf(kinds[0])?.fields ?? []) : []).filter((f) => f.type !== 'number')
   const optLabel = (f: (typeof fields)[number], o: string) => (f.type === 'select' ? t(`${f.labelKey}.${o}`) : o)
@@ -74,6 +83,7 @@ export default function ListingBoard({ kinds, basePath, titleKey, variant }: { k
           </Link>
         </li>
       ))}</ul>
+      {canMore && <p><button type="button" className="btn btn--ghost" data-testid="listing-more" onClick={loadMore}>{t('home.more')}</button></p>}
     </section>
   )
   return (
@@ -85,9 +95,9 @@ export default function ListingBoard({ kinds, basePath, titleKey, variant }: { k
           <button type="button" className={`chip${kind === '' ? ' on' : ''}`} onClick={() => setKind('')}>{t('common.all')}</button>
           {kinds.map((k) => <button key={k} type="button" className={`chip${kind === k ? ' on' : ''}`} onClick={() => setKind(k)}>{kindName(k)}</button>)}
         </>}
-        {cities.length > 0 && <select className={`chip${city ? ' on' : ''}`} value={city} onChange={(e) => setCity(e.target.value)} aria-label={t('listing.city')}>
+        <select className={`chip${city ? ' on' : ''}`} value={city} onChange={(e) => setCity(e.target.value)} aria-label={t('listing.city')}>
           <option value="">{t('listing.city')}</option>{cities.map((c) => <option key={c} value={c}>{c}</option>)}
-        </select>}
+        </select>
         {'geolocation' in navigator && <button type="button" className={`chip${here ? ' on' : ''}`} data-testid="listing-nearby" onClick={nearby}>📍 {t('geo.nearby')}</button>}
       </div>
       {!items.loading && <p className="lb-count" data-testid="listing-count">{shown.length} {t('listing.unit')}</p>}
@@ -105,6 +115,7 @@ export default function ListingBoard({ kinds, basePath, titleKey, variant }: { k
           <button type="button" className="lfav" aria-label="favorite" onClick={() => { fav.toggle(l.id).catch((e) => setMsg(t(errorKey(e)))) }}>{fav.has(l.id) ? '♥' : '♡'}</button>
         </li>
       ))}</ul>
+      {canMore && <p><button type="button" className="btn btn--ghost" data-testid="listing-more" onClick={loadMore}>{t('home.more')}</button></p>}
     </section>
   )
 }

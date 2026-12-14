@@ -3,6 +3,7 @@ import { LocalStore, type StorageLike } from './localStore'
 import { RepoError } from './errors'
 import { createLocalRealtime } from './realtime'
 import type { ConversationData, FriendEntry, FriendStatus, ListingQuery, PersonHit, Repo, ReportRow, ThreadSummary } from './repo'
+import { LISTING_PAGE } from './repo'
 import { blobToDataUrl, resizeAvatar, shrinkImage } from './files'
 import { isListingRef, listingIdOf } from '../listings/ref'
 import type { Listing, Member } from './types'
@@ -88,7 +89,7 @@ export function createLocalRepo(storage: StorageLike, session: StorageLike | nul
     report: (k, id, r) => ok(() => s.report(k, id, r)),
 
     createListing: (i) => ok(() => { const l = s.createListing(i); if (i.imageUrl) { l.imageUrl = i.imageUrl } return l }),
-    listings: (q: ListingQuery = {}) => ok(() => s.listings(undefined, q.query ?? '').filter((l) => (!q.kinds || q.kinds.includes(l.kind)) && (!q.ownerId || l.ownerId === q.ownerId) && (!q.country || !l.country || l.country === q.country))),
+    listings: (q: ListingQuery = {}) => ok(() => s.listings(undefined, q.query ?? '').filter((l) => (!q.kinds || q.kinds.includes(l.kind)) && (!q.ownerId || l.ownerId === q.ownerId) && (!q.country || !l.country || l.country === q.country) && (!q.city || l.city === q.city)).slice((q.page ?? 0) * LISTING_PAGE, ((q.page ?? 0) + 1) * LISTING_PAGE)),
     listing: (id) => ok(() => s.listing(id)),
     hideListing: (id) => ok(() => s.hideListing(id)),
     setRecruitPeriod: (id, p) => ok(() => s.setRecruitPeriod(id, p)),

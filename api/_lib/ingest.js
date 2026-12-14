@@ -93,6 +93,7 @@ export function normalizeItem(raw) {
       // 원문 마감일 → 그 날짜, 원문이 상시라고 하면 상시 채용, 둘 다 없으면 마감일 미기재(비워 둠). 마감일이 적혀 있으면 마감일이 먼저.
       // 여러 줄을 한 번에 넣을 때 줄마다 칸이 같아야 하므로(PostgREST) 두 칸을 항상 적는다.
       expires_at: deadline || null, always_open: !deadline && readAlwaysOpen(raw, text),
+      lat: null, lng: null, // 위치 확인이 된 줄만 채운다 — 칸은 항상 있어야 묶음 등록이 거부되지 않는다(2026-12-14 운영 수집 20건 502)
       country: String(raw.country ?? 'KR').trim().slice(0, 2).toUpperCase(),
       // 수집 당시 원문(description)과 추출 결과(extracted)를 따로 남긴다 — 나중에 판독 오류가 났을 때 어느 단계인지 가릴 수 있게.
       // 수집원 종류·지원 방식(sources.js 목록), 원문 지문(raw_hash — 다시 수집됐을 때 원문이 바뀌었는지 가림)

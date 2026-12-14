@@ -58,16 +58,29 @@ export default async function handler(req, res) {
   }
   // 위치 확인 → 공개 판정: 회사·연락처(이미 필수)·급여를 읽었고 주소가 건물·번지 수준 좌표로 확인된 글만 공개, 나머지는 숨김으로 두고 이유를 남긴다(대략 위치로 대신하지 않음).
   const gkey = process.env.GOOGLE_PLACES_API_KEY
-  let published = 0
+  // 위치 확인 재사용(유료 지도 검색을 줄임): ① 같은 묶음의 같은 주소는 한 번만 ② 이미 좌표가 확인된 우리 등록물에 같은 주소 글자가 있으면 그 좌표 ③ 그래도 없을 때만 지도 검색.
+  // 같은 주소 글자 = 같은 사업장(고용24는 '주소, 회사명' 모양). 비슷한 주소·다른 지점을 합치지 않는다(대략 위치로 대신하지 않음).
+  const memo = new Map()
+  const known = async (address) => {
+    const q = await fetch(`${url}/rest/v1/listings?select=lat,lng&address=eq.${encodeURIComponent(address)}&lat=not.is.null&limit=1`, { headers: H }).catch(() => null)
+    const j = q?.ok ? await q.json().catch(() => []) : []
+    return Array.isArray(j) && j[0] && j[0].lat != null ? { lat: j[0].lat, lng: j[0].lng, from: 'reused' } : null
+  }
+  const locate = async (address) => {
+    if (!memo.has(address)) memo.set(address, (async () => (await known(address)) ?? { ...(await geocodeAddress(address, gkey)), from: 'search' })())
+    return memo.get(address)
+  }
+  let published = 0, searched = 0, reused = 0
   for (const r of fresh) {
     const why = []
     if (!r.attrs.extracted.company) why.push('no_company')
     if (!r.price) why.push('no_price')
     if (!r.address) why.push('no_address')
     else {
-      const g = await geocodeAddress(r.address, gkey)
+      const first = !memo.has(r.address); const g = await locate(r.address)
+      if (first && g.from === 'search') searched++; else reused++
       if (g.error) why.push(`location_${g.error}`)
-      else { r.lat = g.lat; r.lng = g.lng }
+      else { r.lat = g.lat; r.lng = g.lng; r.attrs.geo = first && g.from === 'search' ? 'search' : 'reused' }
     }
     // 수집원 목록에 없는 출처·허위 의심 문구는 숨김(이유를 남겨 관리자가 확인), 신뢰도는 확인된 사실만 기록
     const src = sourceDef(r.attrs.source); if (!src) why.push('unknown_source')
@@ -84,5 +97,5 @@ export default async function handler(req, res) {
     if (!ins?.ok) return res.status(502).json({ error: 'insert_failed' })
     inserted = fresh.length
   }
-  return res.status(200).json({ received: items.length, inserted, published, hidden: inserted - published, renewed, closed: closedNow, changed, skipped })
+  return res.status(200).json({ received: items.length, inserted, published, hidden: inserted - published, renewed, closed: closedNow, changed, skipped, located: { searched, reused } })
 }
