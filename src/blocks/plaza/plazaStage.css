@@ -1,0 +1,13 @@
+.pstage { position:relative; width:100%; aspect-ratio:941/672; margin:10px 0; border-radius:var(--radius); border:1px solid var(--line); background:#d9c9a3 no-repeat center bottom / 100% auto; overflow:hidden; touch-action:manipulation; cursor:pointer; user-select:none }
+.pa { position:absolute; width:0; height:0; pointer-events:none }
+.pa-in { position:absolute; left:0; bottom:0; transform:translateX(-50%) scale(var(--s,1)); transform-origin:50% 100% }
+.pa-in img { display:block; width:calc(var(--w) * var(--k,.4) * 1px); height:auto; transform:translateY(var(--b,0)) scaleX(var(--f,1)); transform-origin:50% 100%; filter:drop-shadow(0 1px 1px rgba(60,40,10,.3)) }
+.pa-ring { display:grid; place-items:center; width:30px; height:30px; border-radius:50%; background:#3a7bd5; color:#fff; font-weight:800; outline:3px solid #fff; box-shadow:0 2px 6px rgba(0,0,0,.3); transform:translateY(var(--b,0)) }
+.pa-bub { position:absolute; left:50%; bottom:100%; margin-bottom:.5em; background:#fff; color:#1d2a24; font-size:12px; font-weight:700; padding:.36em .8em; border-radius:1.1em 1.1em 1.1em .3em; white-space:nowrap; box-shadow:0 2px 6px rgba(0,0,0,.2); animation:papop 2.4s ease forwards; z-index:9; transform:translateX(-30%) }
+@keyframes papop { 0% { opacity:0; margin-bottom:0 } 12%,80% { opacity:1; margin-bottom:.5em } 100% { opacity:0 } }
+.pstage-tip { position:absolute; left:0; right:0; bottom:6px; margin:0; text-align:center; font-size:12px; color:#fff; text-shadow:0 1px 3px rgba(0,0,0,.6); pointer-events:none; z-index:2000 }
+@media (prefers-reduced-motion:reduce) { .pa-bub { animation:none } }
+/* 접속자 캐릭터가 자리에서 천천히 오가는 가벼운 움직임(각자 화면에서만, 위치 동기화 없음) */
+.pa-drift { pointer-events:auto; animation:padrift 9s ease-in-out infinite alternate }
+@keyframes padrift { 0% { transform:translate(0,0) } 33% { transform:translate(18px,-6px) } 66% { transform:translate(-12px,8px) } 100% { transform:translate(10px,4px) } }
+@media (prefers-reduced-motion:reduce) { .pa-drift { animation:none } }
