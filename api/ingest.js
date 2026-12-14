@@ -96,6 +96,7 @@ export default async function handler(req, res) {
     return memo.get(m)
   }
   let published = 0, searched = 0, reused = 0, kakao = 0, google = 0
+  const reasons = {} // 숨김 이유별 건수(단계 수집 검증 — 위치 못 찾음·지도 검색 장애·급여 없음 등을 실행 요약에서 가른다)
   for (const r of fresh) {
     const why = []
     if (!r.attrs.extracted.company) why.push('no_company')
@@ -116,6 +117,7 @@ export default async function handler(req, res) {
     r.attrs.review = why
     r.hidden = why.length > 0
     if (!r.hidden) published++
+    for (const w of why) reasons[w] = (reasons[w] ?? 0) + 1
   }
   let inserted = 0
   if (fresh.length) {
@@ -123,5 +125,5 @@ export default async function handler(req, res) {
     if (!ins?.ok) return res.status(502).json({ error: 'insert_failed' })
     inserted = fresh.length
   }
-  return res.status(200).json({ received: items.length, inserted, published, hidden: inserted - published, renewed, closed: closedNow, changed, skipped, located: { searched, reused, kakao, google } })
+  return res.status(200).json({ received: items.length, inserted, published, hidden: inserted - published, renewed, closed: closedNow, changed, skipped, hidden_reasons: reasons, located: { searched, reused, kakao, google } })
 }
