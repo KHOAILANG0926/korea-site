@@ -1,9 +1,22 @@
 // 고용24 공고 수집기(수동 실행 — 정기 자동 수집 아님). 구인인증번호를 주면 공개 상세 화면을 읽어 등록 입구 항목(JSON 배열)으로 바꾼다.
 // 원문 주소(URL)는 항목에 넣지 않는다(출처 이름 work24 + 구인인증번호만). 휴대폰·이메일은 고용24가 로그인 뒤에만 보여 주므로 읽지 않고, 공개된 채용 담당 전화만 쓴다.
 // 사용: node scripts/crawl/work24.mjs K171112612140061 [...] > scripts/crawl/items/<이름>.json
+//       node scripts/crawl/work24.mjs --discover [--pages 1] [--limit 20]   (신규 공고 탐색: 최신 등록순 목록 → 상세 → 항목. 보내기는 send.mjs가 따로)
 import { pathToFileURL } from 'node:url'
 
 const BASE = 'https://www.work24.go.kr/wk/a/b/1500/empDetailAuthView.do'
+const LIST = 'https://www.work24.go.kr/wk/a/b/1200/retriveDtlEmpSrchList.do'
+export const MAX_PAGES = 5, MAX_LIMIT = 50, PAGE_SIZE = 50, GAP_MS = 1500 // 한 번 실행 상한·요청 간격(출처 사이트에 부담 주지 않음)
+
+const SIDO = [['서울', '서울'], ['부산', '부산'], ['대구', '대구'], ['인천', '인천'], ['광주', '광주'], ['대전', '대전'], ['울산', '울산'], ['세종', '세종'], ['경기', '경기'], ['강원', '강원'],
+  ['충청북|충북', '충북'], ['충청남|충남', '충남'], ['전라북|전북', '전북'], ['전라남|전남', '전남'], ['경상북|경북', '경북'], ['경상남|경남', '경남'], ['제주', '제주']].map(([k, v]) => [new RegExp(`^(?:${k})`), v])
+
+/** 목록 화면 HTML → 고용24 직접 등록 공고의 구인인증번호(나온 순서, 중복 없음). 다른 정보제공처 공고(KJ…·KEC… 등 외부 사이트 글)는 뺀다. */
+export function listIds(html) {
+  const seen = new Set()
+  for (const m of String(html).matchAll(/wantedAuthNo=(K[A-Z0-9]{10,20})/g)) if (/^K\d{15}$/.test(m[1])) seen.add(m[1])
+  return [...seen]
+}
 
 /** 상세 화면 HTML → 줄 목록(태그·스크립트 제거) */
 export function htmlLines(html) {
@@ -37,8 +50,8 @@ export function parseWork24(lines, wantedAuthNo) {
   const opts = sel >= 0 ? lines.slice(sel + 1, close) : []
   // 선택하지 않은 방법은 바로 뒤에 '미제공'이 붙는다 → 그 둘은 뺀다
   const select = opts.filter((x, i) => x !== '미제공' && opts[i + 1] !== '미제공').join(', ')
-  const region = (/^(서울|부산|대구|인천|광주|대전|울산|세종|경기|강원|충청북도|충청남도|전라북도|전북|전라남도|경상북도|경상남도|제주)\S*/.exec(address)?.[0] ?? '')
-    .replace(/특별시|광역시|특별자치시|특별자치도/, '').replace('충청북도', '충북').replace('충청남도', '충남').replace('전라북도', '전북').replace('전라남도', '전남').replace('경상북도', '경북').replace('경상남도', '경남')
+  // 시·도 짧은 이름(서울·경기·충북 …). 목록에 없는 앞말이면 비운다(추정하지 않음).
+  const region = SIDO.find(([re]) => re.test(address))?.[1] ?? ''
   const text = [
     title, `회사명: ${company}`, `근무지: ${address}`, `임금: ${wage}`, `모집 직종: ${job}`, count && `모집 인원: ${count}`,
     `고용형태: ${after('고용 형태')}`, `근무형태: ${after('근무 형태')}`,
@@ -50,16 +63,39 @@ export function parseWork24(lines, wantedAuthNo) {
   return { source: 'work24', source_id: wantedAuthNo, kind: 'job', title, company, address, region, price: wage, job, contact: phone, deadline, text }
 }
 
+const UA = { 'user-agent': 'Mozilla/5.0 (compatible; korea-site-collector)' }
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+const num = (args, name, def, max) => { const i = args.indexOf(name); const v = i >= 0 ? Number(args[i + 1]) : def; return Number.isInteger(v) && v > 0 ? Math.min(v, max) : def }
+
+async function detail(id) {
+  const r = await fetch(`${BASE}?wantedAuthNo=${id}&infoTypeCd=VALIDATION&infoTypeGroup=tb_workinfoworknet`, { headers: UA })
+  if (!r.ok) return { error: `HTTP ${r.status}` }
+  const it = parseWork24(htmlLines(await r.text()), id)
+  return !it.title || !it.company ? { error: '제목·회사를 못 읽음(화면 구조 확인 필요)' } : { it }
+}
+
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
-  const ids = process.argv.slice(2).filter((x) => /^K[A-Z0-9]{10,20}$/.test(x))
-  if (!ids.length) { console.error('사용: node scripts/crawl/work24.mjs <구인인증번호> ...'); process.exit(2) }
+  const args = process.argv.slice(2)
   const items = []
-  for (const id of ids) {
-    const r = await fetch(`${BASE}?wantedAuthNo=${id}&infoTypeCd=VALIDATION&infoTypeGroup=tb_workinfoworknet`)
-    if (!r.ok) { console.error(`${id}: HTTP ${r.status}`); process.exit(1) }
-    const it = parseWork24(htmlLines(await r.text()), id)
-    if (!it.title || !it.company) { console.error(`${id}: 제목·회사를 못 읽음(화면 구조 확인 필요)`); process.exit(1) }
-    items.push(it)
+  if (args.includes('--discover')) {
+    // 신규 공고 탐색: 최신 등록순 목록에서 번호만 모으고 상세를 하나씩 읽는다. 한 건 실패는 기록만 하고 다음 건으로(전체를 멈추지 않음).
+    // 이미 등록된 공고는 등록 입구가 출처 번호(source_key)로 가린다(새로 만들지 않음).
+    const pages = num(args, '--pages', 1, MAX_PAGES), limit = num(args, '--limit', 20, MAX_LIMIT)
+    const ids = []
+    for (let p = 1; p <= pages && ids.length < limit; p++) {
+      const r = await fetch(`${LIST}?sortField=DATE&sortOrderBy=DESC&resultCnt=${PAGE_SIZE}&pageIndex=${p}`, { headers: UA })
+      if (!r.ok) { console.error(`목록 ${p}쪽: HTTP ${r.status}`); process.exit(1) }
+      const got = listIds(await r.text()); if (!got.length) break
+      for (const id of got) if (!ids.includes(id) && ids.length < limit) ids.push(id)
+      await sleep(GAP_MS)
+    }
+    const fail = []
+    for (const id of ids) { const d = await detail(id); if (d.it) items.push(d.it); else fail.push(`${id}: ${d.error}`); await sleep(GAP_MS) }
+    console.error(`탐색: 목록 번호 ${ids.length}건 → 항목 ${items.length}건, 읽기 실패 ${fail.length}건${fail.length ? `\n${fail.join('\n')}` : ''}`)
+  } else {
+    const ids = args.filter((x) => /^K[A-Z0-9]{10,20}$/.test(x))
+    if (!ids.length) { console.error('사용: node scripts/crawl/work24.mjs <구인인증번호> ... | --discover [--pages N] [--limit N]'); process.exit(2) }
+    for (const id of ids) { const d = await detail(id); if (!d.it) { console.error(`${id}: ${d.error}`); process.exit(1) } items.push(d.it) }
   }
   process.stdout.write(JSON.stringify(items, null, 2) + '\n')
 }

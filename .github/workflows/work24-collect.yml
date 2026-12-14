@@ -1,0 +1,62 @@
+# 고용24 신규 공고 탐색·수집(수동 실행만 — 정기 자동 수집은 대표 승인 전까지 없음, schedule 없음).
+# 최신 등록순 목록 → 상세 읽기(scripts/crawl/work24.mjs --discover, 요청 간격·건수 상한 있음) → 등록 입구(/api/ingest, scripts/crawl/send.mjs).
+# send=false(기본)면 운영에 보내지 않고 읽은 결과 요약만 남긴다. 열쇠 확보는 ingest-send와 같은 방법(값 출력 없음, 보내기 단계에만 넘김).
+name: work24-collect
+on:
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: '읽을 공고 수(1~50)'
+        required: true
+        default: '10'
+        type: string
+      send:
+        description: '운영 등록 입구로 보내기(끄면 읽기 결과만)'
+        required: true
+        default: false
+        type: boolean
+permissions:
+  contents: read
+concurrency: ingest-send
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/master'
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 고용24 탐색(읽기만)
+        env:
+          LIMIT: ${{ inputs.limit }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$LIMIT" | grep -qE '^[0-9]{1,2}$' || { echo "::error::limit은 1~50 숫자"; exit 1; }
+          node scripts/crawl/work24.mjs --discover --pages 5 --limit "$LIMIT" > "$RUNNER_TEMP/items.json" 2> "$RUNNER_TEMP/log.txt" || { cat "$RUNNER_TEMP/log.txt"; exit 1; }
+          cat "$RUNNER_TEMP/log.txt"
+          { echo "### 고용24 탐색"; echo; cat "$RUNNER_TEMP/log.txt"; echo; echo '| 번호 | 회사 | 지역 | 직종 | 임금 | 마감 |'; echo '|---|---|---|---|---|---|'
+            node -e 'for (const i of JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))) console.log(`| ${i.source_id} | ${i.company} | ${i.region} | ${i.job} | ${i.price} | ${i.deadline || "원문 글자"} |`)' "$RUNNER_TEMP/items.json"; } >> "$GITHUB_STEP_SUMMARY"
+      - name: 수집 열쇠 확보(값은 출력하지 않음)
+        if: inputs.send
+        id: key
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}   # 이 단계 한 곳에서만 쓴다
+        run: |
+          set -euo pipefail
+          [ -n "$VERCEL_TOKEN" ] || { echo "::error::VERCEL_TOKEN 없음"; exit 1; }
+          k=$(node scripts/ops/ingest-token.mjs)
+          echo "::add-mask::$k"
+          echo "key=$k" >> "$GITHUB_OUTPUT"
+      - name: 등록 입구로 보내기
+        if: inputs.send
+        env:
+          INGEST_TOKEN: ${{ steps.key.outputs.key }}
+        run: |
+          set -euo pipefail
+          out=$(node scripts/crawl/send.mjs "$RUNNER_TEMP/items.json")
+          echo "$out"
+          { echo; echo "- 등록 결과: $out"; } >> "$GITHUB_STEP_SUMMARY"
