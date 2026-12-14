@@ -15,14 +15,14 @@ const ymd = (ms: number) => { const d = new Date(ms); return `${d.getFullYear()}
 /** 'YYYY-MM-DD' → 그날 끝(현지 시각). 형식이 아니면 null. */
 export const endOfDay = (v: string) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v); return m ? new Date(+m[1], +m[2] - 1, +m[3], 23, 59, 59).getTime() : null }
 
-/** 모집 기간 표시: 마감일 / 상시 채용 / 마감일 미기재(원문·업체가 정한 그대로, 임의로 채우지 않음).
+/** 모집 기간 표시: 마감일 / 원문 마감 글자(채용시까지 등, 수집 공고) / 상시 채용 / 마감일 미기재(원문·업체가 정한 그대로, 임의로 채우지 않음).
  *  작성자는 날짜 지정(상한 없음)·상시 채용·미기재·채용 마감을 직접 정한다. 기본 기간·자동 연장 없음. */
 export function ExpiryLine({ listing, mine, onDone, testid }: { listing: Listing; mine: boolean; onDone: (msg: string) => void; testid: string }) {
   const { t, language } = useI18n(); const repo = useRepo(); const [v, setV] = useState('')
-  const l = listing; const closed = isExpired(l); const always = !l.expiresAt && !!l.alwaysOpen; const none = !l.expiresAt && !l.alwaysOpen
+  const l = listing; const closed = isExpired(l); const period = typeof l.attrs.period_text === 'string' ? l.attrs.period_text : ''; const always = !l.expiresAt && !!l.alwaysOpen; const none = !l.expiresAt && !l.alwaysOpen
   const set = (p: RecruitPeriod, done: string) => repo.setRecruitPeriod(l.id, p).then(() => onDone(t(done)), (e) => onDone(t(errorKey(e))))
   return <p className="muted" data-testid={testid}>
-    <span data-testid={`${testid}-text`}>{closed ? t('expiry.closed') : l.expiresAt ? t('expiry.until', { d: day(l.expiresAt, language) }) : always ? t('expiry.always') : t('expiry.none')}</span>
+    <span data-testid={`${testid}-text`}>{closed ? t('expiry.closed') : l.expiresAt ? t('expiry.until', { d: day(l.expiresAt, language) }) : period ? t('expiry.text', { d: period }) : always ? t('expiry.always') : t('expiry.none')}</span>
     {mine && <> <input type="date" aria-label={t('expiry.field')} data-testid="expiry-date" value={v} min={ymd(Date.now())} onChange={(e) => setV(e.target.value)} />
       <button className="btn btn--ghost" data-testid="expiry-save" disabled={!endOfDay(v)} onClick={() => { const at = endOfDay(v); if (at) void set({ expiresAt: at, alwaysOpen: false }, 'expiry.saved') }}>{t('expiry.save')}</button>
       {!always && <button className="btn btn--ghost" data-testid="expiry-open" onClick={() => void set({ expiresAt: null, alwaysOpen: true }, 'expiry.setOpen')}>{t('expiry.open')}</button>}
