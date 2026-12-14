@@ -1,8 +1,9 @@
 // 수집 데이터 → 등록물(listings) 변환. 모든 출처(페이스북·공공 API 등)가 같은 모양으로 들어와 한 곳에서 판정한다.
-// 들어오는 항목: { source, source_id, text, title?, kind?, company?, region?, price?, contact?, country?, deadline?(YYYY-MM-DD) }
+// 들어오는 항목: { source, source_id, text, title?, kind?, company?, region?, price?, contact?, country?, deadline?(YYYY-MM-DD), status?('closed' = 출처에서 마감·삭제됨) }
 // 원문 주소(URL)는 받지도 저장하지도 않는다(사용자에게 경쟁 사이트 연결 금지). 내부 확인·갱신용으로 출처 이름과 글 번호(링크 아님)는 attrs에 보존한다.
 import { createHash } from 'node:crypto'
 import { readPost } from './read.js'
+import { applyWay, sourceDef } from './sources.js'
 
 const KINDS = ['job', 'room', 'used', 'shop']
 const PHONE = /(?:\+?82[\s-]?)?0?1[0-9][\s.-]?\d{3,4}[\s.-]?\d{4}|0\d{1,2}[\s.-]?\d{3,4}[\s.-]?\d{4}|\+?84[\s.-]?\d[\d\s.-]{7,10}/
@@ -51,6 +52,8 @@ export function normalizeItem(raw) {
   if (!raw || typeof raw !== 'object') return { skip: 'bad_item' }
   const source = String(raw.source ?? '').trim().toLowerCase(); const sourceId = String(raw.source_id ?? '').trim()
   if (!/^[a-z0-9_-]{2,30}$/.test(source) || !sourceId || sourceId.length > 200) return { skip: 'bad_source' }
+  // 출처에서 마감·삭제된 글: 새로 등록하지 않고, 이미 등록된 글이면 입구가 마감 처리한다(원문 내용 검사 없이 열쇠만).
+  if (String(raw.status ?? '').trim().toLowerCase() === 'closed') return { closed: sourceKey(source, sourceId) }
   const text = String(raw.text ?? '').replace(/\r/g, '').trim()
   if (text.length < 10) return { skip: 'too_short' }
   const kind = raw.kind ?? 'job'
@@ -80,20 +83,22 @@ export function normalizeItem(raw) {
       expires_at: deadline || null, always_open: !deadline && readAlwaysOpen(raw, text),
       country: String(raw.country ?? 'KR').trim().slice(0, 2).toUpperCase(),
       // 수집 당시 원문(description)과 추출 결과(extracted)를 따로 남긴다 — 나중에 판독 오류가 났을 때 어느 단계인지 가릴 수 있게.
-      attrs: { source, source_id: sourceId, source_key: sourceKey(source, sourceId), collected_at: new Date().toISOString(), content_key: contentKey(title, `${contact}\n${text}`, company, regionText || address), extracted: { title, company, region: regionText, address, price: priceText, contact: contact.slice(0, 60) }, ...(company ? { company } : {}) },
+      // 수집원 종류·지원 방식(sources.js 목록), 원문 지문(raw_hash — 다시 수집됐을 때 원문이 바뀌었는지 가림)
+      attrs: { source, source_id: sourceId, source_key: sourceKey(source, sourceId), source_type: sourceDef(source)?.type ?? 'unknown', apply: applyWay(contact, text), raw_hash: createHash('sha256').update(text).digest('hex').slice(0, 32), collected_at: new Date().toISOString(), content_key: contentKey(title, `${contact}\n${text}`, company, regionText || address), extracted: { title, company, region: regionText, address, price: priceText, contact: contact.slice(0, 60) }, ...(company ? { company } : {}) },
     },
   }
 }
 
-/** 한 번에 받는 묶음 처리: 변환 → 묶음 안 중복 제거. 결과 = { rows, skipped: {이유: 건수} } */
+/** 한 번에 받는 묶음 처리: 변환 → 묶음 안 중복 제거. 결과 = { rows, skipped: {이유: 건수}, closed: [출처에서 마감된 글 열쇠] } */
 export function planBatch(items) {
-  const rows = []; const skipped = {}; const seen = new Set()
+  const rows = []; const skipped = {}; const seen = new Set(); const closed = []
   for (const it of items) {
     const r = normalizeItem(it)
+    if (r.closed) { if (!closed.includes(r.closed)) closed.push(r.closed); continue }
     if (r.skip) { skipped[r.skip] = (skipped[r.skip] ?? 0) + 1; continue }
     const ck = r.row.attrs.content_key
     if (seen.has(r.key) || (ck && seen.has(ck))) { skipped.duplicate_in_batch = (skipped.duplicate_in_batch ?? 0) + 1; continue }
     seen.add(r.key); if (ck) seen.add(ck); rows.push(r.row)
   }
-  return { rows, skipped }
+  return { rows, skipped, closed }
 }

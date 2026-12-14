@@ -32,7 +32,7 @@ export default function AdminPage() {
       <h2>{t('admin.listings')}</h2>
       {(listings.data ?? []).length === 0 && <p className="muted">{t('common.none')}</p>}
       <ul className="list" data-testid="admin-listings">{(listings.data ?? []).map((l) => (
-        <li key={l.id}><span>[{l.kind}] {l.title}{l.hidden && <small> ({t('admin.hidden')})</small>}</span>
+        <li key={l.id}><span>[{l.kind}] {l.title}{l.hidden && <small> ({t('admin.hidden')})</small>}{typeof l.attrs.source === 'string' && <small className="muted" data-testid="admin-ingest"> · {t('admin.source')}: {l.attrs.source}{(l.attrs.trust as { level?: string } | undefined)?.level ? ` · ${t('admin.trust')}: ${(l.attrs.trust as { level: string }).level}` : ''}{Array.isArray(l.attrs.review) && l.attrs.review.length ? ` · ${t('admin.review')}: ${(l.attrs.review as string[]).join(', ')}` : ''}</small>}</span>
           <span><button data-testid="admin-toggle" onClick={() => void repo.adminSetHidden(l.id, !l.hidden).then(refresh)}>{l.hidden ? t('admin.unhide') : t('admin.hide')}</button></span></li>
       ))}</ul>
       <h2>{t('admin.rates')}</h2>
