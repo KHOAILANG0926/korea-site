@@ -21,7 +21,7 @@ beforeEach(() => {
     if (url.includes('dapi.kakao.com')) { places.kakao++; expect(init.headers.Authorization).toBe('KakaoAK kk'); const q = /query=([^&]+)/.exec(url)![1]; expect(q).not.toMatch(/[,(]/); return { ok: true, json: async () => ({ documents: q.includes('미음국제4로') ? [{ address_type: 'ROAD_ADDR', x: '128.81', y: '35.11', address_name: q, road_address: { address_name: q } }] : q.includes('모호로') ? [{ address_type: 'ROAD', x: '127', y: '37', address_name: q }] : [] }) } }
     if (url.includes('/address_points')) {
       if (init?.method === 'POST') { const b = JSON.parse(init.body); expect(url).toContain('on_conflict=key'); if (!points.some((p) => p.key === b.key)) points.push(b); return { ok: true } }
-      places.lookups++; const k = /key=eq\.([^&]+)/.exec(url)![1]; return { ok: true, json: async () => points.filter((p) => p.key === k).slice(0, 1).map((p) => ({ lat: p.lat, lng: p.lng })) }
+      places.lookups++; const k = /key=eq\.([^&]+)/.exec(url)![1]; return { ok: true, json: async () => points.filter((p) => p.key === k).slice(0, 1).map((p) => ({ lat: p.lat, lng: p.lng, source: p.source })) }
     }
     if (init?.method === 'POST') {
       // 실제 PostgREST처럼: 묶음의 줄마다 칸 이름이 같아야 한다(다르면 400 PGRST102)
@@ -100,20 +100,24 @@ describe('수집 → 등록 → 공개 → 마감', () => {
   })
   it('우리 주소 DB: 찾은 좌표를 쌓고 기한 없이 다시 씀(공고 줄이 없어도, 오래된 좌표도) — 30일 제한 없음', async () => {
     await send([{ ...work24, deadline: '2099-12-26' }])
-    expect(points).toEqual([{ key: '부산|강서구|미음국제4로|23', lat: 35.1, lng: 128.8, source: 'google', address: work24.address ?? rows[0].address }])
+    expect(points).toHaveLength(1)
+    expect(points[0]).toMatchObject({ key: '부산|강서구|미음국제4로|23', lat: 35.1, lng: 128.8, source: 'google', address: work24.address ?? rows[0].address })
+    expect(points[0].history).toEqual([{ event: 'found', by: 'google', at: points[0].found_at, via: 'ingest' }]) // 최초 출처·찾은 시각·이력
+    expect(rows[0].attrs.geo_src).toBe('google')
     rows = [] // 공고가 지워져도(또는 다른 출처 공고여도) 주소 DB만으로 재사용
     points[0].created_at = '2020-01-01T00:00:00Z' // 오래된 좌표
     const again = { ...work24, source_id: 'geo-2', title: '같은 건물 다른 직무', text: work24.text.replace('010', '011') }
     const r = await send([again]); expect(r.body.located).toMatchObject({ searched: 0, reused: 1 }); expect(places.calls).toBe(1)
     expect(rows.at(-1).attrs.geo).toBe('reused'); expect(rows.at(-1).attrs).not.toHaveProperty('geo_at')
+    expect(rows.at(-1).attrs.geo_src).toBe('google') // 재사용해도 최초 출처는 그대로(우리 것으로 바뀌지 않음)
   })
   it('카카오 먼저: 카카오가 번지까지 찾으면 Google을 부르지 않고 카카오 좌표를 쌓음', async () => {
     vi.stubEnv('KAKAO_REST_KEY', 'kk')
     const r = await send([{ ...work24, deadline: '2099-12-26' }])
     expect(r.body.located).toEqual({ searched: 1, reused: 0, kakao: 1, google: 0 }); expect(places.kakao).toBe(1); expect(places.calls).toBe(0)
-    expect([rows[0].lat, rows[0].lng]).toEqual([35.11, 128.81]); expect(rows[0].hidden).toBe(false); expect(points[0]).toMatchObject({ source: 'kakao', lat: 35.11 })
+    expect([rows[0].lat, rows[0].lng]).toEqual([35.11, 128.81]); expect(rows[0].hidden).toBe(false); expect(points[0]).toMatchObject({ source: 'kakao', lat: 35.11 }); expect(points[0].history[0]).toMatchObject({ event: 'found', by: 'kakao' }); expect(rows[0].attrs.geo_src).toBe('kakao')
     const again = await send([{ ...work24, source_id: 'k-2', title: '같은 건물 다른 직무', text: work24.text.replace('010', '011') }])
-    expect(again.body.located).toMatchObject({ searched: 0, reused: 1 }); expect(places.kakao).toBe(1)
+    expect(again.body.located).toMatchObject({ searched: 0, reused: 1 }); expect(places.kakao).toBe(1); expect(rows.at(-1).attrs.geo_src).toBe('kakao')
   })
   it('카카오가 못 찾거나 도로·동네까지만 맞으면 Google로, 둘 다 못 찾으면 숨김(대략 위치로 대신하지 않음, DB에 쌓지 않음)', async () => {
     vi.stubEnv('KAKAO_REST_KEY', 'kk')

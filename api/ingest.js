@@ -65,11 +65,12 @@ export default async function handler(req, res) {
   const keys = { kakaoKey: process.env.KAKAO_REST_KEY, googleKey: process.env.GOOGLE_PLACES_API_KEY }
   const memo = new Map()
   const stored = async (k) => {
-    const q = await fetch(`${url}/rest/v1/address_points?select=lat,lng&key=eq.${encodeURIComponent(k)}&limit=1`, { headers: H }).catch(() => null)
+    const q = await fetch(`${url}/rest/v1/address_points?select=lat,lng,source&key=eq.${encodeURIComponent(k)}&limit=1`, { headers: H }).catch(() => null)
     const j = q?.ok ? await q.json().catch(() => []) : []
-    return Array.isArray(j) && j[0] && j[0].lat != null ? { lat: j[0].lat, lng: j[0].lng, from: 'db' } : null
+    return Array.isArray(j) && j[0] && j[0].lat != null ? { lat: j[0].lat, lng: j[0].lng, by: j[0].source, from: 'db' } : null
   }
-  const save = (k, address, g) => fetch(`${url}/rest/v1/address_points?on_conflict=key`, { method: 'POST', headers: { ...H, Prefer: 'resolution=ignore-duplicates,return=minimal' }, body: JSON.stringify({ key: k, lat: g.lat, lng: g.lng, source: g.by, address }) }).catch(() => null)
+  // 최초 출처(kakao·google)와 찾은 시각·이력을 함께 남긴다(대표 2026-12-14: 출처·확인 이력 보존). 같은 열쇠가 이미 있으면 덮어쓰지 않는다.
+  const save = (k, address, g) => { const at = new Date().toISOString(); return fetch(`${url}/rest/v1/address_points?on_conflict=key`, { method: 'POST', headers: { ...H, Prefer: 'resolution=ignore-duplicates,return=minimal' }, body: JSON.stringify({ key: k, lat: g.lat, lng: g.lng, source: g.by, found_at: at, history: [{ event: 'found', by: g.by, at, via: 'ingest' }], address }) }).catch(() => null) }
   const locate = async (address, key) => {
     const m = key ?? `@${address}`
     if (!memo.has(m)) memo.set(m, (async () => {
@@ -92,7 +93,7 @@ export default async function handler(req, res) {
       const first = !memo.has(key ?? `@${r.address}`); const g = await locate(r.address, key)
       if (first && g.from === 'search') { searched++; if (g.by === 'kakao') kakao++; if (g.by === 'google') google++ } else reused++
       if (g.error) why.push(`location_${g.error}`)
-      else { r.lat = g.lat; r.lng = g.lng; r.attrs.geo = first && g.from === 'search' ? 'search' : 'reused' }
+      else { r.lat = g.lat; r.lng = g.lng; r.attrs.geo = first && g.from === 'search' ? 'search' : 'reused'; r.attrs.geo_src = g.by } // geo_src = 좌표의 최초 출처(재사용해도 그대로)
     }
     // 수집원 목록에 없는 출처·허위 의심 문구는 숨김(이유를 남겨 관리자가 확인), 신뢰도는 확인된 사실만 기록
     const src = sourceDef(r.attrs.source); if (!src) why.push('unknown_source')

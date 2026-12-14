@@ -28,19 +28,22 @@ await add('좌표 없음', '인천 남동구 남동대로 123', null, null, { re
 await db.exec(read('20261225000000_address_points.sql'))
 await db.exec(read('20261225000000_address_points.sql')) // 다시 적용해도 오류·중복 없음
 await check()
-const pts = (await db.query(`select key, lat, source from public.address_points order by key`)).rows
-assert.deepEqual(pts, [
-  { key: '@경기도 화성시 어딘가 공단', lat: 37.1, source: 'listing' },
-  { key: '부산|강서구|미음국제4로|23', lat: 35.1, source: 'listing' }, // 같은 건물은 먼저 확인된 좌표 하나
-], '처음 채우기: 수집 입구가 확인한 좌표만, 같은 건물은 하나')
+const pts = (await db.query(`select key, lat, source, found_at::date::text d, history from public.address_points order by key`)).rows
+assert.deepEqual(pts.map(({ key, lat, source, d }) => ({ key, lat, source, d })), [
+  { key: '@경기도 화성시 어딘가 공단', lat: 37.1, source: 'google', d: '2026-12-02' },
+  { key: '부산|강서구|미음국제4로|23', lat: 35.1, source: 'google', d: '2026-12-01' }, // 같은 건물은 먼저 확인된 좌표 하나
+], '처음 채우기: 수집 입구가 확인한 좌표만, 최초 출처 google·찾은 시각 = 공고 등록 시각')
+const first = (await db.query(`select id from public.listings where title = '먼저 확인'`)).rows[0].id
+assert.deepEqual(pts[1].history.map((h) => [h.event, h.by, h.listing_id ?? null]), [['found', 'google', first], ['imported', 'migration:20261225000000_address_points', null]], '이력: Google이 찾음(근거 공고) → 주소 DB로 옮김')
 
 // 권한: 서버(service_role)만 읽기·쓰기, 회원·비회원은 못 읽음, 지우기·고치기 없음
 const as = async (role, sql) => { await db.exec(`set role ${role}`); try { return await db.query(sql) } finally { await db.exec('reset role') } }
 for (const r of ['anon', 'authenticated']) await assert.rejects(as(r, `select * from public.address_points`), /permission denied/, `${r} 읽기 차단`)
-await as('service_role', `insert into public.address_points(key, lat, lng, source, address) values ('서울|중구|세종대로|110', 37.56, 126.97, 'kakao', '서울 중구 세종대로 110') on conflict (key) do nothing`)
+await as('service_role', `insert into public.address_points(key, lat, lng, source, history, address) values ('서울|중구|세종대로|110', 37.56, 126.97, 'kakao', '[{"event":"found","by":"kakao"}]', '서울 중구 세종대로 110') on conflict (key) do nothing`)
 assert.equal((await as('service_role', `select count(*)::int n from public.address_points`)).rows[0].n, 3)
 await assert.rejects(as('service_role', `delete from public.address_points`), /permission denied/, '지우는 경로 없음')
-await assert.rejects(db.exec(`insert into public.address_points(key, lat, lng, source, address) values ('x|y|z', 1, 1, 'guess', 'a')`), /check/, '출처는 kakao·google·listing만')
+for (const src of ['listing', 'own', 'guess']) await assert.rejects(db.exec(`insert into public.address_points(key, lat, lng, source, history, address) values ('x|y|${src}', 1, 1, '${src}', '[{"event":"found"}]', 'a')`), /check/, `출처는 처음 준 곳(kakao·google)만 — '${src}' 불가`)
+await assert.rejects(db.exec(`insert into public.address_points(key, lat, lng, source, address) values ('x|y|nohist', 1, 1, 'google', 'a')`), /check/, '확인 이력 없이 넣을 수 없음')
 
 // 운영 확인 SQL은 공개가 열리면 실패한다
 await db.exec(`grant select on public.address_points to anon`)
