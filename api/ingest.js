@@ -1,14 +1,14 @@
 // 수집 데이터 등록 입구(서버 함수). 수집기(노트북·Actions)가 POST로 보낸다. 모든 수집 경로가 이 입구 하나만 쓴다.
 // 서버 환경변수(Vercel): INGEST_TOKEN(수집 전용 열쇠), INGEST_OWNER_ID(등록자로 쓸 관리자 프로필 id), SUPABASE_SERVICE_ROLE_KEY, VITE_SUPABASE_URL.
-// 들어온 글은 판독(회사·주소·급여) 후 주소가 좌표로 확인된 글만 공개하고 나머지는 숨김(hidden)+이유(attrs.review)로 등록한다(관리자 화면에서 복구=공개). 하나라도 없으면 503. 열쇠는 '등록'만 가능(읽기·삭제 경로 없음), 막고 싶으면 INGEST_TOKEN만 바꾸면 된다.
+// 들어온 글은 판독(회사·주소·급여) 후 주소가 좌표로 확인된 글만 공개하고 나머지는 숨김(hidden)+이유(attrs.review)로 등록한다(관리자 화면에서 복구=공개). 하나라도 없으면 503. 열쇠는 '등록'과 '번호 확인'(보낸 출처 번호 중 이미 등록된 번호만 답함 — 다른 칸은 주지 않음)만 가능(그 밖의 읽기·삭제 경로 없음), 막고 싶으면 INGEST_TOKEN만 바꾸면 된다.
 import { timingSafeEqual } from 'node:crypto'
-import { planBatch } from './_lib/ingest.js'
+import { planBatch, sourceKey } from './_lib/ingest.js'
 import { findCoords } from './_lib/geocode.js'
 import { siteKey } from './_lib/siteKey.js'
 import { sourceDef } from './_lib/sources.js'
 import { assessTrust } from './_lib/trust.js'
 
-const MAX_ITEMS = 50
+const MAX_ITEMS = 50, MAX_CHECK = 200
 const same = (a, b) => { const x = Buffer.from(a); const y = Buffer.from(b); return x.length === y.length && timingSafeEqual(x, y) }
 
 export default async function handler(req, res) {
@@ -18,6 +18,19 @@ export default async function handler(req, res) {
   if (!token || !owner || !key || !url) return res.status(503).json({ error: 'unavailable' })
   const given = /^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1] ?? ''
   if (!given || !same(given, token)) return res.status(401).json({ error: 'unauthorized' })
+  // 번호 확인(대량 수집, 대표 2026-12-14 「이미 수집한 공고는 건너뛰고 다음 공고를 탐색」): 수집기가 상세를 읽기 전에 이미 등록한 번호를 거른다.
+  // 같은 출처 열쇠(source_key)로만 찾고(숨김·마감 포함), 받은 번호 중 등록된 번호만 돌려준다.
+  const check = req.body?.check
+  if (check !== undefined) {
+    const src = String(check?.source ?? ''); const ids = Array.isArray(check?.ids) ? [...new Set(check.ids.map(String))] : []
+    if (!sourceDef(src) || !ids.length || ids.length > MAX_CHECK || ids.some((x) => !/^[A-Za-z0-9_-]{1,40}$/.test(x))) return res.status(400).json({ error: 'bad_request', max: MAX_CHECK })
+    const byKey = new Map(ids.map((id) => [sourceKey(src, id), id]))
+    const q = await fetch(`${url}/rest/v1/listings?select=k:attrs-%3E%3Esource_key&attrs-%3E%3Esource_key=in.(${[...byKey.keys()].join(',')})`, { headers: { apikey: key, Authorization: `Bearer ${key}` } }).catch(() => null)
+    if (!q?.ok) return res.status(502).json({ error: 'lookup_failed' })
+    const got = await q.json().catch(() => null)
+    if (!Array.isArray(got)) return res.status(502).json({ error: 'lookup_failed' })
+    return res.status(200).json({ known: [...new Set(got.map((x) => byKey.get(x.k)).filter(Boolean))] })
+  }
   const items = req.body?.items
   if (!Array.isArray(items) || items.length === 0 || items.length > MAX_ITEMS) return res.status(400).json({ error: 'bad_request', max: MAX_ITEMS })
 
