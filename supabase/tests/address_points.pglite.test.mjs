@@ -45,6 +45,11 @@ await assert.rejects(as('service_role', `delete from public.address_points`), /p
 for (const src of ['listing', 'own', 'guess']) await assert.rejects(db.exec(`insert into public.address_points(key, lat, lng, source, history, address) values ('x|y|${src}', 1, 1, '${src}', '[{"event":"found"}]', 'a')`), /check/, `출처는 처음 준 곳(kakao·google)만 — '${src}' 불가`)
 await assert.rejects(db.exec(`insert into public.address_points(key, lat, lng, source, address) values ('x|y|nohist', 1, 1, 'google', 'a')`), /check/, '확인 이력 없이 넣을 수 없음')
 
+// 운영 확인 SQL은 옮긴 공고 좌표의 출처가 google이 아니게 바뀌면 실패한다(옮겼다고 다른 출처로 분류하지 않음)
+await db.exec(`update public.address_points set source = 'kakao' where key = '부산|강서구|미음국제4로|23'`)
+await assert.rejects(check(), /옮긴 공고 좌표의 출처가 google이 아님/)
+await db.exec(`update public.address_points set source = 'google' where key = '부산|강서구|미음국제4로|23'`)
+await check()
 // 운영 확인 SQL은 공개가 열리면 실패한다
 await db.exec(`grant select on public.address_points to anon`)
 await assert.rejects(check(), /회원·비회원이 읽을 수 있음/)
