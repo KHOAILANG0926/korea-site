@@ -63,3 +63,40 @@ describe('POST /api/ingest 번호 확인', () => {
     expect((await call({ check: { source: 'work24', ids: ['K1'] } })).code).toBe(502)
   })
 })
+
+describe('위치 다시 찾기(지도 검색 장애로 숨긴 글)', () => {
+  const env = () => { vi.stubEnv('INGEST_TOKEN', 't0k'); vi.stubEnv('INGEST_OWNER_ID', 'o'); vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'k'); vi.stubEnv('VITE_SUPABASE_URL', 'https://db.test'); vi.stubEnv('GOOGLE_PLACES_API_KEY', 'g') }
+  const res = () => { const r: any = { code: 0, body: null }; r.status = (c: number) => { r.code = c; return r }; r.json = (b: unknown) => { r.body = b; return r }; return r }
+  it('장애로 숨긴 글만 골라 찾으면 좌표·공개, 못 찾음은 이유만 바꾸고, 또 장애면 그대로', async () => {
+    env()
+    const rows = [
+      { id: 'a', address: '인천 남동구 남동대로 123', attrs: { site_key: null, review: ['location_upstream_failed'] } },
+      { id: 'b', address: '인천 어딘가', attrs: { review: ['location_upstream_failed'] } },
+      { id: 'c', address: '서울 장애로 1', attrs: { review: ['location_upstream_failed', 'no_price'] } },
+    ]
+    const patches: any[] = []; let pickUrl = ''
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: any) => {
+      if (url.includes('places.googleapis.com')) {
+        const q = JSON.parse(init.body).textQuery
+        if (q.includes('장애')) return { ok: false, status: 429 }
+        return q.includes('남동대로') ? { ok: true, json: async () => ({ places: [{ location: { latitude: 37.4, longitude: 126.7 }, types: ['establishment'] }] }) } : { ok: true, json: async () => ({ places: [] }) }
+      }
+      if (url.includes('address_points')) return init?.method === 'POST' ? { ok: true } : { ok: true, json: async () => [] }
+      if (init?.method === 'PATCH') { patches.push({ url, body: JSON.parse(init.body) }); return { ok: true } }
+      pickUrl = url; return { ok: true, json: async () => rows }
+    }))
+    const r = res(); await handler({ method: 'POST', headers: { authorization: 'Bearer t0k' }, body: { retry: { limit: 10 } } } as any, r as any)
+    expect(decodeURIComponent(pickUrl)).toContain('owner_id=eq.o&hidden=is.true&lat=is.null&attrs->review=cs.["location_upstream_failed"]')
+    expect(r.body.retry).toMatchObject({ picked: 3, located: 1, published: 1, not_found: 1, still_failed: 1, google: 1, upstream: { 'google:429': 1 } }) // 장애 응답 번호(한도 초과 등)
+    expect(patches).toHaveLength(2)
+    expect(patches[0].body).toMatchObject({ lat: 37.4, lng: 126.7, hidden: false, attrs: { review: [], geo: 'search', geo_src: 'google' } })
+    expect(patches[0].url).toContain('hidden=is.true&lat=is.null') // 그사이 관리자가 바꾼 글은 건드리지 않음
+    expect(patches[1].body).toEqual({ attrs: { review: ['location_not_found'] } }); expect(patches[1].body.hidden).toBeUndefined()
+  })
+  it('진척이 없으면 멈춘다(모두 또 장애)', async () => {
+    const { retryAll } = await import('./retry.mjs')
+    const seq = [{ picked: 50, located: 10, not_found: 0, still_failed: 40 }, { picked: 50, located: 0, not_found: 0, still_failed: 50 }, { picked: 50, located: 5 }]
+    let i = 0; const t = await retryAll(async () => seq[i++])
+    expect(i).toBe(2); expect(t).toMatchObject({ picked: 100, located: 10, still_failed: 90 })
+  })
+})

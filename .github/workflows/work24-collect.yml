@@ -1,6 +1,7 @@
 # 고용24 신규 공고 수집과 기존 공고 다시 확인(수동 실행만 — 정기 자동 수집은 대표 승인 전까지 없음, schedule 없음).
 # mode=discover(신규): 등록일별 목록을 끝 쪽까지(work24.mjs --list) → 이미 등록한 번호 건너뛰기(known.mjs, 등록 입구 번호 확인) → 새 번호만 상세(--read) → 등록 입구(send.mjs).
 # mode=recheck(기존 변경·마감): 우리 사이트에 공개 중인 고용24 공고를 돌아가며 다시 읽어 출처 마감(상세 없어짐)·마감일 바뀜·원문 바뀜을 등록 입구로 보낸다(새 위치 검색 없음).
+# mode=recheck 는 이어서 지도 검색 장애로 숨긴 공고의 위치를 다시 찾는다(scripts/crawl/retry.mjs — 찾으면 공개, 못 찾음은 이유만 바꿈, 또 장애면 그대로).
 # 두 방식은 따로 돈다(동시 실행 묶음이 다름) — 신규 수집이 길어도 다시 확인이 밀리지 않는다. 신규 수집은 수동 등록(ingest-send)과 같은 묶음(동시에 새 공고를 넣지 않음).
 # send=false(기본)면 운영에 보내지 않고 읽은 결과 요약만 남긴다. 열쇠 확보는 ingest-send와 같은 방법(값 출력 없음, 보내기 단계에만 넘김).
 name: work24-collect
@@ -107,3 +108,13 @@ jobs:
           out=$(node scripts/crawl/send.mjs "$RUNNER_TEMP/items.json")
           echo "$out"
           { echo; echo "- 등록 결과: $out"; } >> "$GITHUB_STEP_SUMMARY"
+      - name: 위치 다시 찾기(지도 검색 장애로 숨긴 공고)
+        if: inputs.send && inputs.mode == 'recheck'
+        env:
+          LIMIT: ${{ inputs.limit }}
+          INGEST_TOKEN: ${{ steps.key.outputs.key }}
+        run: |
+          set -euo pipefail
+          out=$(node scripts/crawl/retry.mjs "$LIMIT")
+          echo "$out"
+          { echo; echo "- $out"; } >> "$GITHUB_STEP_SUMMARY"
