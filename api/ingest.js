@@ -4,6 +4,8 @@
 import { timingSafeEqual } from 'node:crypto'
 import { planBatch } from './_lib/ingest.js'
 import { geocodeAddress } from './_lib/geocode.js'
+import { sourceDef } from './_lib/sources.js'
+import { assessTrust } from './_lib/trust.js'
 
 const MAX_ITEMS = 50
 const same = (a, b) => { const x = Buffer.from(a); const y = Buffer.from(b); return x.length === y.length && timingSafeEqual(x, y) }
@@ -18,21 +20,32 @@ export default async function handler(req, res) {
   const items = req.body?.items
   if (!Array.isArray(items) || items.length === 0 || items.length > MAX_ITEMS) return res.status(400).json({ error: 'bad_request', max: MAX_ITEMS })
 
-  const { rows, skipped } = planBatch(items)
+  const { rows, skipped, closed } = planBatch(items)
   const H = { apikey: key, Authorization: `Bearer ${key}`, 'content-type': 'application/json' }
   // 이미 등록된 글(같은 출처·같은 글)은 다시 넣지 않는다.
   // 같은 글(출처+글 번호)과, 다른 출처의 같은 글(연락처+제목 내용 열쇠)을 함께 찾는다.
+  const found = new Map() // 이미 있는 글의 열쇠 → attrs(원문 지문 비교용)
   const look = async (field, vals) => {
     if (!vals.length) return new Set()
     const q = await fetch(`${url}/rest/v1/listings?select=attrs&attrs-%3E%3E${field}=in.(${vals.join(',')})`, { headers: H }).catch(() => null)
     if (!q?.ok) return null
-    return new Set((await q.json()).map((x) => x.attrs?.[field]))
+    const got = await q.json(); if (field === 'source_key') got.forEach((x) => found.set(x.attrs?.source_key, x.attrs))
+    return new Set(got.map((x) => x.attrs?.[field]))
   }
   const haveKey = await look('source_key', rows.map((r) => r.attrs.source_key))
   const haveContent = await look('content_key', rows.map((r) => r.attrs.content_key).filter(Boolean))
   if (!haveKey || !haveContent) return res.status(502).json({ error: 'lookup_failed' })
   const fresh = rows.filter((r) => !haveKey.has(r.attrs.source_key) && !(r.attrs.content_key && haveContent.has(r.attrs.content_key)))
   if (rows.length - fresh.length) skipped.already_registered = rows.length - fresh.length
+  // 다시 수집된 글의 원문이 처음 등록 때와 달라졌는지 센다(자동으로 덮어쓰지 않음 — 관리자 확인용 건수)
+  const changed = rows.filter((r) => found.get(r.attrs.source_key)?.raw_hash && found.get(r.attrs.source_key).raw_hash !== r.attrs.raw_hash).length
+  // 출처에서 마감·삭제된 글: 이 열쇠의 등록자 글 중 아직 마감 전인 것을 지금 마감한다(지우지 않음 — 마감 뒤에는 DB 공개 규칙이 목록에서 뺀다).
+  let closedNow = 0
+  for (const k of closed) {
+    const now = new Date().toISOString()
+    const p = await fetch(`${url}/rest/v1/listings?attrs-%3E%3Esource_key=eq.${k}&owner_id=eq.${encodeURIComponent(owner)}&or=${encodeURIComponent(`(expires_at.is.null,expires_at.gt.${now})`)}`, { method: 'PATCH', headers: { ...H, Prefer: 'return=representation' }, body: JSON.stringify({ expires_at: now, always_open: false }) }).catch(() => null)
+    if (p?.ok) closedNow += ((await p.json().catch(() => [])) ?? []).length
+  }
   // 마감일 반영: 같은 출처·같은 글이 다시 수집되면 원문에 적힌 마감일을 따른다(원문 마감일이 바뀌었거나 새로 적혔을 때만 고침).
   // 원문에 마감일도 상시 문구도 없으면 아무것도 만들지 않는다(마감일 미기재, 대표 2026-12-13). 이 열쇠의 등록자(INGEST_OWNER_ID) 글만, 칸은 expires_at·always_open. 실패해도 등록은 계속한다.
   let renewed = 0
@@ -56,6 +69,11 @@ export default async function handler(req, res) {
       if (g.error) why.push(`location_${g.error}`)
       else { r.lat = g.lat; r.lng = g.lng }
     }
+    // 수집원 목록에 없는 출처·허위 의심 문구는 숨김(이유를 남겨 관리자가 확인), 신뢰도는 확인된 사실만 기록
+    const src = sourceDef(r.attrs.source); if (!src) why.push('unknown_source')
+    const trust = assessTrust({ source: src, company: r.attrs.extracted.company, located: r.lat != null, contact: r.attrs.extracted.contact, text: r.description, deadline: !!r.expires_at })
+    why.push(...trust.suspect)
+    r.attrs.trust = { level: trust.level, signals: trust.signals, ...(trust.biz_number ? { biz_number: trust.biz_number } : {}) }
     r.attrs.review = why
     r.hidden = why.length > 0
     if (!r.hidden) published++
@@ -66,5 +84,5 @@ export default async function handler(req, res) {
     if (!ins?.ok) return res.status(502).json({ error: 'insert_failed' })
     inserted = fresh.length
   }
-  return res.status(200).json({ received: items.length, inserted, published, hidden: inserted - published, renewed, skipped })
+  return res.status(200).json({ received: items.length, inserted, published, hidden: inserted - published, renewed, closed: closedNow, changed, skipped })
 }
