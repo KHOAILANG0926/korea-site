@@ -27,7 +27,7 @@ export function parseWork24(lines, wantedAuthNo) {
   const phone = after('전화번호')
   const closeRaw = after('접수 마감일')
   const m = /(\d{4})[.\-/]\s*(\d{1,2})[.\-/]\s*(\d{1,2})/.exec(closeRaw)
-  const deadline = m ? `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}` : /채용\s*시\s*까지|상시/.test(closeRaw) ? 'always' : ''
+  const deadline = m ? `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}` : /상시/.test(closeRaw) ? 'always' : '' // '채용시까지' 등은 원문 글자 그대로(text의 접수 마감일 줄) — 등록 입구가 보존
   const s = lines.indexOf('직무내용'); const e = lines.indexOf('더보기', s)
   const duty = s >= 0 && e > s ? lines.slice(s + 1, e) : []
   const hours = (() => { const i = lines.indexOf('상세 근무시간'); const j = lines.indexOf('교대제', i); return i >= 0 && j > i ? lines.slice(i + 1, j).join('\n') : '' })()

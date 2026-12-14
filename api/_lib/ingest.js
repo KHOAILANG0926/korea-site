@@ -40,8 +40,16 @@ export function readDeadline(raw, text) {
   return ''
 }
 
+// 원문 모집 기간 글자: 날짜로 못 읽은 마감 칸('채용시까지'·'충원시까지' 등)은 상시로 바꾸지 않고 원문 글자 그대로 보존해 보여 준다.
+const PERIOD = /^\s*(?:접수\s*마감\s*일?|마감\s*(?:일|기한)|모집\s*기간|접수\s*기간|hạn\s*(?:chót\s*)?(?:nộp\s*(?:hồ\s*sơ)?|tuyển(?:\s*dụng)?))\s*[:：]\s*(.+)$/im
+/** 원문 마감 칸의 글자(날짜가 아닌 모집 조건). 없으면 ''. */
+export function readPeriodText(text) {
+  const m = PERIOD.exec(text); return m ? m[1].trim().slice(0, 40) : ''
+}
+
 // 상시 채용: 원문(또는 항목 deadline 칸 'always')이 상시라고 적은 것만. 아무 말도 없으면 '마감일 미기재'로 남긴다(상시로 추정하지 않음).
-const ALWAYS_KO = /상시\s*(?:채용|모집)|채용\s*시\s*까지|충원\s*시\s*까지/
+// '채용시까지·충원시까지'는 상시가 아니다(충원되면 끝나는 조건) — 원문 글자(period_text)로만 보존.
+const ALWAYS_KO = /상시\s*(?:채용|모집)/
 const ALWAYS_VI = /tuyển\s*(?:dụng\s*)?(?:thường\s*xuyên|liên\s*tục)/i
 export function readAlwaysOpen(raw, text) {
   return String(raw?.deadline ?? '').trim().toLowerCase() === 'always' || ALWAYS_KO.test(text) || ALWAYS_VI.test(text)
@@ -72,6 +80,7 @@ export function normalizeItem(raw) {
   const regionText = String(raw.region ?? '').trim().slice(0, 60)
   const jobText = String(raw.job ?? '').trim().slice(0, 80) || read.job
   const deadline = readDeadline(raw, text)
+  const periodText = deadline ? '' : readPeriodText(text)
   if (deadline && Date.parse(deadline) <= Date.now()) return { skip: 'expired' } // 이미 마감된 공고는 등록하지 않는다
   return {
     key: sourceKey(source, sourceId),
@@ -85,7 +94,7 @@ export function normalizeItem(raw) {
       country: String(raw.country ?? 'KR').trim().slice(0, 2).toUpperCase(),
       // 수집 당시 원문(description)과 추출 결과(extracted)를 따로 남긴다 — 나중에 판독 오류가 났을 때 어느 단계인지 가릴 수 있게.
       // 수집원 종류·지원 방식(sources.js 목록), 원문 지문(raw_hash — 다시 수집됐을 때 원문이 바뀌었는지 가림)
-      attrs: { source, source_id: sourceId, source_key: sourceKey(source, sourceId), source_type: sourceDef(source)?.type ?? 'unknown', apply: applyWay(contact, text), raw_hash: createHash('sha256').update(text).digest('hex').slice(0, 32), collected_at: new Date().toISOString(), content_key: contentKey(title, `${contact}\n${text}`, company, regionText || address), extracted: { title, company, region: regionText, address, price: priceText, job: jobText, contact: contact.slice(0, 60) }, ...(company ? { company } : {}) },
+      attrs: { source, source_id: sourceId, source_key: sourceKey(source, sourceId), source_type: sourceDef(source)?.type ?? 'unknown', apply: applyWay(contact, text), raw_hash: createHash('sha256').update(text).digest('hex').slice(0, 32), collected_at: new Date().toISOString(), content_key: contentKey(title, `${contact}\n${text}`, company, regionText || address), extracted: { title, company, region: regionText, address, price: priceText, job: jobText, contact: contact.slice(0, 60) }, ...(company ? { company } : {}), ...(periodText ? { period_text: periodText } : {}) },
     },
   }
 }
