@@ -1,6 +1,7 @@
 // 화면과 저장소 사이의 유일한 통로. 구현은 둘: LocalRepo(브라우저, 시험용) / SupabaseRepo(전용 DB).
 // 서비스(blocks/*)는 Supabase·localStorage를 직접 만지지 않고 이 인터페이스만 쓴다(자동 검사로 강제).
 import type { Realtime } from './realtime'
+import type { IntentSchemaKind, SearchIntent } from '../search/intent'
 import type { Application, ApplicationStatus, Character, ExchangeRate, Gender, Listing, ListingKind, Member, Message, MessageKind, Notice, RecruitPeriod, Thread } from './types'
 
 export interface AuthUser { id: string; email: string | null }
@@ -138,6 +139,8 @@ export interface TranslateRepo {
   translate?(text: string, to: string, messageId?: string): Promise<string>
   /** 등록물 제목·설명 번역(서버가 DB의 글을 읽어 번역하고, 같은 글은 저장된 번역을 다시 쓴다) */
   translateListing?(listingId: string, to: string): Promise<{ title: string; desc: string }>
+  /** 메인 AI 검색: 검색어를 찾을 조건으로 바꾼다(서버 연결 모드에서만. 한도·장애면 RepoError — 화면은 기본 검색만 보인다) */
+  searchIntent?(q: string, schema: IntentSchemaKind[]): Promise<SearchIntent>
 }
 /** 환율(급여 동 환산용). 누구나 읽는다(서버가 하루 한 번 저장). */
 export interface RateRepo {

@@ -3,6 +3,7 @@
 import { lazyRetry } from '../ui/lazyRetry'
 import type { BlockDef, BlockKind } from '../blocks'
 import type { TextKey } from '../i18n'
+import { fold } from '../data/searchText'
 import './wageMessages'
 
 const Board = lazyRetry(() => import('./ListingBoard'))
@@ -26,7 +27,13 @@ export function listingService(def: ListingServiceDef): BlockDef {
   return {
     ...rest, kinds,
     post: def.post ?? { to: `/${def.path}/new`, icon: def.icon, labelKey: kinds[0].labelKey, order: 100 },
-    search: async (repo, q) => (await repo.listings({ kinds: ids, query: q })).map((l) => ({ id: l.id, title: l.title, subtitle: l.city, to: `/${def.path}/${l.id}` })),
+    // 추가 조건(AI 검색): 종류는 DB에서, 지역(글자 포함)·선택 칸(값 일치)은 받은 목록에서 거른다
+    search: async (repo, q, o) => {
+      const ks = o?.kinds?.length ? ids.filter((i) => o.kinds!.includes(i)) : ids; const city = (o?.city ?? []).map(fold); const attrs = Object.entries(o?.attrs ?? {})
+      return (await repo.listings({ kinds: ks, query: q }))
+        .filter((l) => (!city.length || city.some((c) => fold(l.city ?? '').includes(c))) && attrs.every(([k, v]) => String(l.attrs?.[k] ?? '') === v))
+        .map((l) => ({ id: l.id, title: l.title, subtitle: l.city, to: `/${def.path}/${l.id}` }))
+    },
     routes: [
       { path: '', element: <Board kinds={ids} basePath={def.path} titleKey={titleKey} variant={variant} /> },
       { path: 'new', element: <Form kinds={ids} basePath={def.path} /> },

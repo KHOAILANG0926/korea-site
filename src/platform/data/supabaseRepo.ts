@@ -1,5 +1,6 @@
 // 전용 Supabase 프로젝트 저장소. 쓰기 권한은 DB의 RLS가 정한다(supabase/migrations). 여기서는 호출만 한다.
 import { pollWhileBusy } from './translateWait'
+import type { SearchIntent } from '../search/intent'
 import { createSupabaseRealtime } from './realtime'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { RepoError, type RepoErrorCode } from './errors'
@@ -369,6 +370,19 @@ export function createSupabaseRepo(rawUrl: string, rawKey: string): Repo {
         if (r?.status === 503) throw new RepoError('unsupported', (await r.json().catch(() => null))?.error === 'budget_exhausted' ? 'budget_exhausted' : undefined); if (r?.status === 401) throw new RepoError('not_signed_in'); if (r?.status === 404) throw new RepoError('not_found')
         const j = r?.ok ? await r.json().catch(() => null) : null; if (typeof j?.title !== 'string' || typeof j?.desc !== 'string') throw new RepoError('unknown')
         return { busy: false, value: { title: j.title as string, desc: j.desc as string } }
+      })
+      if (out) return out
+      throw new RepoError('unknown')
+    },
+    async searchIntent(q, schema) {
+      const { data } = await sb.auth.getSession(); const token = data.session?.access_token // 비회원도 쓴다(토큰은 있을 때만 보냄)
+      const out = await pollWhileBusy(async () => { // 같은 검색어를 누가 묻는 중(409)이면 AI를 다시 부르지 않고 저장 결과를 기다린다
+        const r = await fetch('/api/search-intent', { method: 'POST', headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify({ q, schema }) }).catch(() => null)
+        if (r?.status === 409) return { busy: true, value: null }
+        if (r?.status === 429) throw new RepoError('rate_limited')
+        if (r?.status === 503) throw new RepoError('unsupported', (await r.json().catch(() => null))?.error === 'budget_exhausted' ? 'budget_exhausted' : undefined)
+        const j = r?.ok ? await r.json().catch(() => null) : null; if (!j?.intent || !Array.isArray(j.intent.kinds)) throw new RepoError('unknown')
+        return { busy: false, value: j.intent as SearchIntent }
       })
       if (out) return out
       throw new RepoError('unknown')

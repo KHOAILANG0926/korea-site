@@ -49,7 +49,11 @@ try {
   await B.getByTestId('tab-me').click(); ok('하단 내 정보', B.url().endsWith('/me'))
   // 검색 → 서비스 → 상세
   await B.goto(base + '/'); await B.getByTestId('home-search').fill('Incheon'); await B.getByTestId('home-search').press('Enter')
-  ok('통합 검색에 결과', await seen(B, 'search-hit')); await B.getByTestId('search-hit').first().click()
+  ok('메인 검색창에 사진 검색 버튼 없음(대표 2026-12-14)', (await B.getByTestId('home-photo').count()) === 0); ok('통합 검색에 결과', await seen(B, 'search-hit')); await B.getByTestId('search-hit').first().click()
+  // 문장형 검색어: AI 조건을 쓸 수 없는 모드(시험 저장소)에서도 기본 검색 결과가 그대로 보인다
+  await B.goto(base + '/search?q=' + encodeURIComponent('Incheon kho hang nhà máy?')); await B.waitForTimeout(500); ok('문장형 검색어도 화면이 깨지지 않음(AI 없으면 기본 검색)', (await B.getByTestId('search-empty').count()) + (await B.getByTestId('search-hit').count()) > 0 && (await B.getByTestId('search-intent').count()) === 0)
+  await B.goto(base + '/jobs?q=kho%20hang'); ok('검색 결과 더보기 주소(?q=)로 목록이 그 검색어로 열림', await seen(B, 'listing') && (await B.getByTestId('listing-search').first().inputValue()) === 'kho hang')
+  await B.goto(base + '/'); await B.getByTestId('home-search').fill('Incheon'); await B.getByTestId('home-search').press('Enter'); await seen(B, 'search-hit'); await B.getByTestId('search-hit').first().click()
   ok('결과 → 상세', await seen(B, 'listing-detail'))
   // 간편 지원 → 채용 관리(작성자 확인·합격) → 지원 현황(지원자)에 결과, 게시 마감 표시
   const detailUrl = B.url(); ok('마감일 없이 등록한 공고는 마감일 미기재(상시로 바꾸지 않음)', (await B.getByTestId('detail-expiry-text').innerText().catch(() => '')).includes('미기재'))
