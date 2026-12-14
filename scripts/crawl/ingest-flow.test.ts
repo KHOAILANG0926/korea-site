@@ -23,7 +23,7 @@ beforeEach(() => {
       if (body.some((o: object) => keys(o) !== keys(body[0]))) return { ok: false, status: 400 }
       rows.push(...body); return { ok: true }
     }
-    if (url.includes('select=lat,lng')) { places.lookups++; const a = /address=eq\.([^&]+)/.exec(url)![1]; return { ok: true, json: async () => rows.filter((r) => r.address === a && r.lat != null).slice(0, 1).map((r) => ({ lat: r.lat, lng: r.lng })) } }
+    if (url.includes('select=lat,lng')) { places.lookups++; const k = /site_key=eq\.([^&]+)/.exec(url)?.[1], a = /address=eq\.([^&]+)/.exec(url)?.[1]; return { ok: true, json: async () => rows.filter((r) => (k ? r.attrs?.site_key === k : r.address === a) && r.lat != null).slice(0, 1).map((r) => ({ lat: r.lat, lng: r.lng })) } }
     if (init?.method === 'PATCH') {
       const k = /source_key=eq\.(\w+)/.exec(url)![1]; const body = JSON.parse(init.body)
       const neq = /expires_at\.neq\.([^),]+)/.exec(url)?.[1]; const gt = /expires_at\.gt\.([^),]+)/.exec(url)?.[1]
@@ -84,5 +84,13 @@ describe('수집 → 등록 → 공개 → 마감', () => {
     const r2 = await send([b]); expect(r2.body.located).toEqual({ searched: 0, reused: 1 }); expect(places.calls).toBe(1)
     const last = rows.at(-1); expect([last.lat, last.lng]).toEqual([rows[0].lat, rows[0].lng]); expect(last.attrs.geo).toBe('reused'); expect(rows[0].attrs.geo).toBe('search')
   })
+  it('같은 건물(도로명+건물번호)은 호수·층·괄호가 달라도 다시 검색하지 않음, 다른 건물번호는 따로 검색', async () => {
+    const r1 = await send([{ ...work24, deadline: '2099-12-26' }]); expect(r1.body.located).toEqual({ searched: 1, reused: 0 })
+    expect(rows[0].attrs.site_key).toBe('부산|강서구|미음국제4로|23')
+    const same = { ...work24, source_id: 'bld-2', title: '같은 건물 2층 다른 회사', address: '부산광역시 강서구 미음국제4로 23, 2층 201호 (미음동)', text: work24.text.replace('010', '011') }
+    const r2 = await send([same]); expect(r2.body.located).toEqual({ searched: 0, reused: 1 }); expect(places.calls).toBe(1)
+    expect([rows.at(-1).lat, rows.at(-1).lng]).toEqual([rows[0].lat, rows[0].lng])
+    const other = { ...work24, source_id: 'bld-3', title: '옆 건물', address: '부산광역시 강서구 미음국제4로 25', text: work24.text.replace('010', '012') }
+    const r3 = await send([other]); expect(r3.body.located).toEqual({ searched: 1, reused: 0 }); expect(places.calls).toBe(2)
+  })
 })
-

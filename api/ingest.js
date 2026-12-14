@@ -4,6 +4,7 @@
 import { timingSafeEqual } from 'node:crypto'
 import { planBatch } from './_lib/ingest.js'
 import { geocodeAddress } from './_lib/geocode.js'
+import { siteKey } from './_lib/siteKey.js'
 import { sourceDef } from './_lib/sources.js'
 import { assessTrust } from './_lib/trust.js'
 
@@ -58,17 +59,20 @@ export default async function handler(req, res) {
   }
   // 위치 확인 → 공개 판정: 회사·연락처(이미 필수)·급여를 읽었고 주소가 건물·번지 수준 좌표로 확인된 글만 공개, 나머지는 숨김으로 두고 이유를 남긴다(대략 위치로 대신하지 않음).
   const gkey = process.env.GOOGLE_PLACES_API_KEY
-  // 위치 확인 재사용(유료 지도 검색을 줄임): ① 같은 묶음의 같은 주소는 한 번만 ② 이미 좌표가 확인된 우리 등록물에 같은 주소 글자가 있으면 그 좌표 ③ 그래도 없을 때만 지도 검색.
-  // 같은 주소 글자 = 같은 사업장(고용24는 '주소, 회사명' 모양). 비슷한 주소·다른 지점을 합치지 않는다(대략 위치로 대신하지 않음).
+  // 위치 확인 재사용(유료 지도 검색을 줄임): ① 같은 묶음의 같은 사업장은 한 번만 ② 이미 좌표가 확인된 우리 등록물이 같은 사업장이면 그 좌표 ③ 그래도 없을 때만 지도 검색.
+  // 같은 사업장 = 같은 도로명주소 건물(시·도+시·군·구+도로명+건물번호, siteKey — 동·호수·층·괄호·회사 이름 차이는 같은 건물). 도로명주소 모양이 아니면 주소 글자가 완전히 같을 때만.
+  // 비슷한 주소·다른 건물은 합치지 않는다(대략 위치로 대신하지 않음).
   const memo = new Map()
-  const known = async (address) => {
-    const q = await fetch(`${url}/rest/v1/listings?select=lat,lng&address=eq.${encodeURIComponent(address)}&lat=not.is.null&limit=1`, { headers: H }).catch(() => null)
+  const lookup = async (filter) => {
+    const q = await fetch(`${url}/rest/v1/listings?select=lat,lng&${filter}&lat=not.is.null&limit=1`, { headers: H }).catch(() => null)
     const j = q?.ok ? await q.json().catch(() => []) : []
     return Array.isArray(j) && j[0] && j[0].lat != null ? { lat: j[0].lat, lng: j[0].lng, from: 'reused' } : null
   }
-  const locate = async (address) => {
-    if (!memo.has(address)) memo.set(address, (async () => (await known(address)) ?? { ...(await geocodeAddress(address, gkey)), from: 'search' })())
-    return memo.get(address)
+  const known = async (address, key) => (key ? await lookup(`attrs-%3E%3Esite_key=eq.${encodeURIComponent(key)}`) : null) ?? await lookup(`address=eq.${encodeURIComponent(address)}`)
+  const locate = async (address, key) => {
+    const m = key ?? `@${address}`
+    if (!memo.has(m)) memo.set(m, (async () => (await known(address, key)) ?? { ...(await geocodeAddress(address, gkey)), from: 'search' })())
+    return memo.get(m)
   }
   let published = 0, searched = 0, reused = 0
   for (const r of fresh) {
@@ -77,7 +81,8 @@ export default async function handler(req, res) {
     if (!r.price) why.push('no_price')
     if (!r.address) why.push('no_address')
     else {
-      const first = !memo.has(r.address); const g = await locate(r.address)
+      const key = siteKey(r.address); if (key) r.attrs.site_key = key
+      const first = !memo.has(key ?? `@${r.address}`); const g = await locate(r.address, key)
       if (first && g.from === 'search') searched++; else reused++
       if (g.error) why.push(`location_${g.error}`)
       else { r.lat = g.lat; r.lng = g.lng; r.attrs.geo = first && g.from === 'search' ? 'search' : 'reused' }
