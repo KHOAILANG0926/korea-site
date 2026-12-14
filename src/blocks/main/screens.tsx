@@ -123,12 +123,13 @@ export function Search() {
   const [edited, setEdited] = useState<{ q: string; intent: SearchIntent } | null>(null)
   const asked = edited?.q === q ? edited.intent : ai.data?.intent ?? null
   const smart = useAsync((repo) => (asked ? searchByIntent(blocks, repo, asked) : Promise.resolve(null)), [JSON.stringify(asked), blocks.length])
-  // 검색어를 빼고 찾은 결과면 칩도 검색어 없이(실제로 쓴 조건만 보인다)
-  const intent = asked && smart.data?.termDropped ? { ...asked, terms: {} } : asked
-  const useSmart = !!smart.data && smart.data.sections.length > 0
+  const intent = asked
+  // AI 조건 결과가 있으면 그것, 없으면 기본 검색(검색어 낱말이 모두 든 글 — 조건을 빼지 않은 결과) 그대로. 둘 다 0건이면 0건과 조건 칩을 보이고,
+  // 조건을 스스로 빼서 넓히지 않는다(대표 2026-12-14) — 사람이 칩을 지울 때만 넓어진다.
+  const useSmart = !!intent && !isEmptyIntent(intent) && !!smart.data && (smart.data.sections.length > 0 || baseHits === 0)
   const res = useSmart ? smart.data! : base.data
   const sections = res?.sections ?? []
-  const loading = base.loading || (ai.loading && baseHits === 0)
+  const loading = base.loading || (ai.loading && baseHits === 0) || (!!intent && smart.loading && baseHits === 0)
   const label = (c: IntentChip) => (c.type === 'kind' ? t(blocks.flatMap((b) => b.kinds ?? []).find((k) => k.id === c.value)?.labelKey ?? c.value) : c.type === 'attr' ? t(`${blocks.flatMap((b) => b.kinds ?? []).flatMap((k) => k.fields ?? []).find((f) => f.key === c.key)?.labelKey ?? c.key}.${c.value}`) : c.value)
   const more = (b: (typeof sections)[number]['block']) => { if (!b.kinds?.length) return null; const term = intent ? (intent.terms[language as IntentLang] || termsOf(intent)[0] || '') : q; const kind = intent?.kinds.find((k) => b.kinds!.some((x) => x.id === k)); const s = new URLSearchParams(); if (term) s.set('q', term); if (kind && b.kinds.length > 1) s.set('kind', kind); return `/${b.path}${s.toString() ? `?${s}` : ''}` }
   return (
