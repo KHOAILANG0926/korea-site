@@ -18,7 +18,7 @@ describe('공개 중인 고용24 공고 다시 확인', () => {
     expect(recheckItems([{ id: 'K1', gone: true }, { id: 'K2', gone: true }, { id: 'K3', it: {} }, { id: 'K4', it: {} }]).items).toHaveLength(4) // 절반은 그대로 진행
   })
   it('공개 조회 주소: 고용24 공고 번호만 읽고, 한 번에 n건을 실행 시각마다 돌아가며 고른다', () => {
-    expect(openIdsUrl('https://p.supabase.co/\n')).toBe('https://p.supabase.co/rest/v1/listings?select=sid:attrs-%3E%3Esource_id&attrs-%3E%3Esource=eq.work24&kind=eq.job&order=created_at.asc&limit=1000')
+    expect(openIdsUrl('https://p.supabase.co/\n')).toBe('https://p.supabase.co/rest/v1/listings?select=sid:attrs-%3E%3Esource_id&attrs-%3E%3Esource=eq.work24&kind=eq.job&order=id.asc&limit=1000')
     const ids = ['K1000000000A', 'K1000000000B', 'K1000000000C', 'K1000000000D', 'K1000000000E', 'bad', 'K1000000000A']
     expect(pickRotating(ids, 2, 0)).toEqual(['K1000000000A', 'K1000000000B'])
     expect(pickRotating(ids, 2, 1)).toEqual(['K1000000000C', 'K1000000000D'])
