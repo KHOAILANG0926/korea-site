@@ -18,7 +18,9 @@ export interface ChatFile { path: string; name: string; size: number; mime: stri
 export interface ConversationData { thread: Thread; members: Member[]; messages: Message[]; reads: Record<string, number> }
 export interface ReportRow { id: string; reporterId: string; targetKind: string; targetId: string; reason: string; status: string; createdAt: number }
 export interface ProfilePatch { nickname?: string; country?: string; language?: string; nationality?: string; phone?: string; avatarUrl?: string | null; /** true면 지금 약관에 동의한 것으로 기록 */ acceptTerms?: boolean; marketingOptIn?: boolean; bio?: string; seeker?: Member['seeker']; business?: Member['business'] }
-export interface ListingQuery { kinds?: ListingKind[]; query?: string; ownerId?: string; /** 지정하면 그 나라 등록물과 나라 미지정 등록물만 */ country?: string }
+export interface ListingQuery { kinds?: ListingKind[]; query?: string; ownerId?: string; /** 지정하면 그 나라 등록물과 나라 미지정 등록물만 */ country?: string; /** 지역(시·도) 이름이 같은 것만 — 서버에서 거른다 */ city?: string; /** 쪽 번호(0부터, 한 쪽 LISTING_PAGE건). 0쪽에만 채용 대상 우선 공고를 더한다 */ page?: number }
+/** 목록 한 쪽 건수 */
+export const LISTING_PAGE = 100
 export interface NewListing { kind: ListingKind; title: string; desc: string; price: string; city: string; country?: string; attrs?: Record<string, unknown>; imageUrl?: string | null; address?: string; lat?: number | null; lng?: number | null; /** 모집 마감 시각(업체가 정함, 기본 기간·상한 없음) */ expiresAt?: number | null; /** 상시 채용(마감일과 함께 쓸 수 없음). 둘 다 없으면 마감일 미기재 */ alwaysOpen?: boolean }
 export interface PeopleQuery { name?: string; gender?: Gender | ''; city?: string }
 

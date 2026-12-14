@@ -48,7 +48,7 @@ describe('POST /api/ingest 전체 흐름', () => {
     const r = res(); await handler(req([{ source: 'facebook', source_id: 'a', text: text('인천 남동구 남동대로 123') }, { source: 'facebook', source_id: 'b', text: text('인천 어딘가') }]) as any, r as any)
     expect(r.body).toMatchObject({ inserted: 2, published: 1, hidden: 1 })
     expect(stored[0].hidden).toBe(false); expect(stored[0].lat).toBe(37.4); expect(stored[0].price).toBe('월급 250만원'); expect(stored[0].attrs.extracted.company).toBe('가나다산업')
-    expect(stored[1].hidden).toBe(true); expect(stored[1].lat).toBeUndefined(); expect(stored[1].attrs.review).toEqual(['location_not_found'])
+    expect(stored[1].hidden).toBe(true); expect(stored[1].lat).toBeNull() // 좌표 없음 = null(칸은 항상 있음 — 묶음 등록 칸 구성 통일); expect(stored[1].attrs.review).toEqual(['location_not_found'])
   })
   it('열쇠가 틀리면 401, 설정이 없으면 503', async () => {
     vi.stubEnv('INGEST_TOKEN', 't0k'); vi.stubEnv('INGEST_OWNER_ID', 'o'); vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'k'); vi.stubEnv('VITE_SUPABASE_URL', 'https://db.test')

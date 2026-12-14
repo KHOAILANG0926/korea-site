@@ -163,7 +163,7 @@ label { display:block; margin:8px 0; font-size:14px } label input,label select {
 .jb-co { color:var(--muted); font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
 .jb-title { font-size:15px; line-height:1.35; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden }
 .jb-loc { color:var(--muted); font-size:13px; margin-top:auto }
-.elig { display:flex; flex-wrap:wrap; gap:4px; margin:2px 0 } .elig-tag { font-size:12px; line-height:18px; padding:0 6px; border-radius:9px; background:#e8f5e9; color:#1b5e20 } .elig-tag--vietnamese { background:#fff3e0; color:#bf360c; font-weight:700 } .elig-tag--koreanOnly { background:#eceff1; color:#455a64 } .jb-pay { font-style:normal; color:#d84315; font-weight:700; font-size:14px }
+.elig { display:flex; flex-wrap:wrap; gap:4px; margin:2px 0 } .elig-tag { font-size:12px; line-height:18px; padding:0 6px; border-radius:9px; background:#e8f5e9; color:#1b5e20 } .elig-tag--vietnamese { background:#fff3e0; color:#bf360c; font-weight:700 } .elig-tag--langVi { background:#fff8e1; color:#e65100 } .elig-tag--koreanOnly { background:#eceff1; color:#455a64 } .jb-pay { font-style:normal; color:#d84315; font-weight:700; font-size:14px }
 .jb-star { position:absolute; top:6px; right:6px; z-index:1; background:transparent; color:var(--muted); font-size:20px; padding:2px 6px }
 
 /* ===== 메신저 틀(확정 시안 v2): 대화 화면은 자체 머리를 쓰고 화면 높이를 꽉 채운다. 통화는 어두운 전체 화면 ===== */

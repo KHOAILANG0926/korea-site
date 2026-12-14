@@ -59,13 +59,13 @@ describe('고용24 신규 공고 탐색', () => {
 describe('고용24 → 채용 대상 조건(등록 입구 공통 판독)', () => {
   it('고용허가제 칸이 있는 실제 공고 → 외국인 채용(고용허가제), 근거는 원문 줄 그대로', () => {
     const r = normalizeItem(parseWork24(lines, 'K171112612140061')) as any
-    expect(r.row.attrs.eligibility).toEqual({ level: 'foreigner', visas: [], eps: true, evidence: ['고용허가제: 내국인 구인 노력 기간 이후 고용허가제 대상 외국인 채용 예정'] })
+    expect(r.row.attrs.eligibility).toEqual({ level: 'foreigner', visas: [], eps: true, lang_vi: false, evidence: ['고용허가제: 내국인 구인 노력 기간 이후 고용허가제 대상 외국인 채용 예정'] })
     expect(r.row.attrs.visa).toBeUndefined() // 원문에 비자 이름이 없으면 비자 칸을 채우지 않음
   })
   it('외국어 능력·우대조건 칸(이 공고 표의 칸만)을 원문에 넣어 판독', () => {
     const ln = lines.map((l, i, a) => (a[i - 1] === '외국어 능력' && i > a.lastIndexOf('외국어 능력') - 1 ? '베트남어' : l))
     const it = parseWork24(ln, 'X'); expect(it.text).toContain('외국어 능력: 베트남어')
-    expect((normalizeItem(it) as any).row.attrs.eligibility.level).toBe('vietnamese')
+    expect((normalizeItem(it) as any).row.attrs.eligibility).toMatchObject({ level: 'foreigner', lang_vi: true }) // 베트남어 능력 ≠ 베트남인 채용(이 공고는 고용허가제라 외국인)
   })
   it('비자가 적히면 기존 비자 칸(검색 고르기 칸)에도 같은 값', () => {
     const r = normalizeItem({ source: 'facebook', source_id: 'v1', company: '가나다', text: '포장 직원\nE-9, H-2 비자 가능\n010-1234-5678' }) as any

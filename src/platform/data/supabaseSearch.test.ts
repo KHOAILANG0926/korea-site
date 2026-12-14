@@ -26,9 +26,21 @@ describe('서버 모드 등록물 검색 요청', () => {
     const got = await createSupabaseRepo('https://x.supabase.co', 'k').listings({ kinds: ['job'], query: '포장' })
     expect(got.map((l) => l.id)).toEqual(['a', 'b', 'c'])
     const pri = new URL(urls.find((x) => x.includes('or='))!)
-    expect(pri.searchParams.get('or')).toBe('(attrs->eligibility->>level.in.(vietnamese,foreigner),attrs->>visa.not.is.null)')
+    expect(pri.searchParams.get('or')).toBe('(attrs->eligibility->>level.in.(vietnamese,foreigner),attrs->eligibility->>lang_vi.eq.true,attrs->>visa.not.is.null)')
     expect(pri.searchParams.getAll('search_text')).toEqual(['ilike.%포장%']); expect(pri.searchParams.get('kind')).toBe('in.(job)') // 사용자 조건은 우선 공고에도 그대로
     urls.length = 0; await createSupabaseRepo('https://x.supabase.co', 'k').listings({ ownerId: 'o' })
     expect(urls.filter((x) => x.includes('/rest/v1/listings')).length).toBe(1)
   })
+  it('지역·쪽 번호는 서버에서: city=eq, 쪽마다 100건 범위, 다음 쪽에는 우선 공고 조회를 다시 하지 않는다', async () => {
+    const reqs: { u: string; h: Record<string, string> }[] = []
+    vi.stubGlobal('fetch', vi.fn(async (u: string, init?: { headers?: Record<string, string> | Headers }) => { const h = init?.headers instanceof Headers ? Object.fromEntries(init.headers.entries()) : (init?.headers ?? {}); reqs.push({ u: String(u), h: h as Record<string, string> }); return new Response('[]', { status: 200, headers: { 'content-type': 'application/json' } }) }))
+    const repo = createSupabaseRepo('https://x.supabase.co', 'k')
+    await repo.listings({ kinds: ['job'], city: '부산' })
+    const first = reqs.filter((r) => r.u.includes('/rest/v1/listings')); expect(first).toHaveLength(2)
+    for (const r of first) { const u = new URL(r.u); expect(u.searchParams.get('city')).toBe('eq.부산'); expect(u.searchParams.get('offset') ?? '0').toBe('0'); expect(u.searchParams.get('limit')).toBe('100') }
+    reqs.length = 0; await repo.listings({ kinds: ['job'], city: '부산', page: 2 })
+    const next = reqs.filter((r) => r.u.includes('/rest/v1/listings')); expect(next).toHaveLength(1)
+    const u = new URL(next[0].u); expect(u.searchParams.get('offset')).toBe('200'); expect(u.searchParams.get('limit')).toBe('100'); expect(u.searchParams.get('or')).toBeNull()
+  })
 })
+

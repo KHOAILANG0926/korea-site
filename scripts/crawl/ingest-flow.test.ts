@@ -9,14 +9,21 @@ const send = async (items: unknown[]) => { const r = res(); await handler({ meth
 const work24 = JSON.parse(readFileSync(new URL('./items/work24-k130232612120001.json', import.meta.url), 'utf8'))[0]
 
 let rows: any[] = []
+const places = { calls: 0, lookups: 0 }
 const visible = () => rows.filter((r) => !r.hidden && (!r.expires_at || Date.parse(r.expires_at) > Date.now()))
 beforeEach(() => {
-  rows = []
+  rows = []; places.calls = 0; places.lookups = 0
   vi.stubEnv('INGEST_TOKEN', 't0k'); vi.stubEnv('INGEST_OWNER_ID', 'owner-1'); vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'k'); vi.stubEnv('VITE_SUPABASE_URL', 'https://db.test'); vi.stubEnv('GOOGLE_PLACES_API_KEY', 'g')
   vi.stubGlobal('fetch', vi.fn(async (u: string, init?: any) => {
     const url = decodeURIComponent(u)
-    if (url.includes('places.googleapis.com')) { const q = JSON.parse(init.body).textQuery; return { ok: true, json: async () => ({ places: q.includes('미음국제4로') || q.includes('남동대로') ? [{ location: { latitude: 35.1, longitude: 128.8 }, formattedAddress: q, types: ['establishment'] }] : [] }) } }
-    if (init?.method === 'POST') { rows.push(...JSON.parse(init.body)); return { ok: true } }
+    if (url.includes('places.googleapis.com')) { places.calls++; const q = JSON.parse(init.body).textQuery; return { ok: true, json: async () => ({ places: q.includes('미음국제4로') || q.includes('남동대로') ? [{ location: { latitude: 35.1, longitude: 128.8 }, formattedAddress: q, types: ['establishment'] }] : [] }) } }
+    if (init?.method === 'POST') {
+      // 실제 PostgREST처럼: 묶음의 줄마다 칸 이름이 같아야 한다(다르면 400 PGRST102)
+      const body = JSON.parse(init.body); const keys = (o: object) => Object.keys(o).sort().join()
+      if (body.some((o: object) => keys(o) !== keys(body[0]))) return { ok: false, status: 400 }
+      rows.push(...body); return { ok: true }
+    }
+    if (url.includes('select=lat,lng')) { places.lookups++; const a = /address=eq\.([^&]+)/.exec(url)![1]; return { ok: true, json: async () => rows.filter((r) => r.address === a && r.lat != null).slice(0, 1).map((r) => ({ lat: r.lat, lng: r.lng })) } }
     if (init?.method === 'PATCH') {
       const k = /source_key=eq\.(\w+)/.exec(url)![1]; const body = JSON.parse(init.body)
       const neq = /expires_at\.neq\.([^),]+)/.exec(url)?.[1]; const gt = /expires_at\.gt\.([^),]+)/.exec(url)?.[1]
@@ -64,4 +71,18 @@ describe('수집 → 등록 → 공개 → 마감', () => {
     expect(rows[1].attrs.review).toEqual(['unknown_source']); expect(rows[1].attrs.source_type).toBe('unknown')
     expect(visible()).toHaveLength(0)
   })
+
+  it('위치를 찾은 공고와 못 찾은 공고를 한 묶음에 보내도 모두 등록(칸 구성이 같음 — 2026-12-14 운영 502 재발 방지)', async () => {
+    const r = await send([{ ...work24, deadline: '2099-12-26' }, { source: 'facebook', source_id: 'nf1', text: '회사명: 다라마식품\n근무지: 어딘가 모르는 곳 1\n월급 250만원\n문의 010-2222-3333' }])
+    expect(r.body).toMatchObject({ inserted: 2, published: 1 }); expect(rows[1].lat).toBeNull(); expect(rows[1].attrs.review).toContain('location_not_found')
+  })
+  it('같은 사업장(같은 주소 글자)은 지도 검색 한 번: 같은 묶음 안에서도, 다음 수집에서도 확인된 좌표를 다시 씀', async () => {
+    const a = { ...work24, deadline: '2099-12-26' }
+    const b = { ...work24, source_id: 'same-site-2', title: '같은 회사 다른 직무', text: work24.text.replace('010', '011'), contact: undefined }
+    const r1 = await send([a, { ...b, source_id: 'same-site-1', title: '같은 회사 세 번째 직무', text: `${b.text}\n야간` }])
+    expect(r1.body.located).toEqual({ searched: 1, reused: 1 }); expect(places.calls).toBe(1)
+    const r2 = await send([b]); expect(r2.body.located).toEqual({ searched: 0, reused: 1 }); expect(places.calls).toBe(1)
+    const last = rows.at(-1); expect([last.lat, last.lng]).toEqual([rows[0].lat, rows[0].lng]); expect(last.attrs.geo).toBe('reused'); expect(rows[0].attrs.geo).toBe('search')
+  })
 })
+
