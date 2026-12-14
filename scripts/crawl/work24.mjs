@@ -2,6 +2,7 @@
 // 원문 주소(URL)는 항목에 넣지 않는다(출처 이름 work24 + 구인인증번호만). 휴대폰·이메일은 고용24가 로그인 뒤에만 보여 주므로 읽지 않고, 공개된 채용 담당 전화만 쓴다.
 // 사용: node scripts/crawl/work24.mjs K171112612140061 [...] > scripts/crawl/items/<이름>.json
 //       node scripts/crawl/work24.mjs --discover [--pages 1] [--limit 20]   (신규 공고 탐색: 최신 등록순 목록 → 상세 → 항목. 보내기는 send.mjs가 따로)
+import { readFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 
 const BASE = 'https://www.work24.go.kr/wk/a/b/1500/empDetailAuthView.do'
@@ -34,6 +35,8 @@ export function parseWork24(lines, wantedAuthNo) {
   let title = ''
   for (let i = top; i >= 0 && i < lines.length - 1; i++) if (lines[i] === company && lines[i + 1] !== '조회수') { title = lines[i + 1]; break }
   const wage = after('임금 조건').replace(/\s*이하$/, '').replace(/\s+/g, ' ')
+  // 임금 바로 아래 괄호 줄(예: '(기본급 기준 상여금 별도 : 120%)')은 원문 글자 그대로 본문 임금 줄에 붙인다 — 대표 금액(price)은 그대로.
+  const wageNote = (() => { const i = lines.indexOf('임금 조건'); const v = i >= 0 ? lines[i + 2] ?? '' : ''; return /^\(.+\)$/.test(v) ? v : '' })()
   const address = after('근무 예정지')
   const job = after('모집 직종')
   const count = after('모집 인원')
@@ -55,7 +58,7 @@ export function parseWork24(lines, wantedAuthNo) {
   // 시·도 짧은 이름(서울·경기·충북 …). 목록에 없는 앞말이면 비운다(추정하지 않음).
   const region = SIDO.find(([re]) => re.test(address))?.[1] ?? ''
   const text = [
-    title, `회사명: ${company}`, `근무지: ${address}`, `임금: ${wage}`, `모집 직종: ${job}`, count && `모집 인원: ${count}`,
+    title, `회사명: ${company}`, `근무지: ${address}`, `임금: ${wage}${wageNote ? ` ${wageNote}` : ''}`, `모집 직종: ${job}`, count && `모집 인원: ${count}`,
     `고용형태: ${after('고용 형태')}`, `근무형태: ${after('근무 형태')}`,
     hours && `[근무 시간]\n${hours}`, duty.length && `[직무내용]\n${duty.join('\n')}`,
     ...pref, permit && permit !== '-' && `고용허가제: ${permit}`,
@@ -69,11 +72,25 @@ const UA = { 'user-agent': 'Mozilla/5.0 (compatible; korea-site-collector)' }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const num = (args, name, def, max) => { const i = args.indexOf(name); const v = i >= 0 ? Number(args[i + 1]) : def; return Number.isInteger(v) && v > 0 ? Math.min(v, max) : def }
 
+// 고용24가 상세를 더 주지 않는 공고(삭제·게시 종료)의 안내 문구 — 이 문구일 때만 '출처 마감'으로 본다(그 밖의 실패는 마감으로 보지 않음).
+export const GONE = '해당 구인인증번호의 상세 내역이 없습니다'
+export const isGone = (html) => String(html).includes(GONE)
+
 async function detail(id) {
   const r = await fetch(`${BASE}?wantedAuthNo=${id}&infoTypeCd=VALIDATION&infoTypeGroup=tb_workinfoworknet`, { headers: UA })
   if (!r.ok) return { error: `HTTP ${r.status}` }
-  const it = parseWork24(htmlLines(await r.text()), id)
+  const html = await r.text()
+  if (isGone(html)) return { gone: true }
+  const it = parseWork24(htmlLines(html), id)
   return !it.title || !it.company ? { error: '제목·회사를 못 읽음(화면 구조 확인 필요)' } : { it }
+}
+
+// 다시 확인 결과 → 등록 입구로 보낼 항목. 상세가 없어진 공고는 '출처 마감'(입구가 마감 처리, 지우지 않음), 읽힌 공고는 그대로(입구가 마감일 갱신·원문 바뀜을 센다).
+// 한 번에 절반 넘게 '없어짐'이면 출처 장애로 보고 아무것도 마감하지 않는다(잘못된 일괄 마감 방지).
+export function recheckItems(results) {
+  const gone = results.filter((x) => x.gone).length
+  if (results.length >= 4 && gone * 2 > results.length) return { abort: `없어짐 ${gone}/${results.length}건 — 출처 장애 의심, 마감 처리하지 않음` }
+  return { items: results.map((x) => (x.gone ? { source: 'work24', source_id: x.id, status: 'closed' } : x.it)).filter(Boolean) }
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
@@ -94,9 +111,19 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     const fail = []
     for (const id of ids) { const d = await detail(id); if (d.it) items.push(d.it); else fail.push(`${id}: ${d.error}`); await sleep(GAP_MS) }
     console.error(`탐색: 목록 번호 ${ids.length}건 → 항목 ${items.length}건, 읽기 실패 ${fail.length}건${fail.length ? `\n${fail.join('\n')}` : ''}`)
+  } else if (args.includes('--recheck')) {
+    // 이미 공개 중인 공고 다시 확인: 번호를 인자나 표준입력(한 줄에 하나)으로 받는다. 상세 한 건 실패는 기록만(마감으로 보지 않음).
+    const given = args.filter((x) => /^K[A-Z0-9]{10,20}$/.test(x))
+    const ids = (given.length ? given : (process.stdin.isTTY ? '' : readFileSync(0, 'utf8')).split(/\s+/).filter((x) => /^K[A-Z0-9]{10,20}$/.test(x))).slice(0, MAX_LIMIT)
+    const results = [], fail = []
+    for (const id of ids) { const d = await detail(id); if (d.gone || d.it) results.push({ id, ...d }); else fail.push(`${id}: ${d.error}`); await sleep(GAP_MS) }
+    const out = recheckItems(results)
+    if (out.abort) { console.error(`다시 확인: ${out.abort}`); process.exit(1) }
+    items.push(...out.items)
+    console.error(`다시 확인: ${ids.length}건 → 그대로 읽힘 ${results.filter((x) => x.it).length}건, 출처에서 없어짐 ${results.filter((x) => x.gone).length}건, 읽기 실패 ${fail.length}건${fail.length ? `\n${fail.join('\n')}` : ''}`)
   } else {
     const ids = args.filter((x) => /^K[A-Z0-9]{10,20}$/.test(x))
-    if (!ids.length) { console.error('사용: node scripts/crawl/work24.mjs <구인인증번호> ... | --discover [--pages N] [--limit N]'); process.exit(2) }
+    if (!ids.length) { console.error('사용: node scripts/crawl/work24.mjs <구인인증번호> ... | --discover [--pages N] [--limit N] | --recheck [번호 ...](없으면 표준입력)'); process.exit(2) }
     for (const id of ids) { const d = await detail(id); if (!d.it) { console.error(`${id}: ${d.error}`); process.exit(1) } items.push(d.it) }
   }
   process.stdout.write(JSON.stringify(items, null, 2) + '\n')
