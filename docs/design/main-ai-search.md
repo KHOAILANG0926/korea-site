@@ -17,5 +17,8 @@
 - 화면 `src/platform/search/intent.ts`, `blocks/main/screens.tsx` Search, `listings/service.tsx` 조건 거르기
 - DB `20261223000000_search_intent.sql` (저장 표 lang 칸에 'intent' 허용 + 신청 함수 교체), 시험 `search_intent.pglite.test.mjs`·`search_intent_production_check.sql`
 
+## 운영 확인 뒤 보완(2026-12-14)
+- 운영에서 '부산 쪽 일자리 좀 찾아줘'가 검색어 '일자리'를 넣어 0건 → 지시문에서 서비스 이름 낱말 제외(저장 판 v2), 검색어까지 넣어 0건이면 검색어를 빼고 종류·지역으로 다시 찾기(AI 재호출 없음).
+
 ## 하지 않은 것(후속)
 - 생활 확대·송금·금융 연결(보류), 키워드 알림(B03-12 장기 검토와 함께)

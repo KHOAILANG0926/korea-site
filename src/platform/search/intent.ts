@@ -22,8 +22,15 @@ export const intentSchema = (blocks: BlockDef[]): IntentSchemaKind[] => blocks.f
 export const termsOf = (i: SearchIntent): string[] => { const seen = new Set<string>(); return Object.values(i.terms).filter((t): t is string => !!t && !seen.has(fold(t)) && !!seen.add(fold(t))) }
 export const isEmptyIntent = (i: SearchIntent) => !i.kinds.length && !termsOf(i).length && !i.city.length && !Object.keys(i.attrs).length
 
-/** 조건으로 통합 검색: 언어별 검색어마다 묻고 합친다(같은 글은 한 번). 검색어가 없으면 종류가 있는 서비스(등록물)만 조건으로 묻는다. */
-export async function searchByIntent(blocks: BlockDef[], repo: Repo, i: SearchIntent, timeoutMs = 8000) {
+/** 조건으로 통합 검색: 언어별 검색어마다 묻고 합친다(같은 글은 한 번). 검색어가 없으면 종류가 있는 서비스(등록물)만 조건으로 묻는다.
+ *  검색어까지 넣어 0건이고 다른 조건(종류·지역·칸)이 있으면 검색어를 빼고 한 번 더 찾는다(termDropped — 화면은 검색어 칩을 뺀다). AI를 다시 부르지 않는다. */
+export async function searchByIntent(blocks: BlockDef[], repo: Repo, i: SearchIntent, timeoutMs = 8000): Promise<{ sections: { block: BlockDef; hits: SearchHit[] }[]; failed: string[]; termDropped: boolean }> {
+  const r = await searchOnce(blocks, repo, i, timeoutMs)
+  const rest = { ...i, terms: {} }
+  if (!r.sections.length && termsOf(i).length && !isEmptyIntent(rest)) { const r2 = await searchOnce(blocks, repo, rest, timeoutMs); if (r2.sections.length) return { ...r2, termDropped: true } }
+  return { ...r, termDropped: false }
+}
+async function searchOnce(blocks: BlockDef[], repo: Repo, i: SearchIntent, timeoutMs: number) {
   if (isEmptyIntent(i)) return { sections: [] as { block: BlockDef; hits: SearchHit[] }[], failed: [] as string[] }
   const terms = termsOf(i); const opts = { kinds: i.kinds, city: i.city, attrs: i.attrs }
   const runs = terms.length ? terms.map((t) => searchAll(blocks, repo, t, timeoutMs, opts)) : [searchAll(blocks.filter((b) => b.kinds?.length), repo, '', timeoutMs, opts)]
