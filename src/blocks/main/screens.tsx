@@ -121,8 +121,10 @@ export function Search() {
     catch (e) { const c = (e as { code?: string; message?: string }); return { intent: null, paused: c.code === 'rate_limited' || /budget_exhausted/.test(c.message ?? '') } }
   }, [q, !!base.data, blocks.length])
   const [edited, setEdited] = useState<{ q: string; intent: SearchIntent } | null>(null)
-  const intent = edited?.q === q ? edited.intent : ai.data?.intent ?? null
-  const smart = useAsync((repo) => (intent ? searchByIntent(blocks, repo, intent) : Promise.resolve(null)), [JSON.stringify(intent), blocks.length])
+  const asked = edited?.q === q ? edited.intent : ai.data?.intent ?? null
+  const smart = useAsync((repo) => (asked ? searchByIntent(blocks, repo, asked) : Promise.resolve(null)), [JSON.stringify(asked), blocks.length])
+  // 검색어를 빼고 찾은 결과면 칩도 검색어 없이(실제로 쓴 조건만 보인다)
+  const intent = asked && smart.data?.termDropped ? { ...asked, terms: {} } : asked
   const useSmart = !!smart.data && smart.data.sections.length > 0
   const res = useSmart ? smart.data! : base.data
   const sections = res?.sections ?? []

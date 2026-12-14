@@ -40,6 +40,13 @@ describe('메인 AI 검색 — 화면 쪽', () => {
     expect(r.sections.map((s) => [s.block.id, s.hits.map((h) => h.id)])).toEqual([['jobs', ['1']], ['living', ['4']]]); expect(plazaCalls).toEqual([])
     expect(isEmptyIntent(I({}))).toBe(true); expect((await searchByIntent([jobs], repo, I({}))).sections).toEqual([])
   })
+  it('검색어까지 넣어 0건이면 검색어를 빼고 종류·지역으로 다시 찾는다(운영 사례: "부산 쪽 일자리 좀 찾아줘" → 검색어 "일자리")', async () => {
+    const r = await searchByIntent([jobs, living, plaza], repo, I({ kinds: ['job'], terms: { ko: '일자리', en: 'job' }, city: ['부산'] }))
+    expect(r.termDropped).toBe(true); expect(r.sections.map((s) => s.hits.map((h) => h.id))).toEqual([['1']])
+    const r2 = await searchByIntent([jobs], repo, I({ kinds: ['job'], terms: { ko: '공장' }, city: ['부산'] }))
+    expect(r2.termDropped).toBe(false); expect(r2.sections[0].hits.map((h) => h.id)).toEqual(['1'])
+    expect((await searchByIntent([jobs], repo, I({ terms: { ko: '없는말' } }))).termDropped).toBe(false) // 다른 조건이 없으면 빼지 않음
+  })
   it('칩: 화면 언어 검색어 하나로 보이고, 지우면 AI 없이 남은 조건만', () => {
     const i = I({ kinds: ['job'], terms: { ko: '공장', vi: 'nhà máy' }, city: ['부산'], attrs: { wageUnit: 'month' } })
     const cs = chipsOf(i, 'vi'); expect(cs.map((c) => c.value)).toEqual(['job', 'nhà máy', '부산', 'month'])
