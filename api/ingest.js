@@ -63,17 +63,18 @@ export default async function handler(req, res) {
   // 같은 사업장 = 같은 도로명주소 건물(시·도+시·군·구+도로명+건물번호, siteKey — 동·호수·층·괄호·회사 이름 차이는 같은 건물). 도로명주소 모양이 아니면 주소 글자가 완전히 같을 때만.
   // 비슷한 주소·다른 건물은 합치지 않는다(대략 위치로 대신하지 않음).
   const memo = new Map()
+  // 좌표는 Google 결과라 약관상 임시 저장 30일까지만 다시 쓴다(Google Maps Platform 서비스별 약관 Places 15.3·Geocoding 6.3, 2026-12-09 판 직접 확인).
+  // 30일은 Google이 좌표를 준 시각(attrs.geo_at)부터 센다 — 재사용한 공고는 원본 시각을 물려받아, 재사용이 30일을 다시 늘리지 않는다. 시각이 없는 예전 줄은 재사용하지 않는다.
+  const now = new Date().toISOString(), since = new Date(Date.now() - 30 * 864e5).toISOString()
   const lookup = async (filter) => {
-    // 좌표는 Google 결과라 약관상 임시 저장 30일까지만 다시 쓴다(Google Maps Platform 서비스별 약관 Places 15.3·Geocoding 6.3, 2026-12-09 판 직접 확인).
-    const since = new Date(Date.now() - 30 * 864e5).toISOString()
-    const q = await fetch(`${url}/rest/v1/listings?select=lat,lng&${filter}&lat=not.is.null&created_at=gte.${encodeURIComponent(since)}&limit=1`, { headers: H }).catch(() => null)
+    const q = await fetch(`${url}/rest/v1/listings?select=lat,lng,geo_at:attrs-%3E%3Egeo_at&${filter}&lat=not.is.null&attrs-%3E%3Egeo_at=gte.${encodeURIComponent(since)}&limit=1`, { headers: H }).catch(() => null)
     const j = q?.ok ? await q.json().catch(() => []) : []
-    return Array.isArray(j) && j[0] && j[0].lat != null ? { lat: j[0].lat, lng: j[0].lng, from: 'reused' } : null
+    return Array.isArray(j) && j[0] && j[0].lat != null && j[0].geo_at ? { lat: j[0].lat, lng: j[0].lng, at: j[0].geo_at, from: 'reused' } : null
   }
   const known = async (address, key) => (key ? await lookup(`attrs-%3E%3Esite_key=eq.${encodeURIComponent(key)}`) : null) ?? await lookup(`address=eq.${encodeURIComponent(address)}`)
   const locate = async (address, key) => {
     const m = key ?? `@${address}`
-    if (!memo.has(m)) memo.set(m, (async () => (await known(address, key)) ?? { ...(await geocodeAddress(address, gkey)), from: 'search' })())
+    if (!memo.has(m)) memo.set(m, (async () => (await known(address, key)) ?? { ...(await geocodeAddress(address, gkey)), at: now, from: 'search' })())
     return memo.get(m)
   }
   let published = 0, searched = 0, reused = 0
@@ -87,7 +88,7 @@ export default async function handler(req, res) {
       const first = !memo.has(key ?? `@${r.address}`); const g = await locate(r.address, key)
       if (first && g.from === 'search') searched++; else reused++
       if (g.error) why.push(`location_${g.error}`)
-      else { r.lat = g.lat; r.lng = g.lng; r.attrs.geo = first && g.from === 'search' ? 'search' : 'reused' }
+      else { r.lat = g.lat; r.lng = g.lng; r.attrs.geo = first && g.from === 'search' ? 'search' : 'reused'; r.attrs.geo_at = g.at }
     }
     // 수집원 목록에 없는 출처·허위 의심 문구는 숨김(이유를 남겨 관리자가 확인), 신뢰도는 확인된 사실만 기록
     const src = sourceDef(r.attrs.source); if (!src) why.push('unknown_source')

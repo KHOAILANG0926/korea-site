@@ -23,7 +23,7 @@ beforeEach(() => {
       if (body.some((o: object) => keys(o) !== keys(body[0]))) return { ok: false, status: 400 }
       rows.push(...body); return { ok: true }
     }
-    if (url.includes('select=lat,lng')) { places.lookups++; const since = /created_at=gte\.([^&]+)/.exec(url)?.[1]; if (!since || Date.now() - Date.parse(decodeURIComponent(since)) > 30 * 864e5 + 60e3) throw new Error('좌표 재사용은 30일 안의 공고만'); const k = /site_key=eq\.([^&]+)/.exec(url)?.[1], a = /address=eq\.([^&]+)/.exec(url)?.[1]; return { ok: true, json: async () => rows.filter((r) => (k ? r.attrs?.site_key === k : r.address === a) && r.lat != null).slice(0, 1).map((r) => ({ lat: r.lat, lng: r.lng })) } }
+    if (url.includes('select=lat,lng')) { places.lookups++; const since = /geo_at=gte\.([^&]+)/.exec(url)?.[1]; if (!since || Date.now() - Date.parse(decodeURIComponent(since)) > 30 * 864e5 + 60e3) throw new Error('좌표 재사용은 Google이 준 지 30일 안만'); const k = /site_key=eq\.([^&]+)/.exec(url)?.[1], a = /address=eq\.([^&]+)/.exec(url)?.[1]; return { ok: true, json: async () => rows.filter((r) => (k ? r.attrs?.site_key === k : r.address === a) && r.lat != null && r.attrs?.geo_at && r.attrs.geo_at >= decodeURIComponent(since)).slice(0, 1).map((r) => ({ lat: r.lat, lng: r.lng, geo_at: r.attrs.geo_at })) } }
     if (init?.method === 'PATCH') {
       const k = /source_key=eq\.(\w+)/.exec(url)![1]; const body = JSON.parse(init.body)
       const neq = /expires_at\.neq\.([^),]+)/.exec(url)?.[1]; const gt = /expires_at\.gt\.([^),]+)/.exec(url)?.[1]
@@ -92,5 +92,13 @@ describe('수집 → 등록 → 공개 → 마감', () => {
     expect([rows.at(-1).lat, rows.at(-1).lng]).toEqual([rows[0].lat, rows[0].lng])
     const other = { ...work24, source_id: 'bld-3', title: '옆 건물', address: '부산광역시 강서구 미음국제4로 25', text: work24.text.replace('010', '012') }
     const r3 = await send([other]); expect(r3.body.located).toEqual({ searched: 1, reused: 0 }); expect(places.calls).toBe(2)
+  })
+  it('30일은 Google이 좌표를 준 시각부터: 재사용한 공고는 원본 시각을 물려받고, 30일 지난 좌표는 다시 검색', async () => {
+    await send([{ ...work24, deadline: '2099-12-26' }]); const origin = rows[0].attrs.geo_at
+    const again = { ...work24, source_id: 'geo-2', title: '같은 건물 다른 직무', text: work24.text.replace('010', '011') }
+    await send([again]); expect(rows.at(-1).attrs.geo).toBe('reused'); expect(rows.at(-1).attrs.geo_at).toBe(origin)
+    for (const r of rows) r.attrs.geo_at = new Date(Date.now() - 31 * 864e5).toISOString() // 원본 좌표가 31일 지남
+    const third = { ...work24, source_id: 'geo-3', title: '같은 건물 세 번째', text: work24.text.replace('010', '012') }
+    const r3 = await send([third]); expect(r3.body.located).toEqual({ searched: 1, reused: 0 }); expect(rows.at(-1).attrs.geo).toBe('search')
   })
 })
