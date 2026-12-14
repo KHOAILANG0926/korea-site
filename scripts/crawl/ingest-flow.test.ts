@@ -23,7 +23,7 @@ beforeEach(() => {
       if (body.some((o: object) => keys(o) !== keys(body[0]))) return { ok: false, status: 400 }
       rows.push(...body); return { ok: true }
     }
-    if (url.includes('select=lat,lng')) { places.lookups++; const k = /site_key=eq\.([^&]+)/.exec(url)?.[1], a = /address=eq\.([^&]+)/.exec(url)?.[1]; return { ok: true, json: async () => rows.filter((r) => (k ? r.attrs?.site_key === k : r.address === a) && r.lat != null).slice(0, 1).map((r) => ({ lat: r.lat, lng: r.lng })) } }
+    if (url.includes('select=lat,lng')) { places.lookups++; const since = /created_at=gte\.([^&]+)/.exec(url)?.[1]; if (!since || Date.now() - Date.parse(decodeURIComponent(since)) > 30 * 864e5 + 60e3) throw new Error('좌표 재사용은 30일 안의 공고만'); const k = /site_key=eq\.([^&]+)/.exec(url)?.[1], a = /address=eq\.([^&]+)/.exec(url)?.[1]; return { ok: true, json: async () => rows.filter((r) => (k ? r.attrs?.site_key === k : r.address === a) && r.lat != null).slice(0, 1).map((r) => ({ lat: r.lat, lng: r.lng })) } }
     if (init?.method === 'PATCH') {
       const k = /source_key=eq\.(\w+)/.exec(url)![1]; const body = JSON.parse(init.body)
       const neq = /expires_at\.neq\.([^),]+)/.exec(url)?.[1]; const gt = /expires_at\.gt\.([^),]+)/.exec(url)?.[1]

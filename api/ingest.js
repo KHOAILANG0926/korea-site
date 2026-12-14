@@ -64,7 +64,9 @@ export default async function handler(req, res) {
   // 비슷한 주소·다른 건물은 합치지 않는다(대략 위치로 대신하지 않음).
   const memo = new Map()
   const lookup = async (filter) => {
-    const q = await fetch(`${url}/rest/v1/listings?select=lat,lng&${filter}&lat=not.is.null&limit=1`, { headers: H }).catch(() => null)
+    // 좌표는 Google 결과라 약관상 임시 저장 30일까지만 다시 쓴다(Google Maps Platform 서비스별 약관 Places 15.3·Geocoding 6.3, 2026-12-09 판 직접 확인).
+    const since = new Date(Date.now() - 30 * 864e5).toISOString()
+    const q = await fetch(`${url}/rest/v1/listings?select=lat,lng&${filter}&lat=not.is.null&created_at=gte.${encodeURIComponent(since)}&limit=1`, { headers: H }).catch(() => null)
     const j = q?.ok ? await q.json().catch(() => []) : []
     return Array.isArray(j) && j[0] && j[0].lat != null ? { lat: j[0].lat, lng: j[0].lng, from: 'reused' } : null
   }
