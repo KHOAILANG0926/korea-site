@@ -49,11 +49,13 @@ export default async function handler(req, res) {
   const retry = req.body?.retry
   if (retry !== undefined) {
     const n = Math.min(Math.max(Number(retry?.limit) || 50, 1), MAX_ITEMS)
-    const q = await fetch(`${url}/rest/v1/listings?select=id,address,attrs&owner_id=eq.${encodeURIComponent(owner)}&hidden=is.true&lat=is.null&attrs-%3Ereview=cs.${encodeURIComponent('["location_upstream_failed"]')}&order=created_at.asc&limit=${n}`, { headers: H }).catch(() => null)
+    const q = await fetch(`${url}/rest/v1/listings?select=id,address,attrs,description,expires_at&owner_id=eq.${encodeURIComponent(owner)}&hidden=is.true&lat=is.null&attrs-%3Ereview=cs.${encodeURIComponent('["location_upstream_failed"]')}&order=created_at.asc&limit=${n}`, { headers: H }).catch(() => null)
     if (!q?.ok) return res.status(502).json({ error: 'lookup_failed' })
     const list = await q.json().catch(() => null)
     if (!Array.isArray(list)) return res.status(502).json({ error: 'lookup_failed' })
     const out = { picked: list.length, located: 0, published: 0, not_found: 0, still_failed: 0, kakao: 0, google: 0, reused: 0, upstream: {} }
+    // 좌표를 찾으면 신뢰도도 등록 때와 같은 함수로 다시 계산한다(위치 확인 신호·공공 출처 high — 등록 때는 위치 없음으로 계산됨)
+    const retrust = (x) => { const a = x.attrs ?? {}; const t = assessTrust({ source: sourceDef(a.source), company: a.extracted?.company, located: true, contact: a.extracted?.contact, text: x.description, deadline: !!x.expires_at }); return { level: t.level, signals: t.signals, ...(t.biz_number ? { biz_number: t.biz_number } : {}) } }
     for (const x of list) {
       const key = x.attrs?.site_key ?? null; const first = !memo.has(key ?? `@${x.address}`)
       const g = x.address ? await locate(x.address, key) : { error: 'not_found' }
@@ -61,7 +63,7 @@ export default async function handler(req, res) {
       const review = (x.attrs?.review ?? []).filter((w) => w !== 'location_upstream_failed')
       const patch = g.error
         ? { attrs: { ...x.attrs, review: [...review, 'location_not_found'] } }
-        : { lat: g.lat, lng: g.lng, hidden: review.length > 0, attrs: { ...x.attrs, review, geo: first && g.from === 'search' ? 'search' : 'reused', geo_src: g.by } }
+        : { lat: g.lat, lng: g.lng, hidden: review.length > 0, attrs: { ...x.attrs, review, geo: first && g.from === 'search' ? 'search' : 'reused', geo_src: g.by, trust: retrust(x) } }
       const p = await fetch(`${url}/rest/v1/listings?id=eq.${x.id}&owner_id=eq.${encodeURIComponent(owner)}&hidden=is.true&lat=is.null`, { method: 'PATCH', headers: { ...H, Prefer: 'return=minimal' }, body: JSON.stringify(patch) }).catch(() => null)
       if (!p?.ok) { out.still_failed++; continue }
       if (g.error) { out.not_found++; continue }

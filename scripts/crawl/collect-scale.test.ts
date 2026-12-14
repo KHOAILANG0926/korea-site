@@ -70,7 +70,7 @@ describe('위치 다시 찾기(지도 검색 장애로 숨긴 글)', () => {
   it('장애로 숨긴 글만 골라 찾으면 좌표·공개, 못 찾음은 이유만 바꾸고, 또 장애면 그대로', async () => {
     env()
     const rows = [
-      { id: 'a', address: '인천 남동구 남동대로 123', attrs: { site_key: null, review: ['location_upstream_failed'] } },
+      { id: 'a', address: '인천 남동구 남동대로 123', description: '가나다산업 포장 모집', expires_at: '2099-01-01T00:00:00Z', attrs: { source: 'work24', site_key: null, review: ['location_upstream_failed'], extracted: { company: '가나다산업', contact: '010-1234-5678' }, trust: { level: 'normal', signals: ['official_source', 'company_named', 'deadline_stated'] } } },
       { id: 'b', address: '인천 어딘가', attrs: { review: ['location_upstream_failed'] } },
       { id: 'c', address: '서울 장애로 1', attrs: { review: ['location_upstream_failed', 'no_price'] } },
     ]
@@ -90,6 +90,7 @@ describe('위치 다시 찾기(지도 검색 장애로 숨긴 글)', () => {
     expect(r.body.retry).toMatchObject({ picked: 3, located: 1, published: 1, not_found: 1, still_failed: 1, google: 1, upstream: { 'google:429': 1 } }) // 장애 응답 번호(한도 초과 등)
     expect(patches).toHaveLength(2)
     expect(patches[0].body).toMatchObject({ lat: 37.4, lng: 126.7, hidden: false, attrs: { review: [], geo: 'search', geo_src: 'google' } })
+    expect(patches[0].body.attrs.trust).toEqual({ level: 'high', signals: ['official_source', 'company_named', 'address_located', 'deadline_stated'] }) // 위치를 찾으면 신뢰도 다시 계산
     expect(patches[0].url).toContain('hidden=is.true&lat=is.null') // 그사이 관리자가 바꾼 글은 건드리지 않음
     expect(patches[1].body).toEqual({ attrs: { review: ['location_not_found'] } }); expect(patches[1].body.hidden).toBeUndefined()
   })
