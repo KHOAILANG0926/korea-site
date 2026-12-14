@@ -41,3 +41,17 @@ describe('고용24 수집기', () => {
     expect(htmlLines('<p>가&amp;나</p><script>x()</script><b> 다  라 </b>')).toEqual(['가&나', '다 라'])
   })
 })
+
+describe('고용24 신규 공고 탐색', () => {
+  it('목록에서 고용24 직접 등록 번호만, 나온 순서·중복 없이', async () => {
+    // @ts-expect-error 순수 JS 모듈
+    const { listIds } = await import('./work24.mjs')
+    const html = '<a href="?wantedAuthNo=K180522612140072&x">a</a><a href="?wantedAuthNo=KJ21022612140026">외부</a><a href="?wantedAuthNo=K120122612140046">b</a><a href="?wantedAuthNo=K180522612140072">a2</a><a href="?wantedAuthNo=KEC0112612140012">외부</a>'
+    expect(listIds(html)).toEqual(['K180522612140072', 'K120122612140046'])
+  })
+  it('시·도 짧은 이름', () => {
+    const at = (addr: string) => parseWork24(lines.map((l, i, a) => (a[i - 1] === '근무 예정지' ? addr : l)), 'X').region
+    expect(at('경기도 시흥시 봉우재로 65')).toBe('경기'); expect(at('서울특별시 중구 퇴계로30길 24')).toBe('서울'); expect(at('경상남도 김해시 주촌면')).toBe('경남')
+    expect(at('강원특별자치도 춘천시')).toBe('강원'); expect(at('전북특별자치도 전주시')).toBe('전북'); expect(at('충청북도 청주시')).toBe('충북'); expect(at('어딘가')).toBe('')
+  })
+})
