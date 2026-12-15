@@ -9,7 +9,8 @@ import { KR_REGIONS } from './regions'
 import { rankByEligibility, viewerOf } from './eligibility'
 import { EligTags } from './EligTags'
 import { useFavorites } from './useFavorites'
-import { companyOf, isPartTime, jobCategory, workDays, workTime } from './jobInfo'
+import { companyOf, isPartTime, workDays, workTime } from './jobInfo'
+import { JobPhotoView } from './JobPhotoView'
 import { useKindDef } from '../blocks'
 import type { ListingKind } from '../data/types'
 import { useI18n, type TextKey } from '../i18n'
@@ -83,8 +84,8 @@ export default function ListingBoard({ kinds, basePath, titleKey, variant }: { k
         <li key={l.id} className={`jb-card${part ? ' jb-card--part' : ''}`} data-testid="listing">
           <button type="button" className="jb-star" aria-label="favorite" onClick={() => { fav.toggle(l.id).catch((e) => setMsg(t(errorKey(e)))) }}>{fav.has(l.id) ? '★' : '☆'}</button>
           <Link to={`/${basePath}/${l.id}`} className="jb-link" data-testid="listing-link">
-            {/* 대표 그림: 공고 사진 → 없으면 직무 종류 칸(종류 이름·그림 글자) */}
-            <div className="jb-img">{l.imageUrl ? <img src={l.imageUrl} alt="" /> : (() => { const c = jobCategory(l); return <span className={`jb-cat jb-cat--${c.id}`} data-testid="listing-cat"><i aria-hidden="true">{c.icon}</i>{t(`jobcat.${c.id}`)}</span> })()}</div>
+            {/* 대표 사진: 사업장 사진 → 직무 참고 이미지(장면별, 공고마다 고정) → 사진 준비 중 자리 */}
+            <div className="jb-img"><JobPhotoView l={l} testid="listing-photo" /></div>
             <span className="jb-co">{companyOf(l) || kindName(l.kind)} · {ago(l.createdAt, language)}</span>
             <b className="jb-title">{l.title}</b>
             <EligTags l={l} testid="listing-elig" />

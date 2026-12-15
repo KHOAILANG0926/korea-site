@@ -7,6 +7,7 @@ import { useFavorites } from './useFavorites'
 import { listingRef } from './ref'
 import { directionsUrl, requestPosition, validCoord, type Coord } from '../geo/geo'
 import { lazyRetry } from '../ui/lazyRetry'
+import { JobPhotoView } from './JobPhotoView'
 import { companyOf, descBlocks, jobCategory, jobFacts, phoneOf, isPartTime, workTime } from './jobInfo'
 import { useI18n } from '../i18n'
 import { errorKey } from '../ui/errorText'
@@ -69,7 +70,7 @@ export default function ListingDetail({ basePath, variant }: { basePath: string;
       <section className="jd" data-testid="listing-detail">
         <Link className="jd-back" to={`/${basePath}`}>← {t('common.back')}</Link>
         <div className="jd-head">
-          <div className="jd-img">{x.imageUrl ? <img src={x.imageUrl} alt="" /> : <span className="jd-cat"><i aria-hidden="true">{cat.icon}</i>{t(`jobcat.${cat.id}`)}</span>}</div>
+          <div className="jd-img"><JobPhotoView l={x} testid="detail-photo" /></div>
           <div className="jd-chips"><span className="jd-chip">{t(`jobcat.${cat.id}`)}</span>{part && <span className="jd-chip jd-chip--part" data-testid="detail-part">{t('jobd.part')}</span>}{dday && <span className="jd-chip jd-chip--dday" data-testid="detail-dday">{dday}</span>}</div>
           <h2 data-testid="detail-title">{title}</h2>
           {company && <p className="jd-co" data-testid="detail-company">{company}</p>}
