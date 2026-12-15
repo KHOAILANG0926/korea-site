@@ -7,7 +7,7 @@ import { useFavorites } from './useFavorites'
 import { listingRef } from './ref'
 import { directionsUrl, requestPosition, validCoord, type Coord } from '../geo/geo'
 import { lazyRetry } from '../ui/lazyRetry'
-import { companyOf, jobCategory, jobFacts } from './jobInfo'
+import { companyOf, descBlocks, jobCategory, jobFacts, phoneOf } from './jobInfo'
 import { useI18n } from '../i18n'
 import { errorKey } from '../ui/errorText'
 import { WageText, useRates } from './WageText'
@@ -45,66 +45,90 @@ export default function ListingDetail({ basePath, variant }: { basePath: string;
   const title = showTr && tr ? tr.title : x.title; const desc = showTr && tr ? tr.desc : x.desc
   const at = (k: string) => String(x.attrs[k] ?? '')
   const fieldText = (key: string) => { const f = kind?.fields?.find((y) => y.key === key); const v = at(key); return !f || !v ? '' : f.type === 'select' ? t(`${f.labelKey}.${v}`) : v }
-  const actions = (
-    <div className="jd-actions">
-      {mine ? <span className="muted">{t('detail.mine')}</span> : <button className="btn" data-testid="detail-chat" onClick={() => act(() => openChat(repo, nav, x.ownerId, kind?.chatKind ?? 'trade', listingRef(x.id)))}>💬 {t('detail.chat')}</button>}
-      <button className="btn btn--ghost" data-testid="detail-fav" aria-label="favorite" onClick={() => act(() => fav.toggle(x.id))}>{fav.has(x.id) ? '♥' : '♡'}</button>
-      {!mine && <button className="btn btn--ghost" onClick={() => { const r = window.prompt(t('common.reportReason')); if (r) act(async () => { await repo.report('listing', x.id, r); setMsg(t('common.reported')) }) }}>{t('common.report')}</button>}
-    </div>
-  )
   if (variant === 'job') {
-    // 일자리 상세: 머리 카드 → 근무조건 → 모집조건 → 근무지역(지도·길찾기) → 상세요강(원문) → 연락·저장·신고. 값이 없는 줄은 빼고 지어내지 않는다.
-    const f = jobFacts(x.desc); const cat = jobCategory(x); const company = companyOf(x) || f['회사명'] || ''
+    // 일자리 상세(알바몬 구성): 머리(직무·마감 표시, 제목, 회사, 급여, 채용 대상) → 요약 4칸 → 섹션 탭 →
+    // 근무조건 → 모집조건 → 근무지역(지도·내 위치 길찾기) → 상세요강(표·소제목·목록) / PC 오른쪽 연락 상자, 폰 아래 고정 버튼.
+    // 값이 없는 줄은 빼고 지어내지 않는다(요약 칸은 '—').
+    const f = jobFacts(x.desc); const cat = jobCategory(x); const company = companyOf(x) || f['회사명'] || ''; const phone = phoneOf(x)
     const row = (label: string, v: React.ReactNode, testid = 'detail-attr') => (v === '' || v == null ? null : <div className="jd-row" data-testid={testid} key={label}><dt>{label}</dt><dd>{v}</dd></div>)
     const pt = validCoord(x.lat, x.lng) ? { lat: x.lat as number, lng: x.lng as number } : null
+    const hours = fieldText('hours') || f['[근무 시간]'] || ''
+    const days = x.expiresAt ? Math.ceil((x.expiresAt - Date.now()) / 86400000) : null
+    const dday = days !== null ? (days < 0 ? '' : days === 0 ? 'D-day' : `D-${days}`) : x.alwaysOpen ? t('expiry.always') : ''
+    const area = (x.address.match(/^\S+\s+\S+/)?.[0] ?? x.city) || '—'
+    const sum = [['💰', t('jobd.pay'), x.price || '—'], ['📍', t('jobd.area'), area], ['📅', t('jobd.days'), f['근무형태'] || '—'], ['⏰', t('jobs.hours'), hours.split('\n')[0] || '—']]
+    const go = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    const contact = (
+      <>
+        {phone && !mine && <a className="btn jd-call" data-testid="detail-call" href={`tel:${phone}`}>📞 {t('jobd.call')}</a>}
+        {mine ? <span className="muted">{t('detail.mine')}</span> : <button className={`btn${phone ? ' btn--ghost' : ''}`} data-testid="detail-chat" onClick={() => act(() => openChat(repo, nav, x.ownerId, kind?.chatKind ?? 'trade', listingRef(x.id)))}>💬 {t('detail.chat')}</button>}
+        <button className="btn btn--ghost jd-sq" data-testid="detail-fav" aria-label="favorite" onClick={() => act(() => fav.toggle(x.id))}>{fav.has(x.id) ? '♥' : '♡'}</button>
+      </>
+    )
     return (
       <section className="jd" data-testid="listing-detail">
         <Link className="jd-back" to={`/${basePath}`}>← {t('common.back')}</Link>
         <div className="jd-head">
           <div className="jd-img">{x.imageUrl ? <img src={x.imageUrl} alt="" /> : <span className="jd-cat"><i aria-hidden="true">{cat.icon}</i>{t(`jobcat.${cat.id}`)}</span>}</div>
-          {company && <p className="jd-co" data-testid="detail-company">{company}</p>}
+          <div className="jd-chips"><span className="jd-chip">{t(`jobcat.${cat.id}`)}</span>{dday && <span className="jd-chip jd-chip--dday" data-testid="detail-dday">{dday}</span>}</div>
           <h2 data-testid="detail-title">{title}</h2>
-          <EligTags l={x} visa={!kind?.fields?.some((y) => y.key === 'visa')} testid="detail-elig" />
+          {company && <p className="jd-co" data-testid="detail-company">{company}</p>}
           <p className="jd-pay" data-testid="detail-wage"><WageText l={x} rates={rates} detail text={x.price} fallback={x.price} /></p>
-          <p className="jd-sub">{[x.city, t(`jobcat.${cat.id}`)].filter(Boolean).join(' · ')}</p>
+          <EligTags l={x} visa={!kind?.fields?.some((y) => y.key === 'visa')} testid="detail-elig" />
+          <ul className="jd-sum" data-testid="detail-summary">{sum.map(([i, k, v]) => <li key={k}><i aria-hidden="true">{i}</i><small>{k}</small><b>{v}</b></li>)}</ul>
         </div>
-        <h3 className="jd-h">{t('jobd.cond')}</h3>
-        <dl className="jd-box">
-          {row(t('jobd.pay'), x.price || f['임금'] || '')}
-          {row(t('jobs.hours'), fieldText('hours') || f['[근무 시간]'] || '')}
-          {row(t('jobd.workType'), f['근무형태'] ?? '')}
-          {row(t('jobd.employ'), f['고용형태'] ?? '')}
-          {row(t('jobd.insurance'), f['사회보험'] ?? '')}
-          {row(t('jobs.dorm'), fieldText('dorm'))}
-        </dl>
-        <h3 className="jd-h">{t('jobd.recruit')}</h3>
-        <dl className="jd-box">
-          {row(t('jobd.deadline'), kind?.apply ? <ExpiryLine listing={x} mine={mine} testid="detail-expiry" onDone={setMsg} /> : '', 'detail-deadline')}
-          {row(t('jobd.count'), f['모집 인원'] ?? '')}
-          {row(t('jobd.job'), f['모집 직종'] ?? '')}
-          {row(t('jobs.visa'), fieldText('visa'))}
-          {row(t('jobs.korean'), fieldText('korean'))}
-          {row(t('jobd.prefer'), f['우대조건'] ?? '')}
-          {row(t('jobd.process'), f['전형방법'] ?? '')}
-        </dl>
-        <h3 className="jd-h">{t('jobd.place')}</h3>
-        <div className="jd-box">
-          {x.address && <p className="jd-addr" data-testid="detail-address">📍 {x.address}</p>}
-          {pt && <>
-            <React.Suspense fallback={<div className="lb-map" />}><ListingMap items={[x]} center={pt} testid="detail-map" /></React.Suspense>
-            <button type="button" className="btn jd-dir" data-testid="detail-directions" onClick={() => openDirections(pt)}>🧭 {t('jobd.directions')}</button>
-          </>}
-          {!pt && <p className="muted">{t('jobd.noPin')}</p>}
+        <nav className="jd-tabs" aria-label={t('jobd.desc')}>
+          {(['cond', 'recruit', 'place', 'desc'] as const).map((k) => <button type="button" key={k} onClick={() => go(`jd-${k}`)}>{t(`jobd.${k}`)}</button>)}
+        </nav>
+        <div className="jd-grid">
+          <div className="jd-main">
+            <h3 className="jd-h" id="jd-cond">{t('jobd.cond')}</h3>
+            <dl className="jd-box jd-kv">
+              {row(t('jobd.pay'), x.price || f['임금'] || '')}
+              {row(t('jobd.days'), f['근무형태'] ?? '')}
+              {row(t('jobs.hours'), hours)}
+              {row(t('jobd.employ'), f['고용형태'] ?? '')}
+              {row(t('jobd.job'), f['모집 직종'] ?? '')}
+              {row(t('jobd.insurance'), f['사회보험'] ?? '')}
+              {row(t('jobs.dorm'), fieldText('dorm'))}
+            </dl>
+            <h3 className="jd-h" id="jd-recruit">{t('jobd.recruit')}</h3>
+            <dl className="jd-box jd-kv">
+              {row(t('jobd.deadline'), kind?.apply ? <ExpiryLine listing={x} mine={mine} testid="detail-expiry" onDone={setMsg} /> : '', 'detail-deadline')}
+              {row(t('jobd.count'), f['모집 인원'] ?? '')}
+              {row(t('jobs.visa'), fieldText('visa'))}
+              {row(t('jobs.korean'), fieldText('korean'))}
+              {row(t('jobd.prefer'), f['우대조건'] ?? '')}
+              {row(t('jobd.process'), f['전형방법'] ?? '')}
+            </dl>
+            <h3 className="jd-h" id="jd-place">{t('jobd.place')}</h3>
+            <div className="jd-box">
+              {x.address && <p className="jd-addr" data-testid="detail-address">📍 {x.address}</p>}
+              {pt && <>
+                <React.Suspense fallback={<div className="lb-map" />}><ListingMap items={[x]} center={pt} testid="detail-map" /></React.Suspense>
+                <button type="button" className="btn jd-dir" data-testid="detail-directions" onClick={() => openDirections(pt)}>🧭 {t('jobd.directions')}</button>
+              </>}
+              {!pt && <p className="muted">{t('jobd.noPin')}</p>}
+            </div>
+            <h3 className="jd-h" id="jd-desc">{t('jobd.desc')}</h3>
+            <div className="jd-box jd-doc" data-testid="detail-desc">
+              {descBlocks(desc, title).map((b, i) => b.type === 'kv'
+                ? <dl key={i} className="jd-kv jd-doc-kv">{b.rows.map(([k, v], j) => <div className="jd-row" key={j}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+                : b.type === 'group'
+                  ? <div key={i} className="jd-doc-group"><h4>{b.title}</h4><ul>{b.items.map((it, j) => <li key={j}>{it}</li>)}</ul></div>
+                  : <p key={i} className="jd-doc-text">{b.lines.join('\n')}</p>)}
+              <button className="link" data-testid="detail-translate" disabled={trBusy} onClick={() => void translate()}>{showTr ? t('listing.original') : t('listing.translate')}</button>
+            </div>
+            {kind?.apply && <ApplyBox listing={x} basePath={basePath} />}
+            {!mine && <p className="jd-report"><button className="link" onClick={() => { const r = window.prompt(t('common.reportReason')); if (r) act(async () => { await repo.report('listing', x.id, r); setMsg(t('common.reported')) }) }}>{t('common.report')}</button></p>}
+            {msg && <p className="muted" data-testid="detail-msg">{msg}</p>}
+          </div>
+          <aside className="jd-aside">
+            {company && <b className="jd-aside-co">{company}</b>}
+            {owner.data?.nickname && <small className="muted">{owner.data.nickname}</small>}
+            <div className="jd-actions">{contact}</div>
+          </aside>
         </div>
-        <h3 className="jd-h">{t('jobd.desc')}</h3>
-        <div className="jd-box">
-          <p className="jd-desc" data-testid="detail-desc">{desc}</p>
-          <button className="link" data-testid="detail-translate" disabled={trBusy} onClick={() => void translate()}>{showTr ? t('listing.original') : t('listing.translate')}</button>
-        </div>
-        {kind?.apply && <ApplyBox listing={x} basePath={basePath} />}
-        {owner.data?.nickname && <p className="muted">{owner.data.nickname}</p>}
-        {actions}
-        {msg && <p className="muted" data-testid="detail-msg">{msg}</p>}
       </section>
     )
   }

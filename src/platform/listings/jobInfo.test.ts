@@ -22,3 +22,20 @@ describe('원문 항목 읽기', () => {
   })
   it('항목이 없는 글은 빈 결과', () => { expect(jobFacts('그냥 설명 글입니다')).toEqual({}) })
 })
+
+import { descBlocks, phoneOf } from './jobInfo'
+describe('상세요강 묶음', () => {
+  it('제목 줄은 빼고 항목 표·묶음 목록·문단으로 나눈다(글자는 그대로)', () => {
+    const b = descBlocks('기계 조작 생산직 모집\n회사명: 성원\n모집 인원: 1명\n[직무내용]\n- 판지 라이닝 조작원\n- 코팅지 제조원\n우대조건: 운전면허증\n기숙사 제공 가능합니다', '기계 조작 생산직 모집')
+    expect(b).toEqual([
+      { type: 'kv', rows: [['회사명', '성원'], ['모집 인원', '1명']] },
+      { type: 'group', title: '직무내용', items: ['판지 라이닝 조작원', '코팅지 제조원'] },
+      { type: 'kv', rows: [['우대조건', '운전면허증']] },
+      { type: 'text', lines: ['기숙사 제공 가능합니다'] },
+    ])
+  })
+  it('전화번호는 걸 수 있는 모양만', () => {
+    expect(phoneOf({ attrs: { extracted: { contact: '031-977-9045' } } })).toBe('031-977-9045')
+    expect(phoneOf({ attrs: { extracted: { contact: '이메일만' } } })).toBe('')
+  })
+})

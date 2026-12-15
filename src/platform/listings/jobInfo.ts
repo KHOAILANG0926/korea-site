@@ -39,3 +39,29 @@ export function jobFacts(desc: string): Record<string, string> {
   }
   return out
 }
+
+/** 상세요강을 읽기 쉬운 묶음으로 나눈다(글자는 그대로, 순서도 그대로): '항목: 값' 줄은 표, '[묶음]' 아래는 소제목+목록, 나머지는 문단.
+ *  첫 줄이 제목과 같으면 위 머리에 이미 있으니 뺀다. */
+export type DescBlock = { type: 'kv'; rows: [string, string][] } | { type: 'group'; title: string; items: string[] } | { type: 'text'; lines: string[] }
+export function descBlocks(desc: string, title = ''): DescBlock[] {
+  const out: DescBlock[] = []; const lines = desc.split(/\r?\n/).map((s) => s.trim()).filter(Boolean)
+  if (lines[0] && lines[0] === title.trim()) lines.shift()
+  let group: { type: 'group'; title: string; items: string[] } | null = null
+  const last = () => out[out.length - 1]
+  for (const line of lines) {
+    const g = line.match(/^\[([^\]]{1,20})\]$/)
+    if (g) { group = { type: 'group', title: g[1].trim(), items: [] }; out.push(group); continue }
+    const m = line.match(/^([가-힣A-Za-z ]{2,12}):\s*(.+)$/)
+    if (m) { group = null; const b = last(); if (b?.type === 'kv') b.rows.push([m[1].trim(), m[2].trim()]); else out.push({ type: 'kv', rows: [[m[1].trim(), m[2].trim()]] }); continue }
+    const item = line.replace(/^[-•·*]\s*/, '')
+    if (group) { group.items.push(item); continue }
+    const b = last(); if (b?.type === 'text') b.lines.push(line); else out.push({ type: 'text', lines: [line] })
+  }
+  return out
+}
+
+/** 전화로 걸 수 있는 번호(숫자 9~11자리)만. 없으면 빈 글자. */
+export function phoneOf(l: Pick<Listing, 'attrs'>): string {
+  const ex = (l.attrs?.extracted ?? {}) as { contact?: unknown }; const c = typeof ex.contact === 'string' ? ex.contact : ''
+  const m = c.match(/0\d{1,2}[-.\s]?\d{3,4}[-.\s]?\d{4}/); return m ? m[0].replace(/[.\s]/g, '-') : ''
+}
