@@ -17,7 +17,12 @@ export function WageText({ l, rates, fallback, detail, text }: { l: Pick<Listing
   return <span data-testid="wage">
     {v.unit && <>{t(`wage.unit.${v.unit}` as TextKey)} </>}<b data-testid="wage-original">{v.original}</b>
     {v.vnd && <small data-testid="wage-vnd"> {t('wage.approx' as TextKey, { v: v.vnd })}{detail && v.rateDate ? ` · ${t('wage.rateAt' as TextKey, { d: new Date(v.rateDate).toLocaleDateString(language) })}` : ''}
-      {/* 환율 출처 표시(ExchangeRate-API 공개 주소의 이용 조건) */}
-      {' · '}<a data-testid="wage-rate-src" href="https://www.exchangerate-api.com" target="_blank" rel="noopener noreferrer" title={t('wage.rateSrc' as TextKey)}>Rates By Exchange Rate API</a></small>}
+      {detail && <>{' · '}<RateSource /></>}</small>}
   </span>
+}
+
+/** 환율 출처 표시(ExchangeRate-API 공개 주소의 이용 조건). 상세는 급여 옆, 목록은 카드마다가 아니라 목록 아래 한 번. */
+export function RateSource() {
+  const { t } = useI18n()
+  return <a data-testid="wage-rate-src" href="https://www.exchangerate-api.com" target="_blank" rel="noopener noreferrer" title={t('wage.rateSrc' as TextKey)}>Rates By Exchange Rate API</a>
 }

@@ -14,7 +14,7 @@ import { useKindDef } from '../blocks'
 import type { ListingKind } from '../data/types'
 import { useI18n, type TextKey } from '../i18n'
 import { errorKey } from '../ui/errorText'
-import { WageText, useRates } from './WageText'
+import { WageText, useRates, RateSource } from './WageText'
 import { distanceLabel, requestPosition, sortByDistance, type Coord } from '../geo/geo'
 
 const ListingMap = lazyRetry(() => import('../geo/ListingMap'))
@@ -95,6 +95,7 @@ export default function ListingBoard({ kinds, basePath, titleKey, variant }: { k
           </Link>
         </li>
       ) })}</ul>
+      {rates.length > 0 && <p className="jb-rate-src">{t('wage.rateSrc' as TextKey)}: <RateSource /></p>}
       {canMore && <p><button type="button" className="btn btn--ghost" data-testid="listing-more" onClick={loadMore}>{t('home.more')}</button></p>}
     </section>
   )

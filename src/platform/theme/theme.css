@@ -238,3 +238,4 @@ label { display:block; margin:8px 0; font-size:14px } label input,label select {
 .jd-chip--part { background:#fff0e6; color:#e8590c }
 /* PC는 한 줄에 카드 4장(폰 2장은 그대로) */
 @media (min-width: 900px) { .jb-list { grid-template-columns:repeat(4, 1fr); gap:16px } }
+.jb-rate-src { margin:14px 2px 0; font-size:12px; color:#94a3b8 } .jb-rate-src a { color:inherit }
