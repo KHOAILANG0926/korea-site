@@ -17,12 +17,13 @@ export const endOfDay = (v: string) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.e
 
 /** 모집 기간 표시: 마감일 / 원문 마감 글자(채용시까지 등, 수집 공고) / 상시 채용 / 마감일 미기재(원문·업체가 정한 그대로, 임의로 채우지 않음).
  *  작성자는 날짜 지정(상한 없음)·상시 채용·미기재·채용 마감을 직접 정한다. 기본 기간·자동 연장 없음. */
-export function ExpiryLine({ listing, mine, onDone, testid }: { listing: Listing; mine: boolean; onDone: (msg: string) => void; testid: string }) {
+/** 모집 기간 한 줄. bare = 이미 '모집 마감' 이름표가 붙은 칸 안이라 값만(이름표 겹침 방지). */
+export function ExpiryLine({ listing, mine, onDone, testid, bare }: { listing: Listing; mine: boolean; onDone: (msg: string) => void; testid: string; bare?: boolean }) {
   const { t, language } = useI18n(); const repo = useRepo(); const [v, setV] = useState('')
   const l = listing; const closed = isExpired(l); const period = typeof l.attrs.period_text === 'string' ? l.attrs.period_text : ''; const always = !l.expiresAt && !!l.alwaysOpen; const none = !l.expiresAt && !l.alwaysOpen
   const set = (p: RecruitPeriod, done: string) => repo.setRecruitPeriod(l.id, p).then(() => onDone(t(done)), (e) => onDone(t(errorKey(e))))
   return <p className="muted" data-testid={testid}>
-    <span data-testid={`${testid}-text`}>{closed ? t('expiry.closed') : l.expiresAt ? t('expiry.until', { d: day(l.expiresAt, language) }) : period ? t('expiry.text', { d: period }) : always ? t('expiry.always') : t('expiry.none')}</span>
+    <span data-testid={`${testid}-text`}>{closed ? t('expiry.closed') : l.expiresAt ? (bare ? day(l.expiresAt, language) : t('expiry.until', { d: day(l.expiresAt, language) })) : period ? (bare ? period : t('expiry.text', { d: period })) : always ? t('expiry.always') : t('expiry.none')}</span>
     {mine && <> <input type="date" aria-label={t('expiry.field')} data-testid="expiry-date" value={v} min={ymd(Date.now())} onChange={(e) => setV(e.target.value)} />
       <button className="btn btn--ghost" data-testid="expiry-save" disabled={!endOfDay(v)} onClick={() => { const at = endOfDay(v); if (at) void set({ expiresAt: at, alwaysOpen: false }, 'expiry.saved') }}>{t('expiry.save')}</button>
       {!always && <button className="btn btn--ghost" data-testid="expiry-open" onClick={() => void set({ expiresAt: null, alwaysOpen: true }, 'expiry.setOpen')}>{t('expiry.open')}</button>}

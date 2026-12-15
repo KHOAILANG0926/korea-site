@@ -60,6 +60,23 @@ export function descBlocks(desc: string, title = ''): DescBlock[] {
   return out
 }
 
+/** 알바(시간제) 공고인지: 원문 고용형태가 시간(선택)제·시간제·단시간이거나, 제목·직무에 알바·아르바이트·파트타임이 적힌 글.
+ *  급여가 시급이라는 것만으로는 알바로 보지 않는다(전일제 시급 공고가 있음). */
+const PART_RE = /시간\s*\(?선택\)?\s*제|시간제|단시간|아르바이트|알바|파트\s?타임|part[- ]?time/i
+export function isPartTime(l: Pick<Listing, 'title' | 'desc' | 'attrs'>): boolean {
+  const f = jobFacts(l.desc ?? ''); const ex = (l.attrs?.extracted ?? {}) as { job?: unknown }
+  return PART_RE.test(f['고용형태'] ?? '') || PART_RE.test(`${l.title} ${typeof ex.job === 'string' ? ex.job : ''}`)
+}
+/** 근무시간: 원문의 '근무시간' 칸, 없으면 본문에 처음 나오는 '13:00~16:00' 꼴 시간 범위. 없으면 빈 글자(지어내지 않음). */
+export function workTime(desc: string): string {
+  const f = jobFacts(desc); const own = (f['근무시간'] ?? f['[근무 시간]'] ?? '').split('\n')[0]
+  if (own) return own
+  const m = desc.match(/([01]?\d|2[0-4])\s*:\s*([0-5]\d)\s*[~\-–]\s*([01]?\d|2[0-4])\s*:\s*([0-5]\d)/)
+  return m ? `${m[1].padStart(2, '0')}:${m[2]}~${m[3].padStart(2, '0')}:${m[4]}` : ''
+}
+/** 근무 요일 글자(원문 '근무형태' 칸, 예: 주 5일 근무 → 주 5일). */
+export const workDays = (desc: string): string => (jobFacts(desc)['근무형태'] ?? '').replace(/\s*근무$/, '')
+
 /** 전화로 걸 수 있는 번호(숫자 9~11자리)만. 없으면 빈 글자. */
 export function phoneOf(l: Pick<Listing, 'attrs'>): string {
   const ex = (l.attrs?.extracted ?? {}) as { contact?: unknown }; const c = typeof ex.contact === 'string' ? ex.contact : ''

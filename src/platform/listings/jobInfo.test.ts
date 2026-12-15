@@ -39,3 +39,27 @@ describe('상세요강 묶음', () => {
     expect(phoneOf({ attrs: { extracted: { contact: '이메일만' } } })).toBe('')
   })
 })
+
+describe('알바(시간제)·근무시간', () => {
+  const L = (title: string, desc: string) => ({ title, desc, attrs: {} })
+  it('고용형태 시간(선택)제·제목의 알바는 알바, 시급만으로는 알바가 아님', async () => {
+    const { isPartTime } = await import('./jobInfo')
+    expect(isPartTime(L('재가요양보호사', '고용형태: 기간의 정함이 없는 근로계약(시간(선택)제)'))).toBe(true)
+    expect(isPartTime(L('주말 카페 알바', '고용형태: 기간의 정함이 없는 근로계약'))).toBe(true)
+    expect(isPartTime(L('생산직', '임금: 시급 10,320원 이상\n고용형태: 기간의 정함이 없는 근로계약'))).toBe(false)
+  })
+  it('근무시간: 근무시간 칸 → 본문 첫 시간 범위, 없으면 빈 글자 / 근무 요일', async () => {
+    const { workTime, workDays } = await import('./jobInfo')
+    expect(workTime('근무시간: 09:00~18:00\n▣근무시간: (13:00~16:00)')).toBe('09:00~18:00')
+    expect(workTime('* 4등급\n* 9:30-12:30 주3회')).toBe('09:30~12:30')
+    expect(workTime('주간 근무')).toBe('')
+    expect(workDays('근무형태: 주 5일 근무')).toBe('주 5일')
+  })
+})
+
+describe('급여 범위 같은 값', () => {
+  it('두 끝이 같으면 한 번만, 다르면 그대로', async () => {
+    const { samePay } = await import('./WageText')
+    expect(samePay('시급 10,320원 ~ 10,320원')).toBe('시급 10,320원'); expect(samePay('월 250만원 ~ 300만원')).toBe('월 250만원 ~ 300만원'); expect(samePay('시급 10,320원 이상')).toBe('시급 10,320원 이상')
+  })
+})

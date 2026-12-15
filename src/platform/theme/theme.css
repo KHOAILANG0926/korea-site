@@ -227,3 +227,12 @@ label { display:block; margin:8px 0; font-size:14px } label input,label select {
 .call-screen .cs-btn.red > span, .call-screen .cs-btn.green > span { width:64px; height:64px; box-shadow:0 10px 20px rgba(0,0,0,.35) }
 .call-screen .cs-btn.red > span { background:#E11D48 } .call-screen .cs-btn.red svg { transform:rotate(135deg) } .call-screen .cs-btn.green > span { background:#10B981 }
 .call-toast { position:fixed; left:50%; top:16px; transform:translateX(-50%); z-index:40; margin:0; padding:8px 14px; border-radius:999px; background:#0F172A; color:#fff; font-size:12px; box-shadow:0 6px 20px rgba(15,23,42,.3) }
+
+/* 일자리 목록: 전체 / 알바(시간제) 구분, 알바 카드는 시급·근무시간을 먼저 (대표 2026-12-15) */
+.jb-tabs { display:flex; gap:0; margin:4px 0 10px; border-bottom:1px solid var(--line) }
+.jb-tabs button { flex:1; background:none; color:var(--muted); border:0; border-bottom:3px solid transparent; border-radius:0; padding:10px 4px; font-size:15px; font-weight:600 }
+.jb-tabs button.on { color:var(--ink); border-bottom-color:#ff5a1f } .jb-tabs small { font-weight:400; color:var(--muted); margin-left:2px }
+.jb-time { display:flex; flex-wrap:wrap; gap:4px 8px; font-size:12.5px; color:#37474f } .jb-time span { white-space:nowrap }
+.jb-part { position:absolute; top:8px; left:8px; background:#ff5a1f; color:#fff; font-size:11.5px; font-weight:700; padding:2px 7px; border-radius:6px }
+.jb-card--part .jb-pay { color:#e8590c; font-size:15px }
+.jd-chip--part { background:#fff0e6; color:#e8590c }

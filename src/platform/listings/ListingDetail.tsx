@@ -7,7 +7,7 @@ import { useFavorites } from './useFavorites'
 import { listingRef } from './ref'
 import { directionsUrl, requestPosition, validCoord, type Coord } from '../geo/geo'
 import { lazyRetry } from '../ui/lazyRetry'
-import { companyOf, descBlocks, jobCategory, jobFacts, phoneOf } from './jobInfo'
+import { companyOf, descBlocks, jobCategory, jobFacts, phoneOf, isPartTime, workTime } from './jobInfo'
 import { useI18n } from '../i18n'
 import { errorKey } from '../ui/errorText'
 import { WageText, useRates } from './WageText'
@@ -52,7 +52,7 @@ export default function ListingDetail({ basePath, variant }: { basePath: string;
     const f = jobFacts(x.desc); const cat = jobCategory(x); const company = companyOf(x) || f['회사명'] || ''; const phone = phoneOf(x)
     const row = (label: string, v: React.ReactNode, testid = 'detail-attr') => (v === '' || v == null ? null : <div className="jd-row" data-testid={testid} key={label}><dt>{label}</dt><dd>{v}</dd></div>)
     const pt = validCoord(x.lat, x.lng) ? { lat: x.lat as number, lng: x.lng as number } : null
-    const hours = fieldText('hours') || f['[근무 시간]'] || ''
+    const hours = fieldText('hours') || workTime(x.desc); const part = isPartTime(x)
     const days = x.expiresAt ? Math.ceil((x.expiresAt - Date.now()) / 86400000) : null
     const dday = days !== null ? (days < 0 ? '' : days === 0 ? 'D-day' : `D-${days}`) : x.alwaysOpen ? t('expiry.always') : ''
     const area = (x.address.match(/^\S+\s+\S+/)?.[0] ?? x.city) || '—'
@@ -70,7 +70,7 @@ export default function ListingDetail({ basePath, variant }: { basePath: string;
         <Link className="jd-back" to={`/${basePath}`}>← {t('common.back')}</Link>
         <div className="jd-head">
           <div className="jd-img">{x.imageUrl ? <img src={x.imageUrl} alt="" /> : <span className="jd-cat"><i aria-hidden="true">{cat.icon}</i>{t(`jobcat.${cat.id}`)}</span>}</div>
-          <div className="jd-chips"><span className="jd-chip">{t(`jobcat.${cat.id}`)}</span>{dday && <span className="jd-chip jd-chip--dday" data-testid="detail-dday">{dday}</span>}</div>
+          <div className="jd-chips"><span className="jd-chip">{t(`jobcat.${cat.id}`)}</span>{part && <span className="jd-chip jd-chip--part" data-testid="detail-part">{t('jobd.part')}</span>}{dday && <span className="jd-chip jd-chip--dday" data-testid="detail-dday">{dday}</span>}</div>
           <h2 data-testid="detail-title">{title}</h2>
           {company && <p className="jd-co" data-testid="detail-company">{company}</p>}
           <p className="jd-pay" data-testid="detail-wage"><WageText l={x} rates={rates} detail text={x.price} fallback={x.price} /></p>
@@ -94,7 +94,7 @@ export default function ListingDetail({ basePath, variant }: { basePath: string;
             </dl>
             <h3 className="jd-h" id="jd-recruit">{t('jobd.recruit')}</h3>
             <dl className="jd-box jd-kv">
-              {row(t('jobd.deadline'), kind?.apply ? <ExpiryLine listing={x} mine={mine} testid="detail-expiry" onDone={setMsg} /> : '', 'detail-deadline')}
+              {row(t('jobd.deadline'), kind?.apply ? <ExpiryLine listing={x} mine={mine} testid="detail-expiry" onDone={setMsg} bare /> : '', 'detail-deadline')}
               {row(t('jobd.count'), f['모집 인원'] ?? '')}
               {row(t('jobs.visa'), fieldText('visa'))}
               {row(t('jobs.korean'), fieldText('korean'))}
