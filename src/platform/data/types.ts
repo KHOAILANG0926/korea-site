@@ -4,6 +4,10 @@ export type ThreadKind = 'dm' | 'group' | 'job' | 'trade'
 /** 등록물 종류는 블록이 정한다(BlockDef.kinds). 코드에 목록을 박아 두지 않는다. DB는 형식(소문자·숫자·_)만 검사. */
 export type ListingKind = string
 
+/** 회원 권한: 일반 / 직원 / 관리자 */
+export type Role = 'user' | 'staff' | 'admin'
+export const isStaffRole = (r: Role | undefined | null): boolean => r === 'staff' || r === 'admin'
+
 export interface Member {
   id: string
   nickname: string
@@ -22,8 +26,8 @@ export interface Member {
   marketingOptIn?: boolean
   seeker: { headline: string; visa: string } | null
   business: { name: string } | null
-  /** 권한(관리자는 DB의 profiles.role로만 정해진다) */
-  role: 'user' | 'admin'
+  /** 권한(DB의 profiles.role로만 정해진다): 직원(staff)은 관리자 페이지에서 공고·신고를 다루고, 권한·정지는 관리자(admin)만 */
+  role: Role
   /** 정지 해제 시각(없으면 정지 아님). 본인과 관리자에게만 채워진다. */
   suspendedUntil?: number | null
   createdAt: number

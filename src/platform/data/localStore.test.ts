@@ -147,6 +147,16 @@ describe('권한 변경·정지', () => {
     expect(() => s.send(t.id, 'hi')).not.toThrow()
   })
   it('과거 시각으로는 정지할 수 없다', () => { makeAdmin(); expect(() => s.adminSuspend(a, clock - 1)).toThrow() })
+  it('직원: 공고 보기·수정·휴지통·되살리기는 되고 권한·정지는 안 됨', () => {
+    as(a); const l = s.createListing({ kind: 'job', title: '원래', desc: '', price: '', city: '' })
+    makeAdmin(); s.adminSetRole(a, 'staff'); as(a)
+    expect(() => s.adminSetRole(b, 'staff')).toThrow(/forbidden/); expect(() => s.adminSuspend(b, clock + 1000)).toThrow(/forbidden/)
+    s.adminEditListing(l.id, { title: ' 고친 제목 ' }); expect(s.listing(l.id)?.title).toBe('고친 제목')
+    s.adminTrashListing(l.id, '중복'); const x = s.listing(l.id)!; expect(x.hidden).toBe(true); expect((x.attrs.trashed as { reason: string }).reason).toBe('중복')
+    expect(s.adminListings().some((y) => y.id === l.id)).toBe(true)
+    s.adminRestoreListing(l.id); expect(s.listing(l.id)?.hidden).toBe(false); expect(s.listing(l.id)?.attrs.trashed).toBeUndefined()
+    expect(() => s.adminRestoreListing(l.id)).toThrow()
+  })
 })
 
 describe('여러 탭이 같은 저장분을 쓸 때', () => {

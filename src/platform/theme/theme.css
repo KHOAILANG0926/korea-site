@@ -195,3 +195,26 @@ label { display:block; margin:8px 0; font-size:14px } label input,label select {
 .call-screen .cs-btn.red > span, .call-screen .cs-btn.green > span { width:64px; height:64px; box-shadow:0 10px 20px rgba(0,0,0,.35) }
 .call-screen .cs-btn.red > span { background:#E11D48 } .call-screen .cs-btn.red svg { transform:rotate(135deg) } .call-screen .cs-btn.green > span { background:#10B981 }
 .call-toast { position:fixed; left:50%; top:16px; transform:translateX(-50%); z-index:40; margin:0; padding:8px 14px; border-radius:999px; background:#0F172A; color:#fff; font-size:12px; box-shadow:0 6px 20px rgba(15,23,42,.3) }
+
+/* 관리자 화면: PC는 왼쪽 메뉴 + 본문, 폰은 위쪽 가로 메뉴 */
+.adm { display:grid; grid-template-columns:1fr; gap:0; padding-bottom:90px }
+.adm-side { position:sticky; top:45px; z-index:4; display:flex; gap:4px; overflow-x:auto; background:var(--bg); padding:8px 0; border-bottom:1px solid var(--line) }
+.adm-side b { display:none } .adm-side button { background:#fff; color:var(--ink); border:1px solid var(--line); border-radius:18px; padding:6px 12px; white-space:nowrap; font-size:13px }
+.adm-main h2 { font-size:19px; margin:22px 0 10px; scroll-margin-top:110px } .adm-note { background:#fff8e1; border:1px solid #ffe08a; border-radius:10px; padding:8px 12px; margin:10px 0 }
+.adm-kpi { display:grid; grid-template-columns:1fr 1fr; gap:10px } .adm-kpi button { text-align:left; background:#fff; color:var(--ink); border:1px solid var(--line); border-radius:12px; padding:12px } .adm-kpi small { color:var(--muted); font-size:12px } .adm-kpi b { display:block; font-size:24px; margin-top:2px } .adm-kpi .warn b { color:#d84315 }
+.adm-two { display:grid; grid-template-columns:1fr; gap:10px; margin-top:10px } .adm-box { background:#fff; border:1px solid var(--line); border-radius:12px; padding:12px } .adm-box h4 { margin:0 0 8px }
+.adm-bar { display:grid; grid-template-columns:110px 1fr 40px; align-items:center; gap:8px; width:100%; background:none; color:var(--ink); padding:4px 0; border:0; text-align:left; font-size:13px } .adm-bar i { display:block; height:10px; border-radius:5px; background:#e0793a } .adm-bar b { text-align:right }
+.adm-runs { list-style:none; padding:0; margin:0; font-size:13px; line-height:1.9 }
+.adm-filters { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:10px } .adm-filters input { flex:1; min-width:160px }
+.adm-rows { list-style:none; padding:0; margin:0; background:#fff; border:1px solid var(--line); border-radius:12px; overflow:hidden }
+.adm-row { display:flex; flex-wrap:wrap; gap:8px; justify-content:space-between; align-items:center; padding:10px 12px; border-bottom:1px solid var(--line) } .adm-row:last-child { border-bottom:0 } .adm-row--trash { background:#fafafa; opacity:.85 }
+.adm-row-main { display:flex; flex-direction:column; gap:2px; min-width:0; flex:1 1 260px } .adm-row-main b { font-size:14px }
+.adm-tags { display:flex; flex-wrap:wrap; gap:4px } .adm-st { font-size:12px; color:var(--muted) } .adm-st--hidden { color:#d84315 } .adm-st--trash { color:#757575 } .adm-reason { font-size:12px; padding:0 6px; border-radius:8px; background:#ffebee; color:#c62828 }
+.adm-acts { display:flex; gap:6px; flex-wrap:wrap; align-items:center } .adm-acts button { padding:6px 10px; font-size:13px } .adm-danger { color:#c62828 !important } .adm-view { font-size:13px }
+.adm-edit { flex:1 1 100%; display:grid; gap:8px; padding:10px; background:#f8f6f0; border-radius:10px } .adm-field { display:grid; gap:4px; font-size:13px } .adm-field span { color:var(--muted) }
+@media (min-width:900px) {
+  .adm { grid-template-columns:190px 1fr; gap:24px }
+  .adm-side { top:60px; align-self:start; flex-direction:column; background:#1f2a1f; border:0; border-radius:14px; padding:14px 0; overflow:visible }
+  .adm-side b { display:block; color:#fff; padding:0 16px 10px } .adm-side button { background:none; color:#d7e0d3; border:0; border-radius:0; text-align:left; padding:10px 16px; font-size:14px } .adm-side button:hover { background:#2e7d32; color:#fff }
+  .adm-kpi { grid-template-columns:repeat(4,1fr) } .adm-two { grid-template-columns:1fr 1fr }
+}

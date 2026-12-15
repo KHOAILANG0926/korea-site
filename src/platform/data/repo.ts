@@ -2,7 +2,7 @@
 // 서비스(blocks/*)는 Supabase·localStorage를 직접 만지지 않고 이 인터페이스만 쓴다(자동 검사로 강제).
 import type { Realtime } from './realtime'
 import type { IntentSchemaKind, SearchIntent } from '../search/intent'
-import type { Application, ApplicationStatus, Character, ExchangeRate, Gender, Listing, ListingKind, Member, Message, MessageKind, Notice, RecruitPeriod, Thread } from './types'
+import type { Application, ApplicationStatus, Character, ExchangeRate, Gender, Listing, ListingKind, Member, Message, MessageKind, Notice, RecruitPeriod, Role, Thread } from './types'
 
 export interface AuthUser { id: string; email: string | null }
 export interface ThreadSummary { thread: Thread; title: string; otherId: string | null; last: Message | null; unread: number; memberCount: number }
@@ -16,6 +16,8 @@ export interface PersonHit { character: Character; online: boolean }
 /** reads: 구성원별 마지막으로 읽은 시각(ms). 내 글을 몇 명이 읽었는지 계산하는 데 쓴다. */
 export interface ChatFile { path: string; name: string; size: number; mime: string }
 export interface ConversationData { thread: Thread; members: Member[]; messages: Message[]; reads: Record<string, number> }
+/** 관리자 화면에서 고칠 수 있는 공고 칸 */
+export interface ListingPatch { title?: string; desc?: string; price?: string; city?: string; address?: string }
 export interface ReportRow { id: string; reporterId: string; targetKind: string; targetId: string; reason: string; status: string; createdAt: number }
 export interface ProfilePatch { nickname?: string; country?: string; language?: string; nationality?: string; phone?: string; avatarUrl?: string | null; /** true면 지금 약관에 동의한 것으로 기록 */ acceptTerms?: boolean; marketingOptIn?: boolean; bio?: string; seeker?: Member['seeker']; business?: Member['business'] }
 export interface ListingQuery { kinds?: ListingKind[]; query?: string; ownerId?: string; /** 지정하면 그 나라 등록물과 나라 미지정 등록물만 */ country?: string; /** 지역(시·도) 이름이 같은 것만 — 서버에서 거른다 */ city?: string; /** 쪽 번호(0부터, 한 쪽 LISTING_PAGE건). 0쪽에만 채용 대상 우선 공고를 더한다 */ page?: number }
@@ -162,7 +164,13 @@ export interface AdminRepo {
   adminSetHidden(id: string, hidden: boolean): Promise<void>
   /** 가입 회원 목록(관리자만, 읽기 전용) */
   adminMembers(): Promise<Member[]>
-  adminSetRole(id: string, role: 'user' | 'admin'): Promise<void>
+  adminSetRole(id: string, role: Role): Promise<void>
+  /** 공고 고치기(직원·관리자). 바뀐 칸은 DB가 관리 기록에 남긴다. */
+  adminEditListing(id: string, patch: ListingPatch): Promise<void>
+  /** 휴지통(직원·관리자): 숨기고 누가·언제·왜 지웠는지 남긴다. 줄은 지우지 않는다. */
+  adminTrashListing(id: string, reason: string): Promise<void>
+  /** 휴지통에서 되살리기(휴지통 전 공개·숨김 상태로) */
+  adminRestoreListing(id: string): Promise<void>
   /** until=null이면 정지 해제 */
   adminSuspend(id: string, until: number | null, reason?: string): Promise<void>
 }

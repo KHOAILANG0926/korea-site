@@ -113,6 +113,9 @@ export function createLocalRepo(storage: StorageLike, session: StorageLike | nul
     adminSetHidden: (id, h) => ok(() => s.adminSetHidden(id, h)),
     exchangeRates: () => ok(() => s.exchangeRates()),
     adminSetRole: (id, role) => ok(() => s.adminSetRole(id, role)),
+    adminEditListing: (id, p) => ok(() => s.adminEditListing(id, p)),
+    adminTrashListing: (id, reason) => ok(() => s.adminTrashListing(id, reason)),
+    adminRestoreListing: (id) => ok(() => s.adminRestoreListing(id)),
     adminSuspend: (id, until) => ok(() => s.adminSuspend(id, until)),
     adminMembers: () => ok((): Member[] => s.adminMembers()),
   }

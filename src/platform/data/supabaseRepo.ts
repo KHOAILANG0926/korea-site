@@ -407,7 +407,11 @@ export function createSupabaseRepo(rawUrl: string, rawKey: string): Repo {
       return (data ?? []).map((r: Row) => ({ id: r.id, reporterId: r.reporter_id, targetKind: r.target_kind, targetId: r.target_id, reason: r.reason, status: r.status, createdAt: t(r.created_at) }))
     },
     async adminResolveReport(id) { await mutate(() => sb.from('reports').update({ status: 'resolved' }).eq('id', id)) },
-    async adminListings() { const { data, error } = await sb.from('listings').select('*').order('created_at', { ascending: false }).limit(200); fail(error); return (data ?? []).map(toListing) },
+    // 숨김·휴지통 포함 최근 1000건(관리자 검수용, 이유별로 화면에서 거른다)
+    async adminListings() { const { data, error } = await sb.from('listings').select('*').order('created_at', { ascending: false }).limit(1000); fail(error); return (data ?? []).map(toListing) },
+    async adminEditListing(id, p) { const row: Row = {}; if (p.title !== undefined) row.title = p.title.trim(); if (p.desc !== undefined) row.description = p.desc.trim(); if (p.price !== undefined) row.price = p.price.trim(); if (p.city !== undefined) row.city = p.city.trim(); if (p.address !== undefined) row.address = p.address.trim(); await mutate(() => sb.from('listings').update(row).eq('id', id)) },
+    async adminTrashListing(id, reason) { await rpc('staff_trash_listing', { p_listing: id, p_reason: reason }) },
+    async adminRestoreListing(id) { await rpc('staff_restore_listing', { p_listing: id }) },
     async adminMembers() {
       const { data, error } = await sb.from('profiles').select(PROFILE_COLS).order('created_at', { ascending: false }).limit(200); fail(error)
       return withSuspensions((data ?? []).map(toMember))

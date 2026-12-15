@@ -1,6 +1,6 @@
 // DB가 연결되기 전의 저장소(브라우저 localStorage). 실제 DB 어댑터가 같은 메서드를 구현해 갈아끼운다.
 // 화면은 이 파일을 직접 쓰지 않고 core/index.ts의 store만 쓴다.
-import { emptyState, isExpired, type Application, type ApplicationStatus, type Character, type ExchangeRate, type Favorite, type Gender, type Listing, type ListingKind, type Member, type Message, type MessageKind, type State, type Thread, type ThreadKind, ONLINE_MS } from './types'
+import { emptyState, isExpired, type Application, type ApplicationStatus, type Character, type ExchangeRate, type Favorite, type Gender, type Listing, type ListingKind, type Member, type Role, type Message, type MessageKind, type State, type Thread, type ThreadKind, ONLINE_MS } from './types'
 import { detectLang } from './detectLang'
 
 export interface StorageLike { getItem(k: string): string | null; setItem(k: string, v: string): void }
@@ -9,6 +9,7 @@ const SESSION_KEY = 'gh_current_member'
 
 export { RepoError as StoreError } from './errors'
 import { RepoError as StoreError } from './errors'
+import type { ListingPatch } from './repo'
 import { matchesQuery } from './searchText'
 
 let seq = 0
@@ -241,11 +242,28 @@ export class LocalStore {
   blockedByMe(): Member[] { const me = this.state.currentMemberId; return this.state.blocks.filter((b) => b.by === me).map((b) => this.member(b.target)).filter((m): m is Member => !!m) }
   // ── 관리자(시험 모드에서도 같은 규칙: 권한이 없으면 forbidden) ──
   private requireAdmin(): Member { const m = this.requireMe(); if (m.role !== 'admin') throw new StoreError('forbidden'); return m }
-  adminReports() { this.requireAdmin(); return this.state.reports.map((r) => ({ ...r, status: r.status ?? 'open' })).sort((a, b) => b.createdAt - a.createdAt) }
-  adminResolveReport(id: string) { this.requireAdmin(); const r = this.state.reports.find((x) => x.id === id); if (r) { r.status = 'resolved'; this.save() } }
-  adminListings(): Listing[] { this.requireAdmin(); return [...this.state.listings].sort((a, b) => b.createdAt - a.createdAt) }
-  adminSetHidden(id: string, hidden: boolean) { this.requireAdmin(); const l = this.listing(id); if (l) { l.hidden = hidden; this.save() } }
-  adminSetRole(id: string, role: 'user' | 'admin') {
+  /** 직원 이상(직원·관리자): 공고·신고·회원 보기 */
+  private requireStaff(): Member { const m = this.requireMe(); if (m.role !== 'staff' && m.role !== 'admin') throw new StoreError('forbidden'); return m }
+  adminReports() { this.requireStaff(); return this.state.reports.map((r) => ({ ...r, status: r.status ?? 'open' })).sort((a, b) => b.createdAt - a.createdAt) }
+  adminResolveReport(id: string) { this.requireStaff(); const r = this.state.reports.find((x) => x.id === id); if (r) { r.status = 'resolved'; this.save() } }
+  adminListings(): Listing[] { this.requireStaff(); return [...this.state.listings].sort((a, b) => b.createdAt - a.createdAt) }
+  adminSetHidden(id: string, hidden: boolean) { this.requireStaff(); const l = this.listing(id); if (l) { l.hidden = hidden; this.save() } }
+  adminEditListing(id: string, p: ListingPatch) {
+    this.requireStaff(); const l = this.listing(id); if (!l) throw new StoreError('not_found')
+    if (p.title !== undefined) l.title = p.title.trim(); if (p.desc !== undefined) l.desc = p.desc.trim(); if (p.price !== undefined) l.price = p.price.trim()
+    if (p.city !== undefined) l.city = p.city.trim(); if (p.address !== undefined) l.address = p.address.trim(); this.save()
+  }
+  /** 휴지통: 숨김 + attrs.trashed(DB 함수 staff_trash_listing과 같은 규칙, 줄은 지우지 않음) */
+  adminTrashListing(id: string, reason: string) {
+    const me = this.requireStaff(); const l = this.listing(id); if (!l) throw new StoreError('not_found')
+    l.attrs = { ...l.attrs, trashed: { by: me.id, at: new Date(this.now()).toISOString(), reason: reason.slice(0, 200), was_hidden: l.hidden } }; l.hidden = true; this.save()
+  }
+  adminRestoreListing(id: string) {
+    this.requireStaff(); const l = this.listing(id); if (!l) throw new StoreError('not_found')
+    const t = l.attrs.trashed as { was_hidden?: boolean } | undefined; if (!t) throw new StoreError('empty')
+    const { trashed: _t, ...rest } = l.attrs; l.attrs = rest; l.hidden = !!t.was_hidden; this.save()
+  }
+  adminSetRole(id: string, role: Role) {
     const me = this.requireAdmin(); const m = this.member(id); if (!m) throw new StoreError('not_found')
     if (m.id === me.id) throw new StoreError('self'); m.role = role; this.save()
   }
@@ -259,7 +277,7 @@ export class LocalStore {
   private requireActive(m: Member) { if (m.suspendedUntil && m.suspendedUntil > this.now()) throw new StoreError('suspended') }
   // ── 환율(급여 동 환산) — 읽기만. 실제 DB는 서버가 하루 한 번 갱신(api/rates-refresh.js), 로컬은 저장된 값(state.rates)만 보인다. ──
   exchangeRates(): ExchangeRate[] { return [...(this.state.rates ?? [])] }
-  adminMembers(): Member[] { this.requireAdmin(); return [...this.state.members].sort((a, b) => b.createdAt - a.createdAt) }
+  adminMembers(): Member[] { this.requireStaff(); return [...this.state.members].sort((a, b) => b.createdAt - a.createdAt) }
   report(targetKind: 'member' | 'message' | 'listing', targetId: string, reason: string) {
     const me = this.requireMe(); if (!reason.trim()) throw new StoreError('empty')
     this.state.reports.push({ id: newId('r'), reporterId: me.id, targetKind, targetId, reason: reason.trim(), createdAt: this.now() }); this.save()
