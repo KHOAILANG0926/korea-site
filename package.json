@@ -10,7 +10,7 @@
     "check:boundaries": "node scripts/check-boundaries.mjs",
     "test": "vitest run",
     "preview": "vite preview",
-    "test:db": "node supabase/tests/platform_core.pglite.test.mjs && node supabase/tests/member_admin.pglite.test.mjs && node supabase/tests/message_translations.pglite.test.mjs && node supabase/tests/message_extension.pglite.test.mjs && node supabase/tests/room_members.pglite.test.mjs && node supabase/tests/translation_usage.pglite.test.mjs && node supabase/tests/chat_push.pglite.test.mjs && node supabase/tests/profile_private_fields.pglite.test.mjs && node supabase/tests/listing_translate_rates.pglite.test.mjs && node supabase/tests/listing_applications.pglite.test.mjs && node supabase/tests/search_intent.pglite.test.mjs && node supabase/tests/listing_ingest_indexes.pglite.test.mjs && node supabase/tests/address_points.pglite.test.mjs"
+    "test:db": "node supabase/tests/platform_core.pglite.test.mjs && node supabase/tests/member_admin.pglite.test.mjs && node supabase/tests/message_translations.pglite.test.mjs && node supabase/tests/message_extension.pglite.test.mjs && node supabase/tests/room_members.pglite.test.mjs && node supabase/tests/translation_usage.pglite.test.mjs && node supabase/tests/chat_push.pglite.test.mjs && node supabase/tests/profile_private_fields.pglite.test.mjs && node supabase/tests/listing_translate_rates.pglite.test.mjs && node supabase/tests/listing_applications.pglite.test.mjs && node supabase/tests/search_intent.pglite.test.mjs && node supabase/tests/listing_ingest_indexes.pglite.test.mjs && node supabase/tests/address_points.pglite.test.mjs && node supabase/tests/staff_role.pglite.test.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",

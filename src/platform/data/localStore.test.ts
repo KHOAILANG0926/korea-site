@@ -112,7 +112,7 @@ describe('등록·관심·검색', () => {
 
 describe('관리자 권한', () => {
   it('관리자가 아니면 모든 관리 기능이 forbidden', () => {
-    expect(() => s.adminListings()).toThrow(/forbidden/); expect(() => s.adminMembers()).toThrow(/forbidden/)
+    expect(() => s.adminListings({ limit: 50, offset: 0 })).toThrow(/forbidden/); expect(() => s.adminBulkListings(['x'], 'hide')).toThrow(/forbidden/); expect(() => s.adminMembers()).toThrow(/forbidden/)
     expect(() => s.adminSetHidden('x', true)).toThrow(/forbidden/); expect(() => s.adminReports()).toThrow(/forbidden/)
   })
   it('관리자는 남의 글을 숨기고 되살리며 신고를 처리한다', () => {
@@ -120,9 +120,9 @@ describe('관리자 권한', () => {
     s.report('listing', l.id, '스팸')
     as(b); (s.me() as { role: string }).role = 'admin'
     expect(s.adminMembers()).toHaveLength(2)
-    s.adminSetHidden(l.id, true); expect(s.adminListings()[0].hidden).toBe(true)
+    s.adminSetHidden(l.id, true); expect(s.adminListings({ limit: 50, offset: 0 }).rows[0].hidden).toBe(true)
     const r = s.adminReports()[0]; expect(r.status).toBe('open'); s.adminResolveReport(r.id); expect(s.adminReports()[0].status).toBe('resolved')
-    s.adminSetHidden(l.id, false); expect(s.adminListings()[0].hidden).toBe(false)
+    s.adminSetHidden(l.id, false); expect(s.adminListings({ limit: 50, offset: 0 }).rows[0].hidden).toBe(false)
   })
 })
 
@@ -147,6 +147,30 @@ describe('권한 변경·정지', () => {
     expect(() => s.send(t.id, 'hi')).not.toThrow()
   })
   it('과거 시각으로는 정지할 수 없다', () => { makeAdmin(); expect(() => s.adminSuspend(a, clock - 1)).toThrow() })
+  it('직원: 공고 보기·수정·휴지통·되살리기는 되고 권한·정지는 안 됨', () => {
+    as(a); const l = s.createListing({ kind: 'job', title: '원래', desc: '', price: '', city: '' })
+    makeAdmin(); s.adminSetRole(a, 'staff'); as(a)
+    expect(() => s.adminSetRole(b, 'staff')).toThrow(/forbidden/); expect(() => s.adminSuspend(b, clock + 1000)).toThrow(/forbidden/)
+    s.adminEditListing(l.id, { title: ' 고친 제목 ' }); expect(s.listing(l.id)?.title).toBe('고친 제목')
+    s.adminTrashListing(l.id, '중복'); const x = s.listing(l.id)!; expect(x.hidden).toBe(true); expect((x.attrs.trashed as { reason: string }).reason).toBe('중복')
+    expect(s.adminListings({ ...{ limit: 50, offset: 0 }, status: 'trash' }).rows.map((y) => y.id)).toEqual([l.id])
+    s.adminRestoreListing(l.id); expect(s.listing(l.id)?.hidden).toBe(false); expect(s.listing(l.id)?.attrs.trashed).toBeUndefined()
+    expect(() => s.adminRestoreListing(l.id)).toThrow()
+  })
+  it('일괄 처리·동시 수정·작업 이력(서버 함수와 같은 규칙)', () => {
+    makeAdmin(); const ids = [1, 2, 3].map((i) => s.createListing({ kind: 'job', title: `글${i}`, desc: '', price: '', city: '' }).id) // 남(b)의 글
+    s.adminSetRole(a, 'staff'); as(a)
+    expect(() => s.adminActionLog(10, 0)).toThrow(/forbidden/) // 이력은 관리자만
+    expect(s.adminBulkListings(ids, 'hide')).toBe(3); expect(s.adminBulkListings(ids, 'hide')).toBe(0) // 이미 숨긴 글은 건너뜀
+    expect(s.adminBulkListings(ids.slice(0, 2), 'trash', '중복')).toBe(2); expect(s.adminBulkListings(ids, 'publish')).toBe(1) // 휴지통 글은 공개 안 됨
+    expect(s.adminListingStats()).toMatchObject({ public: 1, hidden: 0, trash: 2 })
+    expect(() => s.adminBulkListings([], 'hide')).toThrow(); expect(() => s.adminBulkListings(Array(201).fill('x'), 'hide')).toThrow()
+    const v = s.listing(ids[2])!.version!; s.adminEditListing(ids[2], { title: '먼저' }, v)
+    expect(() => s.adminEditListing(ids[2], { title: '늦게' }, v)).toThrow(/conflict/); expect(s.listing(ids[2])?.title).toBe('먼저') // 덮어쓰지 않음
+    as(b); const log = s.adminActionLog(50, 0)
+    expect(log.total).toBe(7); expect(log.rows[0]).toMatchObject({ action: 'listing_edit', actorId: a, listingId: ids[2], before: { title: '글3' }, after: { title: '먼저' } })
+    expect(log.rows.filter((x) => x.action === 'listing_trash').map((x) => (x.after['attrs.trashed'] as { reason: string }).reason)).toEqual(['중복', '중복'])
+  })
 })
 
 describe('여러 탭이 같은 저장분을 쓸 때', () => {
