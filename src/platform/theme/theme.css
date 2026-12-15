@@ -236,3 +236,5 @@ label { display:block; margin:8px 0; font-size:14px } label input,label select {
 .jb-part { position:absolute; top:8px; left:8px; background:#ff5a1f; color:#fff; font-size:11.5px; font-weight:700; padding:2px 7px; border-radius:6px }
 .jb-card--part .jb-pay { color:#e8590c; font-size:15px }
 .jd-chip--part { background:#fff0e6; color:#e8590c }
+/* PC는 한 줄에 카드 4장(폰 2장은 그대로) */
+@media (min-width: 900px) { .jb-list { grid-template-columns:repeat(4, 1fr); gap:16px } }
