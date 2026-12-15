@@ -29,7 +29,7 @@ export default function ListingDetail({ basePath, variant }: { basePath: string;
   const { id = '' } = useParams(); const { t, language } = useI18n(); const repo = useRepo(); const nav = useNavigate(); const { me } = useSession(); const kindOf = useKindDef(); const fav = useFavorites()
   const [msg, setMsg] = useState(''); const rates = useRates()
   const [tr, setTr] = useState<{ title: string; desc: string } | null>(null); const [showTr, setShowTr] = useState(false); const [trBusy, setTrBusy] = useState(false)
-  const l = useAsync((r) => r.listing(id), [id]); const owner = useAsync(async (r) => (l.data ? r.member(l.data.ownerId) : null), [l.data?.ownerId])
+  const l = useAsync((r) => r.listing(id), [id]); const owner = useAsync(async (r) => (l.data ? r.member(l.data.ownerId) : null), [l.data?.ownerId], { needsLogin: true }) // 회원 정보는 로그인한 사람만 읽을 수 있다(비회원이면 묻지 않음 — '권한이 없습니다' 알림 방지)
   if (l.loading) return <p className="muted">{t('common.loading')}</p>
   if (!l.data) return <p className="muted" data-testid="not-found">{t('common.notFound')}</p>
   const x = l.data; const kind = kindOf(x.kind); const mine = me?.id === x.ownerId

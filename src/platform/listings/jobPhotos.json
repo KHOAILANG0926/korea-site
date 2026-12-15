@@ -1,1 +1,427 @@
-{ "images": [] }
+{
+ "batches": {
+  "init-2026-12": "초기 제작분 42장(대표 2026-12-15) — 운영 공고 72건의 공식 직종 코드 기준"
+ },
+ "images": [
+  {
+   "id": "kr-job-5501-home-01",
+   "scene": "5501-home",
+   "file": "/jobs/kr-job-5501-home-01.webp",
+   "shot": "어르신 댁 거실에서 말벗·안부 확인",
+   "batch": "init-2026-12",
+   "status": "planned",
+   "kind": null,
+   "source": ""
+  },
+  {
+   "id": "kr-job-5501-home-02",
+   "scene": "5501-home",
+   "file": "/jobs/kr-job-5501-home-02.webp",
+   "shot": "가정 주방에서 식사 준비 돕기",
+   "batch": "init-2026-12",
+   "status": "planned",
+   "kind": null,
+   "source": ""
+  },
+  {
+   "id": "kr-job-5501-home-03",
+   "scene": "5501-home",
+   "file": "/jobs/kr-job-5501-home-03.webp",
+   "shot": "동네 산책 부축",
+   "batch": "init-2026-12",
+   "status": "planned",
+   "kind": null,
+   "source": ""
+  },
+  {
+   "id": "kr-job-5501-facility-01",
+   "scene": "5501-facility",
+   "file": "/jobs/kr-job-5501-facility-01.webp",
+   "shot": "요양원 생활실 어르신 돌봄",
+   "batch": "init-2026-12",
+   "status": "planned",
+   "kind": null,
+   "source": ""
+  },
+  {
+   "id": "kr-job-5501-facility-02",
+   "scene": "5501-facility",
+   "file": "/jobs/kr-job-5501-facility-02.webp",
+   "shot": "요양원 휠체어 이동 보조",
+   "batch": "init-2026-12",
+   "status": "planned",
+   "kind": null,
+   "source": ""
+  },
+  {
+   "id": "kr-job-5501-daycare-01",
+   "scene": "5501-daycare",
+   "file": "/jobs/kr-job-5501-daycare-01.webp",
+   "shot": "주간보호센터 여가 프로그램 진행",
+   "batch": "init-2026-12",
+   "status": "planned",
+   "kind": null,
+   "source": ""
+  },
+  {
+   "id": "kr-job-2321-01",
+   "scene": "2321",
+   "file": "/jobs/kr-job-2321-01.webp",
+   "shot": "어린이집 교실 놀이 지도",
+   "batch": "init-2026-12",
+   "status": "planned",
+   "kind": null,
+   "source": ""
+  },
+  {
+   "id": "kr-job-2321-02",
+   "scene": "2321",
+   "file": "/jobs/kr-job-2321-02.webp",
+   "shot": "어린이집 영아반 돌봄",
+   "batch": "init-2026-12",
+   "status": "planned",
+   "kind": null,
+   "source": ""
+  },
+  {
+   "id": "kr-job-2311-01",
+   "scene": "2311",
+   "file": "/jobs/kr-job-2311-01.webp",
+   "shot": "상담실 1:1 면담",
+   "batch": "init-2026-12",
+   "status": "planned",
+   "kind": null,
+   "source": ""
+  },
+  {
+   "id": "kr-job-2311-02",
+   "scene": "2311",
+   "file": "/jobs/kr-job-2311-02.webp",
+   "shot": "복지관 사무실 자료 정리",
+   "batch": "init-2026-12",
+   "status": "planned",
+   "kind": null,
+   "source": ""
+  },
+  {
+   "id": "kr-job-3075-clinic-01",
+   "scene": "3075-clinic",
+   "file": "/jobs/kr-job-3075-clinic-01.webp",
+   "shot": "의원 외래 접수·진료 보조",
+   "batch": "init-2026-12",
+   "status": "planned",
+   "kind": null,
+   "source": ""
+  },
+  {
+   "id": "kr-job-3075-ward-01",
+   "scene": "3075-ward",
+   "file": "/jobs/kr-job-3075-ward-01.webp",
+   "shot": "병원 병동 간호 업무",
+   "batch": "init-2026-12",
+   "status": "planned",
+   "kind": null,
+   "source": ""
+  },
+  {
+   "id": "kr-job-care-01",
+   "scene": "care",
+   "file": "/jobs/kr-job-care-01.webp",
+   "shot": "장애인 시설 생활 지도·재활 활동",
+   "batch": "init-2026-12",
+   "status": "planned",
+   "kind": null,
+   "source": ""
+  },
+  {
+   "id": "kr-job-53-inst-01",
+   "scene": "53-inst",
+   "file": "/jobs/kr-job-53-inst-01.webp",
+   "shot": "요양시설 급식 주방 조리",
+   "batch": "init-2026-12",
+   "status": "planned",
+   "kind": null,
+   "source": ""
+  },
+  {
+   "id": "kr-job-5611-bldg-01",
+   "scene": "5611-bldg",
+   "file": "/jobs/kr-job-5611-bldg-01.webp",
+   "shot": "사무 빌딩 복도 바닥 청소",
+   "batch": "init-2026-12",
+   "status": "planned",
+   "kind": null,
+   "source": ""
+  },
+  {
+   "id": "kr-job-5611-bldg-02",
+   "scene": "5611-bldg",
+   "file": "/jobs/kr-job-5611-bldg-02.webp",
+   "shot": "공공건물 계단·화장실 청소",
+   "batch": "init-2026-12",
+   "status": "planned",
+   "kind": null,
+   "source": ""
+  },
+  {
+   "id": "kr-job-5611-apt-01",
+   "scene": "5611-apt",
+   "file": "/jobs/kr-job-5611-apt-01.webp",
+   "shot": "아파트 단지 공용부 청소",
+   "batch": "init-2026-12",
+   "status": "planned",
+   "kind": null,
+   "source": ""
+  },
+  {
+   "id": "kr-job-5611-hosp-01",
+   "scene": "5611-hosp",
+   "file": "/jobs/kr-job-5611-hosp-01.webp",
+   "shot": "병원 위생 청소",
+   "batch": "init-2026-12",
+   "status": "planned",
+   "kind": null,
+   "source": ""
+  },
+  {
+   "id": "kr-job-5611-plant-01",
+   "scene": "5611-plant",
+   "file": "/jobs/kr-job-5611-plant-01.webp",
+   "shot": "공장 시설 청소",
+   "batch": "init-2026-12",
+   "status": "planned",
+   "kind": null,
+   "source": ""
+  },
+  {
+   "id": "kr-job-5419-01",
+   "scene": "5419",
+   "file": "/jobs/kr-job-5419-01.webp",
+   "shot": "건물 출입구 경비·보안 근무",
+   "batch": "init-2026-12",
+   "status": "planned",
+   "kind": null,
+   "source": ""
+  },
+  {
+   "id": "kr-job-027-01",
+   "scene": "027",
+   "file": "/jobs/kr-job-027-01.webp",
+   "shot": "장부·영수증 정리",
+   "batch": "init-2026-12",
+   "status": "planned",
+   "kind": null,
+   "source": ""
+  },
+  {
+   "id": "kr-job-027-02",
+   "scene": "027",
+   "file": "/jobs/kr-job-027-02.webp",
+   "shot": "회계 프로그램 컴퓨터 업무",
+   "batch": "init-2026-12",
+   "status": "planned",
+   "kind": null,
+   "source": ""
+  },
+  {
+   "id": "kr-job-0285-plant-01",
+   "scene": "0285-plant",
+   "file": "/jobs/kr-job-0285-plant-01.webp",
+   "shot": "생산 현장 점검표 확인",
+   "batch": "init-2026-12",
+   "status": "planned",
+   "kind": null,
+   "source": ""
+  },
+  {
+   "id": "kr-job-0285-plant-02",
+   "scene": "0285-plant",
+   "file": "/jobs/kr-job-0285-plant-02.webp",
+   "shot": "품질 검사 측정",
+   "batch": "init-2026-12",
+   "status": "planned",
+   "kind": null,
+   "source": ""
+  },
+  {
+   "id": "kr-job-0285-site-01",
+   "scene": "0285-site",
+   "file": "/jobs/kr-job-0285-site-01.webp",
+   "shot": "건설 현장 품질 점검",
+   "batch": "init-2026-12",
+   "status": "planned",
+   "kind": null,
+   "source": ""
+  },
+  {
+   "id": "kr-job-0284-01",
+   "scene": "0284",
+   "file": "/jobs/kr-job-0284-01.webp",
+   "shot": "창고 자재 입고 검수",
+   "batch": "init-2026-12",
+   "status": "planned",
+   "kind": null,
+   "source": ""
+  },
+  {
+   "id": "kr-job-6121-01",
+   "scene": "6121",
+   "file": "/jobs/kr-job-6121-01.webp",
+   "shot": "거래처 방문 영업 상담",
+   "batch": "init-2026-12",
+   "status": "planned",
+   "kind": null,
+   "source": ""
+  },
+  {
+   "id": "kr-job-office-01",
+   "scene": "office",
+   "file": "/jobs/kr-job-office-01.webp",
+   "shot": "사무실 컴퓨터·전화 업무",
+   "batch": "init-2026-12",
+   "status": "planned",
+   "kind": null,
+   "source": ""
+  },
+  {
+   "id": "kr-job-1591-01",
+   "scene": "1591",
+   "file": "/jobs/kr-job-1591-01.webp",
+   "shot": "CAD 설계 작업",
+   "batch": "init-2026-12",
+   "status": "planned",
+   "kind": null,
+   "source": ""
+  },
+  {
+   "id": "kr-job-1403-01",
+   "scene": "1403",
+   "file": "/jobs/kr-job-1403-01.webp",
+   "shot": "토목 현장 도면 확인",
+   "batch": "init-2026-12",
+   "status": "planned",
+   "kind": null,
+   "source": ""
+  },
+  {
+   "id": "kr-job-15-lab-01",
+   "scene": "15-lab",
+   "file": "/jobs/kr-job-15-lab-01.webp",
+   "shot": "연구실 시험·측정",
+   "batch": "init-2026-12",
+   "status": "planned",
+   "kind": null,
+   "source": ""
+  },
+  {
+   "id": "kr-job-eng-01",
+   "scene": "eng",
+   "file": "/jobs/kr-job-eng-01.webp",
+   "shot": "공장 설비 안전 점검",
+   "batch": "init-2026-12",
+   "status": "planned",
+   "kind": null,
+   "source": ""
+  },
+  {
+   "id": "kr-job-62-01",
+   "scene": "62",
+   "file": "/jobs/kr-job-62-01.webp",
+   "shot": "1톤 화물차 상차·배송",
+   "batch": "init-2026-12",
+   "status": "planned",
+   "kind": null,
+   "source": ""
+  },
+  {
+   "id": "kr-job-62-postal-01",
+   "scene": "62-postal",
+   "file": "/jobs/kr-job-62-postal-01.webp",
+   "shot": "우편·소포 배달",
+   "batch": "init-2026-12",
+   "status": "planned",
+   "kind": null,
+   "source": ""
+  },
+  {
+   "id": "kr-job-8132-01",
+   "scene": "8132",
+   "file": "/jobs/kr-job-8132-01.webp",
+   "shot": "CNC 선반 조작",
+   "batch": "init-2026-12",
+   "status": "planned",
+   "kind": null,
+   "source": ""
+  },
+  {
+   "id": "kr-job-8132-02",
+   "scene": "8132",
+   "file": "/jobs/kr-job-8132-02.webp",
+   "shot": "머시닝센터 가공",
+   "batch": "init-2026-12",
+   "status": "planned",
+   "kind": null,
+   "source": ""
+  },
+  {
+   "id": "kr-job-85-01",
+   "scene": "85",
+   "file": "/jobs/kr-job-85-01.webp",
+   "shot": "플라스틱 사출기 조작",
+   "batch": "init-2026-12",
+   "status": "planned",
+   "kind": null,
+   "source": ""
+  },
+  {
+   "id": "kr-job-8900-metal-01",
+   "scene": "8900-metal",
+   "file": "/jobs/kr-job-8900-metal-01.webp",
+   "shot": "금속 부품 가공·주조 라인",
+   "batch": "init-2026-12",
+   "status": "planned",
+   "kind": null,
+   "source": ""
+  },
+  {
+   "id": "kr-job-8900-food-01",
+   "scene": "8900-food",
+   "file": "/jobs/kr-job-8900-food-01.webp",
+   "shot": "식품 공장 위생복 생산 라인",
+   "batch": "init-2026-12",
+   "status": "planned",
+   "kind": null,
+   "source": ""
+  },
+  {
+   "id": "kr-job-8241-01",
+   "scene": "8241",
+   "file": "/jobs/kr-job-8241-01.webp",
+   "shot": "용접 작업",
+   "batch": "init-2026-12",
+   "status": "planned",
+   "kind": null,
+   "source": ""
+  },
+  {
+   "id": "kr-job-81-01",
+   "scene": "81",
+   "file": "/jobs/kr-job-81-01.webp",
+   "shot": "기계실 보일러·전기 설비 정비",
+   "batch": "init-2026-12",
+   "status": "planned",
+   "kind": null,
+   "source": ""
+  },
+  {
+   "id": "kr-job-factory-01",
+   "scene": "factory",
+   "file": "/jobs/kr-job-factory-01.webp",
+   "shot": "생산 라인 조립·포장",
+   "batch": "init-2026-12",
+   "status": "planned",
+   "kind": null,
+   "source": ""
+  }
+ ]
+}

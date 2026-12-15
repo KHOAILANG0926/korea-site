@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 // @ts-expect-error 수집기 쪽 순수 JS 모듈
-import { parseWork24, htmlLines } from './work24.mjs'
+import { parseWork24, htmlLines, jobCodeOf } from './work24.mjs'
 // @ts-expect-error 서버 함수 쪽 순수 JS 모듈
 import { normalizeItem } from '../../api/_lib/ingest.js'
 
@@ -80,4 +80,15 @@ describe('고용24 → 채용 대상 조건(등록 입구 공통 판독)', () =>
     expect(it.price).toBe('월급 250만원 ~ 270만원')
     expect(it.text).toContain('임금: 월급 250만원 ~ 270만원 (기본급 기준 상여금 별도 : 120%)')
   })
+})
+
+describe('jobCodeOf — 공식 직종 코드(상세 화면 지원 정보의 jobsCd)', () => {
+  it('6자리 코드', () => expect(jobCodeOf('var applyPopupParam = {\n jobsCd: "550102",\n cert1Cd: "6010015" }')).toBe('550102'))
+  it('없으면 빈 글자', () => expect(jobCodeOf('<p>모집 직종</p>')).toBe(''))
+})
+
+describe('등록 입구 — 공식 직종 코드는 6자리 숫자만 저장', () => {
+  const base = { source: 'work24', source_id: 'K180152612140019', company: '시험복지센터', job: '재가 요양보호사', text: '재가요양보호사 모집\n031-852-0909' }
+  it('6자리면 extracted.job_code', () => expect((normalizeItem({ ...base, job_code: '550102' }) as any).row.attrs.extracted.job_code).toBe('550102'))
+  it('아니면 저장하지 않음', () => expect((normalizeItem({ ...base, job_code: '55-01' }) as any).row.attrs.extracted.job_code).toBeUndefined())
 })
