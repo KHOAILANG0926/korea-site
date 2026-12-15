@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { readFileSync } from 'node:fs'
 import { isGone, recheckItems, GONE } from './work24.mjs'
 import { openIdsUrl, pickRotating } from './open-ids.mjs'
 
@@ -7,6 +8,9 @@ describe('공개 중인 고용24 공고 다시 확인', () => {
     expect(isGone(`<script>msgStr = '${GONE}.';</script>`)).toBe(true)
     expect(isGone('<html>채용정보 상세 … 접수 마감일 채용시까지</html>')).toBe(false)
     expect(isGone('')).toBe(false)
+  })
+  it('접수 마감 시간이 지나 상세 대신 알림창만 주는 화면도 출처 마감으로 본다(2026-12-15 운영 실제 화면)', () => {
+    expect(isGone(readFileSync(new URL('./fixtures/work24-closed.html', import.meta.url), 'utf8'))).toBe(true)
   })
   it('없어진 공고는 출처 마감 항목, 읽힌 공고는 그대로 보낸다', () => {
     const it1 = { source: 'work24', source_id: 'K1', title: 'a' }

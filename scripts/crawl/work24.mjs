@@ -85,9 +85,11 @@ const UA = { 'user-agent': 'Mozilla/5.0 (compatible; korea-site-collector)' }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const num = (args, name, def, max) => { const i = args.indexOf(name); const v = i >= 0 ? Number(args[i + 1]) : def; return Number.isInteger(v) && v > 0 ? Math.min(v, max) : def }
 
-// 고용24가 상세를 더 주지 않는 공고(삭제·게시 종료)의 안내 문구 — 이 문구일 때만 '출처 마감'으로 본다(그 밖의 실패는 마감으로 보지 않음).
+// 고용24가 상세를 더 주지 않는 공고의 안내 문구 — 이 문구일 때만 '출처 마감'으로 본다(그 밖의 실패는 마감으로 보지 않음).
+// ① 삭제·게시 종료 ② 접수 마감 시간이 지남(상세 대신 알림창만 주는 화면 — 2026-12-15 운영 읽기 1,000건 중 1건 [직접 확인]).
 export const GONE = '해당 구인인증번호의 상세 내역이 없습니다'
-export const isGone = (html) => String(html).includes(GONE)
+export const CLOSED = '접수마감시간이 지난 채용공고입니다'
+export const isGone = (html) => { const h = String(html); return h.includes(GONE) || h.includes(CLOSED) }
 
 async function detail(id) {
   const r = await fetch(`${BASE}?wantedAuthNo=${id}&infoTypeCd=VALIDATION&infoTypeGroup=tb_workinfoworknet`, { headers: UA })
