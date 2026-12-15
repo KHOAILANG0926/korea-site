@@ -18,6 +18,60 @@ export default async function handler(req, res) {
   if (!token || !owner || !key || !url) return res.status(503).json({ error: 'unavailable' })
   const given = /^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1] ?? ''
   if (!given || !same(given, token)) return res.status(401).json({ error: 'unauthorized' })
+  const H = { apikey: key, Authorization: `Bearer ${key}`, 'content-type': 'application/json' }
+  // 찾는 순서(대표 2026-12-14 "우리 주소 데이터베이스를 따로 관리"): ① 같은 묶음의 같은 사업장은 한 번만 ② 우리 주소 DB(address_points) ③ 카카오 주소 검색 ④ Google 장소 검색.
+  // ③·④에서 찾은 좌표는 우리 주소 DB에 쌓아 다음부터 검색하지 않는다(기한 없이 재사용 — 베트남 JOBI 데이터 축적·재사용 원칙과 같음, 대표 2026-11-27).
+  // 같은 사업장 = 같은 도로명주소 건물(시·도+시·군·구+도로명+건물번호, siteKey — 동·호수·층·괄호·회사 이름 차이는 같은 건물). 도로명주소 모양이 아니면 주소 글자가 완전히 같을 때만('@'+주소).
+  // 비슷한 주소·다른 건물은 합치지 않는다(대략 위치로 대신하지 않음).
+  const keys = { kakaoKey: process.env.KAKAO_REST_KEY, googleKey: process.env.GOOGLE_PLACES_API_KEY }
+  const memo = new Map()
+  const stored = async (k) => {
+    const q = await fetch(`${url}/rest/v1/address_points?select=lat,lng,source&key=eq.${encodeURIComponent(k)}&limit=1`, { headers: H }).catch(() => null)
+    const j = q?.ok ? await q.json().catch(() => []) : []
+    return Array.isArray(j) && j[0] && j[0].lat != null ? { lat: j[0].lat, lng: j[0].lng, by: j[0].source, from: 'db' } : null
+  }
+  // 최초 출처(kakao·google)와 찾은 시각·이력을 함께 남긴다(대표 2026-12-14: 출처·확인 이력 보존). 같은 열쇠가 이미 있으면 덮어쓰지 않는다.
+  const save = (k, address, g) => { const at = new Date().toISOString(); return fetch(`${url}/rest/v1/address_points?on_conflict=key`, { method: 'POST', headers: { ...H, Prefer: 'resolution=ignore-duplicates,return=minimal' }, body: JSON.stringify({ key: k, lat: g.lat, lng: g.lng, source: g.by, found_at: at, history: [{ event: 'found', by: g.by, at, via: 'ingest' }], address }) }).catch(() => null) }
+  const locate = async (address, key) => {
+    const m = key ?? `@${address}`
+    if (!memo.has(m)) memo.set(m, (async () => {
+      const hit = (key ? await stored(key) : null) ?? await stored(`@${address}`)
+      if (hit) return hit
+      const g = await findCoords(address, keys)
+      if (!g.error) await save(m, address, g)
+      return { ...g, from: 'search' }
+    })())
+    return memo.get(m)
+  }
+  // 위치 다시 찾기(대표 2026-12-14 단계 수집 검증 — 2단계에서 지도 검색 장애로 262건이 숨김): 지도 검색 장애(location_upstream_failed)로 숨긴 등록자 글만 다시 찾는다.
+  // 찾으면 좌표를 넣고 그 이유만 지운다(다른 숨김 이유가 남으면 계속 숨김), 못 찾음이면 이유를 location_not_found로 바꾼다, 또 장애면 그대로 둔다.
+  // 좌표가 이미 있거나 이 이유가 없는 글(관리자가 숨긴 글 등)은 고르지 않는다. 이미 다시 찾을 대상이 없으면 아무것도 하지 않는다.
+  const retry = req.body?.retry
+  if (retry !== undefined) {
+    const n = Math.min(Math.max(Number(retry?.limit) || 50, 1), MAX_ITEMS)
+    const q = await fetch(`${url}/rest/v1/listings?select=id,address,attrs,description,expires_at&owner_id=eq.${encodeURIComponent(owner)}&hidden=is.true&lat=is.null&attrs-%3Ereview=cs.${encodeURIComponent('["location_upstream_failed"]')}&order=created_at.asc&limit=${n}`, { headers: H }).catch(() => null)
+    if (!q?.ok) return res.status(502).json({ error: 'lookup_failed' })
+    const list = await q.json().catch(() => null)
+    if (!Array.isArray(list)) return res.status(502).json({ error: 'lookup_failed' })
+    const out = { picked: list.length, located: 0, published: 0, not_found: 0, still_failed: 0, kakao: 0, google: 0, reused: 0, upstream: {} }
+    // 좌표를 찾으면 신뢰도도 등록 때와 같은 함수로 다시 계산한다(위치 확인 신호·공공 출처 high — 등록 때는 위치 없음으로 계산됨)
+    const retrust = (x) => { const a = x.attrs ?? {}; const t = assessTrust({ source: sourceDef(a.source), company: a.extracted?.company, located: true, contact: a.extracted?.contact, text: x.description, deadline: !!x.expires_at }); return { level: t.level, signals: t.signals, ...(t.biz_number ? { biz_number: t.biz_number } : {}) } }
+    for (const x of list) {
+      const key = x.attrs?.site_key ?? null; const first = !memo.has(key ?? `@${x.address}`)
+      const g = x.address ? await locate(x.address, key) : { error: 'not_found' }
+      if (g.error === 'upstream_failed' || g.error === 'unavailable') { out.still_failed++; if (g.status) out.upstream[g.status] = (out.upstream[g.status] ?? 0) + 1; continue }
+      const review = (x.attrs?.review ?? []).filter((w) => w !== 'location_upstream_failed')
+      const patch = g.error
+        ? { attrs: { ...x.attrs, review: [...review, 'location_not_found'] } }
+        : { lat: g.lat, lng: g.lng, hidden: review.length > 0, attrs: { ...x.attrs, review, geo: first && g.from === 'search' ? 'search' : 'reused', geo_src: g.by, trust: retrust(x) } }
+      const p = await fetch(`${url}/rest/v1/listings?id=eq.${x.id}&owner_id=eq.${encodeURIComponent(owner)}&hidden=is.true&lat=is.null`, { method: 'PATCH', headers: { ...H, Prefer: 'return=minimal' }, body: JSON.stringify(patch) }).catch(() => null)
+      if (!p?.ok) { out.still_failed++; continue }
+      if (g.error) { out.not_found++; continue }
+      out.located++; if (!patch.hidden) out.published++
+      if (first && g.from === 'search') { if (g.by === 'kakao') out.kakao++; if (g.by === 'google') out.google++ } else out.reused++
+    }
+    return res.status(200).json({ retry: out })
+  }
   // 번호 확인(대량 수집, 대표 2026-12-14 「이미 수집한 공고는 건너뛰고 다음 공고를 탐색」): 수집기가 상세를 읽기 전에 이미 등록한 번호를 거른다.
   // 같은 출처 열쇠(source_key)로만 찾고(숨김·마감 포함), 받은 번호 중 등록된 번호만 돌려준다.
   const check = req.body?.check
@@ -35,7 +89,6 @@ export default async function handler(req, res) {
   if (!Array.isArray(items) || items.length === 0 || items.length > MAX_ITEMS) return res.status(400).json({ error: 'bad_request', max: MAX_ITEMS })
 
   const { rows, skipped, closed } = planBatch(items)
-  const H = { apikey: key, Authorization: `Bearer ${key}`, 'content-type': 'application/json' }
   // 이미 등록된 글(같은 출처·같은 글)은 다시 넣지 않는다.
   // 같은 글(출처+글 번호)과, 다른 출처의 같은 글(연락처+제목 내용 열쇠)을 함께 찾는다.
   const found = new Map() // 이미 있는 글의 열쇠 → attrs(원문 지문 비교용)
@@ -71,31 +124,8 @@ export default async function handler(req, res) {
     if (p?.ok) renewed += ((await p.json().catch(() => [])) ?? []).length
   }
   // 위치 확인 → 공개 판정: 회사·연락처(이미 필수)·급여를 읽었고 주소가 건물·번지 수준 좌표로 확인된 글만 공개, 나머지는 숨김으로 두고 이유를 남긴다(대략 위치로 대신하지 않음).
-  // 찾는 순서(대표 2026-12-14 "우리 주소 데이터베이스를 따로 관리"): ① 같은 묶음의 같은 사업장은 한 번만 ② 우리 주소 DB(address_points) ③ 카카오 주소 검색 ④ Google 장소 검색.
-  // ③·④에서 찾은 좌표는 우리 주소 DB에 쌓아 다음부터 검색하지 않는다(기한 없이 재사용 — 베트남 JOBI 데이터 축적·재사용 원칙과 같음, 대표 2026-11-27).
-  // 같은 사업장 = 같은 도로명주소 건물(시·도+시·군·구+도로명+건물번호, siteKey — 동·호수·층·괄호·회사 이름 차이는 같은 건물). 도로명주소 모양이 아니면 주소 글자가 완전히 같을 때만('@'+주소).
-  // 비슷한 주소·다른 건물은 합치지 않는다(대략 위치로 대신하지 않음).
-  const keys = { kakaoKey: process.env.KAKAO_REST_KEY, googleKey: process.env.GOOGLE_PLACES_API_KEY }
-  const memo = new Map()
-  const stored = async (k) => {
-    const q = await fetch(`${url}/rest/v1/address_points?select=lat,lng,source&key=eq.${encodeURIComponent(k)}&limit=1`, { headers: H }).catch(() => null)
-    const j = q?.ok ? await q.json().catch(() => []) : []
-    return Array.isArray(j) && j[0] && j[0].lat != null ? { lat: j[0].lat, lng: j[0].lng, by: j[0].source, from: 'db' } : null
-  }
-  // 최초 출처(kakao·google)와 찾은 시각·이력을 함께 남긴다(대표 2026-12-14: 출처·확인 이력 보존). 같은 열쇠가 이미 있으면 덮어쓰지 않는다.
-  const save = (k, address, g) => { const at = new Date().toISOString(); return fetch(`${url}/rest/v1/address_points?on_conflict=key`, { method: 'POST', headers: { ...H, Prefer: 'resolution=ignore-duplicates,return=minimal' }, body: JSON.stringify({ key: k, lat: g.lat, lng: g.lng, source: g.by, found_at: at, history: [{ event: 'found', by: g.by, at, via: 'ingest' }], address }) }).catch(() => null) }
-  const locate = async (address, key) => {
-    const m = key ?? `@${address}`
-    if (!memo.has(m)) memo.set(m, (async () => {
-      const hit = (key ? await stored(key) : null) ?? await stored(`@${address}`)
-      if (hit) return hit
-      const g = await findCoords(address, keys)
-      if (!g.error) await save(m, address, g)
-      return { ...g, from: 'search' }
-    })())
-    return memo.get(m)
-  }
   let published = 0, searched = 0, reused = 0, kakao = 0, google = 0
+  const upstream = {} // 지도 검색 장애 응답 번호별 건수(예: google:429)
   const reasons = {} // 숨김 이유별 건수(단계 수집 검증 — 위치 못 찾음·지도 검색 장애·급여 없음 등을 실행 요약에서 가른다)
   for (const r of fresh) {
     const why = []
@@ -106,6 +136,7 @@ export default async function handler(req, res) {
       const key = siteKey(r.address); if (key) r.attrs.site_key = key
       const first = !memo.has(key ?? `@${r.address}`); const g = await locate(r.address, key)
       if (first && g.from === 'search') { searched++; if (g.by === 'kakao') kakao++; if (g.by === 'google') google++ } else reused++
+      if (first && g.status) upstream[g.status] = (upstream[g.status] ?? 0) + 1
       if (g.error) why.push(`location_${g.error}`)
       else { r.lat = g.lat; r.lng = g.lng; r.attrs.geo = first && g.from === 'search' ? 'search' : 'reused'; r.attrs.geo_src = g.by } // geo_src = 좌표의 최초 출처(재사용해도 그대로)
     }
@@ -125,5 +156,5 @@ export default async function handler(req, res) {
     if (!ins?.ok) return res.status(502).json({ error: 'insert_failed' })
     inserted = fresh.length
   }
-  return res.status(200).json({ received: items.length, inserted, published, hidden: inserted - published, renewed, closed: closedNow, changed, skipped, hidden_reasons: reasons, located: { searched, reused, kakao, google } })
+  return res.status(200).json({ received: items.length, inserted, published, hidden: inserted - published, renewed, closed: closedNow, changed, skipped, hidden_reasons: reasons, located: { searched, reused, kakao, google, ...(Object.keys(upstream).length ? { upstream } : {}) } })
 }

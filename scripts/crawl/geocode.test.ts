@@ -22,7 +22,7 @@ describe('주소 → 좌표', () => {
     stub([doc('ROAD_ADDR')], g); expect(await findCoords('a 1', { kakaoKey: 'k', googleKey: 'g' })).toMatchObject({ by: 'kakao', lat: 37.5 })
     stub([], g); expect(await findCoords('a 1', { kakaoKey: 'k', googleKey: 'g' })).toMatchObject({ by: 'google', lat: 35 })
     stub('down', g); expect(await findCoords('a 1', { kakaoKey: 'k', googleKey: 'g' })).toMatchObject({ by: 'google' })
-    stub('down', []); expect(await findCoords('a 1', { kakaoKey: 'k', googleKey: 'g' })).toEqual({ error: 'upstream_failed' })
+    stub('down', []); expect(await findCoords('a 1', { kakaoKey: 'k', googleKey: 'g' })).toEqual({ error: 'upstream_failed', status: 'kakao:500' }) // 장애 응답 번호를 함께 남김
     stub([], []); expect(await findCoords('a 1', { kakaoKey: 'k', googleKey: 'g' })).toEqual({ error: 'not_found' })
     expect(await findCoords('a 1', {})).toEqual({ error: 'unavailable' })
   })

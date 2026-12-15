@@ -9,7 +9,7 @@ export async function kakaoAddress(address, key) {
   const r = await fetch(`https://dapi.kakao.com/v2/local/search/address.json?analyze_type=exact&size=5&query=${encodeURIComponent(query)}`, {
     signal: AbortSignal.timeout(8000), headers: { Authorization: `KakaoAK ${key}` },
   }).catch(() => null)
-  if (!r?.ok) return { error: 'upstream_failed' }
+  if (!r?.ok) return { error: 'upstream_failed', status: r?.status ?? 'network' }
   const j = await r.json().catch(() => null)
   const docs = (Array.isArray(j?.documents) ? j.documents : []).filter((d) => ['ROAD_ADDR', 'REGION_ADDR'].includes(d?.address_type))
   const pts = docs.map((d) => ({ lat: Number(d.y), lng: Number(d.x), formatted: d.road_address?.address_name || d.address_name || '' })).filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lng))
@@ -25,7 +25,7 @@ export async function geocodeAddress(address, key) {
     headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': key, Referer: process.env.GEOCODE_REFERER || 'https://korea-site-psi.vercel.app/', 'X-Goog-FieldMask': 'places.location,places.formattedAddress,places.types' },
     body: JSON.stringify({ textQuery: address, pageSize: 1 }),
   }).catch(() => null)
-  if (!r?.ok) return { error: 'upstream_failed' }
+  if (!r?.ok) return { error: 'upstream_failed', status: r?.status ?? 'network' } // 장애 원인(429 한도·403 열쇠 등)을 실행 요약에서 가르기 위해 응답 번호만 남김
   const j = await r.json().catch(() => null); const hit = j?.places?.[0]; const loc = hit?.location
   const types = hit?.types ?? []
   const exact = types.some((t) => ['street_address', 'premise', 'subpremise', 'establishment', 'point_of_interest'].includes(t))
@@ -40,5 +40,6 @@ export async function findCoords(address, { kakaoKey, googleKey } = {}) {
   const g = await geocodeAddress(address, googleKey)
   if (!g.error) return { ...g, by: 'google' }
   if (k.error === 'unavailable' && g.error === 'unavailable') return { error: 'unavailable' }
-  return { error: [k.error, g.error].includes('upstream_failed') ? 'upstream_failed' : 'not_found' }
+  const failed = [k, g].find((x) => x.error === 'upstream_failed')
+  return failed ? { error: 'upstream_failed', ...(failed.status ? { status: `${failed === k ? 'kakao' : 'google'}:${failed.status}` } : {}) } : { error: 'not_found' }
 }
