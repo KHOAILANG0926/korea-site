@@ -2,7 +2,7 @@
 // 실제 git 저장소에서 patch 반영·트리 대조까지(--dry-run, 네트워크·토큰 없음).
 import { describe, expect, it } from 'vitest'
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 // @ts-expect-error mjs
@@ -81,6 +81,14 @@ describe('게시 단계 전체 흐름(dry-run)', () => {
     const r = await t.run(); expect(r.ok).toBe(false); expect(r.problems.join()).toMatch(/트리/)
   })
   it('PR 설명에 @언급이 있으면 거절', async () => { const t = repoWith((d) => writeFileSync(join(d, 'src/a.ts'), 'export const a = 4\n')); writeFileSync(join(t.out, 'pr.md'), '@someone 봐줘'); expect((await t.run()).ok).toBe(false) })
+  it('바꾼 파일이 없으면 PR 설명이 없어도 실패가 아니다(바꾼 파일 없음 안내로 끝남)', async () => {
+    const t = repoWith(() => {}); rmSync(join(t.out, 'pr.md')); rmSync(join(t.out, 'pr-title.txt')); writeFileSync(join(t.out, 'patch.diff'), '')
+    expect((await t.run(['--issue', '136'])).ok).toBe(true)
+  })
+  it('바꾼 파일이 있는데 PR 설명이 없으면 거절', async () => {
+    const t = repoWith((d) => writeFileSync(join(d, 'src/a.ts'), 'export const a = 6\n')); rmSync(join(t.out, 'pr.md'))
+    const r = await t.run(); expect(r.ok).toBe(false); expect(r.problems).toContain('pr.md 없음')
+  })
   it('올릴 수 없는 브랜치(master) 거절', async () => {
     const t = repoWith((d) => writeFileSync(join(d, 'src/a.ts'), 'export const a = 5\n'))
     const r = await main(['pr', '--repo', 'o/r', '--out', t.out, '--head-sha', t.head, '--head-ref', 'master', '--workdir', t.dir, '--dry-run']); expect(r.ok).toBe(false)
