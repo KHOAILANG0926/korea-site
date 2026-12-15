@@ -39,7 +39,7 @@ export function listingService(def: ListingServiceDef): BlockDef {
       { path: 'new', element: <Form kinds={ids} basePath={def.path} /> },
       // 간편 지원을 받는 종류가 있으면 지원 현황(지원자)·채용 관리(작성자) 화면이 붙는다
       ...(kinds.some((k) => k.apply) ? [{ path: 'applied', element: <Applied basePath={def.path} /> }, { path: 'hiring', element: <Hiring basePath={def.path} kinds={kinds.filter((k) => k.apply).map((k) => k.id)} /> }] : []),
-      { path: ':id', element: <Detail basePath={def.path} /> },
+      { path: ':id', element: <Detail basePath={def.path} variant={variant} /> },
     ],
   }
 }

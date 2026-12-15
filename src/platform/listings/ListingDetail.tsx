@@ -1,11 +1,13 @@
-import { useState } from 'react'
+import React, { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { openChat } from '../chat/openChat'
 import { useAsync, useRepo, useSession } from '../data/provider'
 import { useKindDef } from '../blocks'
 import { useFavorites } from './useFavorites'
 import { listingRef } from './ref'
-import { directionsUrl, mapEmbedUrl, validCoord } from '../geo/geo'
+import { directionsUrl, requestPosition, validCoord, type Coord } from '../geo/geo'
+import { lazyRetry } from '../ui/lazyRetry'
+import { companyOf, jobCategory, jobFacts } from './jobInfo'
 import { useI18n } from '../i18n'
 import { errorKey } from '../ui/errorText'
 import { WageText, useRates } from './WageText'
@@ -14,8 +16,15 @@ import { ApplyBox, ExpiryLine } from './Applications'
 import { EligTags } from './EligTags'
 import './jobMessages'
 
+const ListingMap = lazyRetry(() => import('../geo/ListingMap'))
+/** 길찾기: 현재 위치를 출발지로 Google 지도를 연다. 위치를 못 받으면 도착지만(새 창은 누른 순간 열어 둬야 막히지 않는다). */
+function openDirections(to: Coord) {
+  const w = window.open('about:blank', '_blank'); const go = (u: string) => { if (w) w.location.href = u; else window.location.href = u }
+  requestPosition(navigator.geolocation, (from) => go(directionsUrl(to, from)), () => go(directionsUrl(to)))
+}
+
 /** 등록물 상세: 대화하기·관심·신고. 일자리·생활이 같은 화면을 쓴다. */
-export default function ListingDetail({ basePath }: { basePath: string }) {
+export default function ListingDetail({ basePath, variant }: { basePath: string; variant?: 'job' }) {
   const { id = '' } = useParams(); const { t, language } = useI18n(); const repo = useRepo(); const nav = useNavigate(); const { me } = useSession(); const kindOf = useKindDef(); const fav = useFavorites()
   const [msg, setMsg] = useState(''); const rates = useRates()
   const [tr, setTr] = useState<{ title: string; desc: string } | null>(null); const [showTr, setShowTr] = useState(false); const [trBusy, setTrBusy] = useState(false)
@@ -34,6 +43,71 @@ export default function ListingDetail({ basePath }: { basePath: string }) {
     catch (e) { const m = String((e as Error)?.message ?? ''); setMsg(t(m.endsWith('budget_exhausted') ? 'common.translatePaused' : (e as { code?: string })?.code === 'unsupported' ? 'common.translateOff' : errorKey(e))) } finally { setTrBusy(false) }
   }
   const title = showTr && tr ? tr.title : x.title; const desc = showTr && tr ? tr.desc : x.desc
+  const at = (k: string) => String(x.attrs[k] ?? '')
+  const fieldText = (key: string) => { const f = kind?.fields?.find((y) => y.key === key); const v = at(key); return !f || !v ? '' : f.type === 'select' ? t(`${f.labelKey}.${v}`) : v }
+  const actions = (
+    <div className="jd-actions">
+      {mine ? <span className="muted">{t('detail.mine')}</span> : <button className="btn" data-testid="detail-chat" onClick={() => act(() => openChat(repo, nav, x.ownerId, kind?.chatKind ?? 'trade', listingRef(x.id)))}>💬 {t('detail.chat')}</button>}
+      <button className="btn btn--ghost" data-testid="detail-fav" aria-label="favorite" onClick={() => act(() => fav.toggle(x.id))}>{fav.has(x.id) ? '♥' : '♡'}</button>
+      {!mine && <button className="btn btn--ghost" onClick={() => { const r = window.prompt(t('common.reportReason')); if (r) act(async () => { await repo.report('listing', x.id, r); setMsg(t('common.reported')) }) }}>{t('common.report')}</button>}
+    </div>
+  )
+  if (variant === 'job') {
+    // 일자리 상세: 머리 카드 → 근무조건 → 모집조건 → 근무지역(지도·길찾기) → 상세요강(원문) → 연락·저장·신고. 값이 없는 줄은 빼고 지어내지 않는다.
+    const f = jobFacts(x.desc); const cat = jobCategory(x); const company = companyOf(x) || f['회사명'] || ''
+    const row = (label: string, v: React.ReactNode, testid = 'detail-attr') => (v === '' || v == null ? null : <div className="jd-row" data-testid={testid} key={label}><dt>{label}</dt><dd>{v}</dd></div>)
+    const pt = validCoord(x.lat, x.lng) ? { lat: x.lat as number, lng: x.lng as number } : null
+    return (
+      <section className="jd" data-testid="listing-detail">
+        <Link className="jd-back" to={`/${basePath}`}>← {t('common.back')}</Link>
+        <div className="jd-head">
+          <div className="jd-img">{x.imageUrl ? <img src={x.imageUrl} alt="" /> : <span className="jd-cat"><i aria-hidden="true">{cat.icon}</i>{t(`jobcat.${cat.id}`)}</span>}</div>
+          {company && <p className="jd-co" data-testid="detail-company">{company}</p>}
+          <h2 data-testid="detail-title">{title}</h2>
+          <EligTags l={x} visa={!kind?.fields?.some((y) => y.key === 'visa')} testid="detail-elig" />
+          <p className="jd-pay" data-testid="detail-wage"><WageText l={x} rates={rates} detail text={x.price} fallback={x.price} /></p>
+          <p className="jd-sub">{[x.city, t(`jobcat.${cat.id}`)].filter(Boolean).join(' · ')}</p>
+        </div>
+        <h3 className="jd-h">{t('jobd.cond')}</h3>
+        <dl className="jd-box">
+          {row(t('jobd.pay'), x.price || f['임금'] || '')}
+          {row(t('jobs.hours'), fieldText('hours') || f['[근무 시간]'] || '')}
+          {row(t('jobd.workType'), f['근무형태'] ?? '')}
+          {row(t('jobd.employ'), f['고용형태'] ?? '')}
+          {row(t('jobd.insurance'), f['사회보험'] ?? '')}
+          {row(t('jobs.dorm'), fieldText('dorm'))}
+        </dl>
+        <h3 className="jd-h">{t('jobd.recruit')}</h3>
+        <dl className="jd-box">
+          {row(t('jobd.deadline'), kind?.apply ? <ExpiryLine listing={x} mine={mine} testid="detail-expiry" onDone={setMsg} /> : '', 'detail-deadline')}
+          {row(t('jobd.count'), f['모집 인원'] ?? '')}
+          {row(t('jobd.job'), f['모집 직종'] ?? '')}
+          {row(t('jobs.visa'), fieldText('visa'))}
+          {row(t('jobs.korean'), fieldText('korean'))}
+          {row(t('jobd.prefer'), f['우대조건'] ?? '')}
+          {row(t('jobd.process'), f['전형방법'] ?? '')}
+        </dl>
+        <h3 className="jd-h">{t('jobd.place')}</h3>
+        <div className="jd-box">
+          {x.address && <p className="jd-addr" data-testid="detail-address">📍 {x.address}</p>}
+          {pt && <>
+            <React.Suspense fallback={<div className="lb-map" />}><ListingMap items={[x]} center={pt} testid="detail-map" /></React.Suspense>
+            <button type="button" className="btn jd-dir" data-testid="detail-directions" onClick={() => openDirections(pt)}>🧭 {t('jobd.directions')}</button>
+          </>}
+          {!pt && <p className="muted">{t('jobd.noPin')}</p>}
+        </div>
+        <h3 className="jd-h">{t('jobd.desc')}</h3>
+        <div className="jd-box">
+          <p className="jd-desc" data-testid="detail-desc">{desc}</p>
+          <button className="link" data-testid="detail-translate" disabled={trBusy} onClick={() => void translate()}>{showTr ? t('listing.original') : t('listing.translate')}</button>
+        </div>
+        {kind?.apply && <ApplyBox listing={x} basePath={basePath} />}
+        {owner.data?.nickname && <p className="muted">{owner.data.nickname}</p>}
+        {actions}
+        {msg && <p className="muted" data-testid="detail-msg">{msg}</p>}
+      </section>
+    )
+  }
   return (
     <section data-testid="listing-detail">
       <Link to={`/${basePath}`}>← {t('common.back')}</Link>
@@ -45,8 +119,8 @@ export default function ListingDetail({ basePath }: { basePath: string }) {
       {kind?.fields?.filter((f) => !WAGE_KEYS.includes(f.key)).map((f) => (x.attrs[f.key] ?? '') !== '' && <p key={f.key} data-testid="detail-attr"><b>{t(f.labelKey)}</b> {f.type === 'select' ? t(`${f.labelKey}.${String(x.attrs[f.key])}`) : String(x.attrs[f.key])}</p>)}
       {x.address && <p data-testid="detail-address">📍 {x.address}</p>}
       {validCoord(x.lat, x.lng) && <>
-        <iframe data-testid="detail-map" title={x.address || x.title} src={mapEmbedUrl({ lat: x.lat as number, lng: x.lng as number })} loading="lazy" referrerPolicy="no-referrer" style={{ width: '100%', height: 200, border: 0, borderRadius: 8 }} />
-        <p><a data-testid="detail-directions" href={directionsUrl({ lat: x.lat as number, lng: x.lng as number })} target="_blank" rel="noopener noreferrer">🧭 {t('geo.directions')}</a></p>
+        <React.Suspense fallback={<div className="lb-map" />}><ListingMap items={[x]} center={{ lat: x.lat as number, lng: x.lng as number }} testid="detail-map" /></React.Suspense>
+        <p><button type="button" className="link" data-testid="detail-directions" onClick={() => openDirections({ lat: x.lat as number, lng: x.lng as number })}>🧭 {t('geo.directions')}</button></p>
       </>}
       <p style={{ whiteSpace: 'pre-wrap' }} data-testid="detail-desc">{desc}</p>
       <p><button className="link" data-testid="detail-translate" disabled={trBusy} onClick={() => void translate()}>{showTr ? t('listing.original') : t('listing.translate')}</button></p>

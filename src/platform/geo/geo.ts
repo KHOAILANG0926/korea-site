@@ -21,10 +21,8 @@ export function requestPosition(geo: Pick<Geolocation, 'getCurrentPosition'> | u
   if (!geo) { fail(); return }
   geo.getCurrentPosition((p) => ok({ lat: p.coords.latitude, lng: p.coords.longitude }), () => fail())
 }
-/** Google 길찾기(키 불필요). */
-export const directionsUrl = (c: Coord): string => `https://www.google.com/maps/dir/?api=1&destination=${c.lat},${c.lng}`
-/** 상세 화면에 끼워 넣는 지도(OpenStreetMap 공식 임베드, 키 불필요). */
-export function mapEmbedUrl(c: Coord, span = 0.006): string {
-  const bbox = [c.lng - span, c.lat - span, c.lng + span, c.lat + span].map((n) => n.toFixed(5)).join('%2C')
-  return `https://www.openstreetmap.org/export/embed.html?bbox=${bbox}&layer=mapnik&marker=${c.lat.toFixed(5)}%2C${c.lng.toFixed(5)}`
-}
+/** 지도 기본 화면: 경복궁 앞(광화문, 대표 2026-12-15). 목록 지도는 여기서 시작하고 '내 위치'로 옮긴다. */
+export const MAP_HOME: Coord = { lat: 37.5759, lng: 126.9768 }
+export const MAP_HOME_ZOOM = 15
+/** Google 길찾기(키 불필요). 출발지(현재 위치)를 알면 넣고, 모르면 도착지만(Google이 사용자 위치로 시작). */
+export const directionsUrl = (to: Coord, from?: Coord | null): string => `https://www.google.com/maps/dir/?api=1${from ? `&origin=${from.lat},${from.lng}` : ''}&destination=${to.lat},${to.lng}`
