@@ -71,8 +71,11 @@ export function isPartTime(l: Pick<Listing, 'title' | 'desc' | 'attrs'>): boolea
 export function workTime(desc: string): string {
   const f = jobFacts(desc); const own = (f['근무시간'] ?? f['[근무 시간]'] ?? '').split('\n')[0]
   if (own) return own
-  const m = desc.match(/([01]?\d|2[0-4])\s*:\s*([0-5]\d)\s*[~\-–]\s*([01]?\d|2[0-4])\s*:\s*([0-5]\d)/)
-  return m ? `${m[1].padStart(2, '0')}:${m[2]}~${m[3].padStart(2, '0')}:${m[4]}` : ''
+  // '오전 09:30 ~오전 12:30', '오후 1:00~오후 6:00'처럼 오전·오후가 붙은 시각도(오후는 24시간 표기로)
+  const m = desc.match(/(오전|오후)?\s*([01]?\d|2[0-4])\s*:\s*([0-5]\d)\s*[~\-–]\s*(오전|오후)?\s*([01]?\d|2[0-4])\s*:\s*([0-5]\d)/)
+  if (!m) return ''
+  const hh = (ap: string | undefined, h: string) => String(ap === '오후' && +h < 12 ? +h + 12 : +h).padStart(2, '0')
+  return `${hh(m[1], m[2])}:${m[3]}~${hh(m[4], m[5])}:${m[6]}`
 }
 /** 근무 요일 글자(원문 '근무형태' 칸, 예: 주 5일 근무 → 주 5일). */
 export const workDays = (desc: string): string => (jobFacts(desc)['근무형태'] ?? '').replace(/\s*근무$/, '')

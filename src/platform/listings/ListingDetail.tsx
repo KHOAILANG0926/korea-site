@@ -11,7 +11,7 @@ import { JobPhotoView } from './JobPhotoView'
 import { companyOf, descBlocks, jobCategory, jobFacts, phoneOf, isPartTime, workTime } from './jobInfo'
 import { useI18n } from '../i18n'
 import { errorKey } from '../ui/errorText'
-import { WageText, useRates } from './WageText'
+import { WageText, useRates, samePay } from './WageText'
 import { WAGE_KEYS } from './wage'
 import { ApplyBox, ExpiryLine } from './Applications'
 import { EligTags } from './EligTags'
@@ -57,7 +57,7 @@ export default function ListingDetail({ basePath, variant }: { basePath: string;
     const days = x.expiresAt ? Math.ceil((x.expiresAt - Date.now()) / 86400000) : null
     const dday = days !== null ? (days < 0 ? '' : days === 0 ? 'D-day' : `D-${days}`) : x.alwaysOpen ? t('expiry.always') : ''
     const area = (x.address.match(/^\S+\s+\S+/)?.[0] ?? x.city) || '—'
-    const sum = [['💰', t('jobd.pay'), x.price || '—'], ['📍', t('jobd.area'), area], ['📅', t('jobd.days'), f['근무형태'] || '—'], ['⏰', t('jobs.hours'), hours.split('\n')[0] || '—']]
+    const sum = [['💰', t('jobd.pay'), samePay(x.price) || '—'], ['📍', t('jobd.area'), area], ['📅', t('jobd.days'), f['근무형태'] || '—'], ['⏰', t('jobs.hours'), hours.split('\n')[0] || '—']]
     const go = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
     const contact = (
       <>

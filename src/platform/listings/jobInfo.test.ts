@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { companyOf, jobCategory, jobFacts } from './jobInfo'
+import { companyOf, jobCategory, jobFacts, workTime } from './jobInfo'
 
 const job = (title: string, job = '') => ({ title, attrs: { extracted: { job } } })
 describe('직무 종류(대표 그림 칸)', () => {
@@ -49,7 +49,7 @@ describe('알바(시간제)·근무시간', () => {
     expect(isPartTime(L('생산직', '임금: 시급 10,320원 이상\n고용형태: 기간의 정함이 없는 근로계약'))).toBe(false)
   })
   it('근무시간: 근무시간 칸 → 본문 첫 시간 범위, 없으면 빈 글자 / 근무 요일', async () => {
-    const { workTime, workDays } = await import('./jobInfo')
+    const { workDays } = await import('./jobInfo')
     expect(workTime('근무시간: 09:00~18:00\n▣근무시간: (13:00~16:00)')).toBe('09:00~18:00')
     expect(workTime('* 4등급\n* 9:30-12:30 주3회')).toBe('09:30~12:30')
     expect(workTime('주간 근무')).toBe('')
@@ -62,4 +62,9 @@ describe('급여 범위 같은 값', () => {
     const { samePay } = await import('./WageText')
     expect(samePay('시급 10,320원 ~ 10,320원')).toBe('시급 10,320원'); expect(samePay('월 250만원 ~ 300만원')).toBe('월 250만원 ~ 300만원'); expect(samePay('시급 10,320원 이상')).toBe('시급 10,320원 이상')
   })
+})
+
+describe('workTime — 오전·오후가 붙은 시각(실제 공고 사례)', () => {
+  it('오전 09:30 ~오전 12:30', () => expect(workTime('근무시간 :\n오전 09:30 ~오전 12:30 (시간조정 +30분 가능합니다.)')).toBe('09:30~12:30'))
+  it('오후는 24시간 표기', () => expect(workTime('오후 1:00~오후 6:00')).toBe('13:00~18:00'))
 })
