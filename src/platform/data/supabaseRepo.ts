@@ -21,12 +21,12 @@ type Row = Record<string, any>
 const t = (v: unknown) => (v ? Date.parse(String(v)) : 0)
 
 function toMember(r: Row): Member {
-  return { id: r.id, nickname: r.nickname, country: r.country, language: r.language, bio: r.bio ?? '', nationality: r.nationality ?? undefined, avatarUrl: r.avatar_url ?? null, phone: r.phone ?? undefined, termsAcceptedAt: r.terms_accepted_at ? t(r.terms_accepted_at) : null, marketingOptIn: !!r.marketing_opt_in, seeker: r.seeker ?? null, business: r.business ?? null, role: r.role === 'admin' ? 'admin' : 'user', createdAt: t(r.created_at), lastSeen: t(r.last_seen) }
+  return { id: r.id, nickname: r.nickname, country: r.country, language: r.language, bio: r.bio ?? '', nationality: r.nationality ?? undefined, avatarUrl: r.avatar_url ?? null, phone: r.phone ?? undefined, termsAcceptedAt: r.terms_accepted_at ? t(r.terms_accepted_at) : null, marketingOptIn: !!r.marketing_opt_in, seeker: r.seeker ?? null, business: r.business ?? null, role: r.role === 'admin' || r.role === 'staff' ? r.role : 'user', createdAt: t(r.created_at), lastSeen: t(r.last_seen) }
 }
 /** 다른 회원도 읽을 수 있는 프로필 칸(#89 — 전화·약관·수신 동의는 본인 전용 함수로만). */
 const PROFILE_COLS = 'id,nickname,country,language,bio,seeker,business,role,last_seen,created_at,nationality,avatar_url'
 const toChar = (r: Row): Character => ({ memberId: r.member_id, name: r.name, age: r.age, gender: r.gender, city: r.city ?? '', updatedAt: t(r.updated_at) })
-const toListing = (r: Row): Listing => ({ id: r.id, kind: r.kind, ownerId: r.owner_id, title: r.title, desc: r.description ?? '', price: r.price ?? '', city: r.city ?? '', country: r.country ?? '', attrs: r.attrs ?? {}, imageUrl: r.image_url ?? null, address: r.address ?? '', lat: r.lat ?? null, lng: r.lng ?? null, hidden: !!r.hidden, createdAt: t(r.created_at), expiresAt: r.expires_at ? t(r.expires_at) : null, alwaysOpen: !!r.always_open })
+const toListing = (r: Row): Listing => ({ id: r.id, kind: r.kind, ownerId: r.owner_id, title: r.title, desc: r.description ?? '', price: r.price ?? '', city: r.city ?? '', country: r.country ?? '', attrs: r.attrs ?? {}, imageUrl: r.image_url ?? null, address: r.address ?? '', lat: r.lat ?? null, lng: r.lng ?? null, hidden: !!r.hidden, createdAt: t(r.created_at), expiresAt: r.expires_at ? t(r.expires_at) : null, alwaysOpen: !!r.always_open, ...(r.updated_at ? { version: String(r.updated_at) } : {}) })
 const toApplication = (r: Row): Application => ({ id: r.id, listingId: r.listing_id, applicantId: r.applicant_id, ownerId: r.owner_id, message: r.message ?? '', status: r.status, createdAt: t(r.created_at), updatedAt: t(r.updated_at) })
 const toMessage = (r: Row): Message => ({ id: String(r.id), threadId: r.thread_id, senderId: r.sender_id, text: r.body, lang: r.lang, createdAt: t(r.created_at), kind: r.kind ?? 'text', replyTo: r.reply_to == null ? null : String(r.reply_to), meta: r.meta ?? {}, editedAt: r.edited_at ? t(r.edited_at) : null, deletedAt: r.deleted_at ? t(r.deleted_at) : null })
 const toNotice = (r: Row): Notice => ({ id: r.id, memberId: r.member_id, text: r.text, link: r.link ?? null, read: !!r.read, createdAt: t(r.created_at) })
@@ -112,6 +112,12 @@ export function createSupabaseRepo(rawUrl: string, rawKey: string): Repo {
     const { error } = await sb.rpc(fn, args)
     if (error?.code === 'PGRST202') throw new RepoError('unsupported', fn) // 서버에 아직 적용되지 않은 기능
     fail(error); bump()
+  }
+  /** 값을 돌려받는 읽기 함수(DB 함수가 권한을 확인) */
+  const rpcData = async <T>(fn: string, args: Record<string, unknown>): Promise<T> => {
+    const { data, error } = await sb.rpc(fn, args)
+    if (error?.code === 'PGRST202') throw new RepoError('unsupported', fn)
+    fail(error); return data as T
   }
   const mutate = async <T>(fn: () => PromiseLike<{ data?: T; error: any }>): Promise<T | undefined> => { const { data, error } = await fn(); fail(error); bump(); return data }
 
@@ -408,8 +414,26 @@ export function createSupabaseRepo(rawUrl: string, rawKey: string): Repo {
     },
     async adminResolveReport(id) { await mutate(() => sb.from('reports').update({ status: 'resolved' }).eq('id', id)) },
     // 숨김·휴지통 포함 최근 1000건(관리자 검수용, 이유별로 화면에서 거른다)
-    async adminListings() { const { data, error } = await sb.from('listings').select('*').order('created_at', { ascending: false }).limit(1000); fail(error); return (data ?? []).map(toListing) },
-    async adminEditListing(id, p) { const row: Row = {}; if (p.title !== undefined) row.title = p.title.trim(); if (p.desc !== undefined) row.description = p.desc.trim(); if (p.price !== undefined) row.price = p.price.trim(); if (p.city !== undefined) row.city = p.city.trim(); if (p.address !== undefined) row.address = p.address.trim(); await mutate(() => sb.from('listings').update(row).eq('id', id)) },
+    async adminListings(q) {
+      const d = await rpcData<{ total: number; rows: Row[] }>('admin_listings', { p_status: q.status ?? '', p_reason: q.reason ?? '', p_source: q.source ?? '', p_q: q.q ?? '', p_limit: q.limit, p_offset: q.offset })
+      return { total: Number(d?.total ?? 0), rows: (d?.rows ?? []).map(toListing) }
+    },
+    async adminListingStats() {
+      const d = await rpcData<Row>('admin_listing_stats', {})
+      return { public: d.public ?? 0, hidden: d.hidden ?? 0, trash: d.trash ?? 0, today: d.today ?? 0, openReports: d.open_reports ?? 0, reasons: (Object.entries(d.reasons ?? {}) as [string, number][]).sort((a, b) => b[1] - a[1]), runs: d.sources ?? [] }
+    },
+    async adminBulkListings(ids, action, reason = '') { const n = await rpcData<number>('staff_bulk_listings', { p_ids: ids, p_action: action, p_reason: reason }); bump(); return Number(n ?? 0) },
+    async adminActionLog(limit, offset) {
+      const d = await rpcData<{ total: number; rows: Row[] }>('admin_action_log', { p_limit: limit, p_offset: offset })
+      return { total: Number(d?.total ?? 0), rows: (d?.rows ?? []).map((x) => ({ id: String(x.id), at: t(x.at), action: x.action, actorId: x.actor_id ?? '', actor: x.actor ?? '', listingId: x.listing_id ?? null, listingTitle: x.listing_title ?? null, target: x.target ?? null, before: x.detail?.before ?? {}, after: x.detail?.after ?? {}, detail: x.detail ?? {} })) }
+    },
+    // 바뀐 칸만 보낸다. version(읽은 updated_at)이 있으면 그사이 남이 고친 줄은 고치지 않고(0줄) conflict 로 알린다.
+    async adminEditListing(id, p, version) {
+      const row: Row = {}; if (p.title !== undefined) row.title = p.title.trim(); if (p.desc !== undefined) row.description = p.desc.trim(); if (p.price !== undefined) row.price = p.price.trim(); if (p.city !== undefined) row.city = p.city.trim(); if (p.address !== undefined) row.address = p.address.trim()
+      if (!Object.keys(row).length) return
+      const done = await mutate(() => { let u = sb.from('listings').update(row).eq('id', id); if (version) u = u.eq('updated_at', version); return u.select('id') })
+      if (!done || (done as unknown[]).length === 0) throw new RepoError(version ? 'conflict' : 'not_found')
+    },
     async adminTrashListing(id, reason) { await rpc('staff_trash_listing', { p_listing: id, p_reason: reason }) },
     async adminRestoreListing(id) { await rpc('staff_restore_listing', { p_listing: id }) },
     async adminMembers() {

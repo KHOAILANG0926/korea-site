@@ -211,10 +211,19 @@ label { display:block; margin:8px 0; font-size:14px } label input,label select {
 .adm-row-main { display:flex; flex-direction:column; gap:2px; min-width:0; flex:1 1 260px } .adm-row-main b { font-size:14px }
 .adm-tags { display:flex; flex-wrap:wrap; gap:4px } .adm-st { font-size:12px; color:var(--muted) } .adm-st--hidden { color:#d84315 } .adm-st--trash { color:#757575 } .adm-reason { font-size:12px; padding:0 6px; border-radius:8px; background:#ffebee; color:#c62828 }
 .adm-acts { display:flex; gap:6px; flex-wrap:wrap; align-items:center } .adm-acts button { padding:6px 10px; font-size:13px } .adm-danger { color:#c62828 !important } .adm-view { font-size:13px }
+.adm-bulk { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:8px; font-size:13px } .adm-bulk label { display:flex; flex-direction:row; align-items:center; gap:6px; margin:0 } .adm-bulk input[type=checkbox], .adm-check { width:18px; height:18px; margin:0; flex:0 0 auto } .adm-bulk button { padding:6px 10px; font-size:13px }
+.adm-check { width:18px; height:18px; flex:0 0 auto } .adm-pager { display:flex; gap:10px; align-items:center; justify-content:center; font-size:13px } .adm-link { background:none; border:0; padding:0; color:var(--ink); text-decoration:underline; font-size:13px }
+.adm-inspect { flex:1 1 100%; display:grid; grid-template-columns:1fr; gap:10px; padding:10px; background:#f4f7fb; border-radius:10px; font-size:13px } .adm-inspect h5 { margin:0 0 6px; font-size:13px }
+.adm-inspect dl { margin:0; display:grid; gap:2px } .adm-inspect dl div { display:flex; gap:8px } .adm-inspect dt { color:var(--muted); min-width:90px } .adm-inspect dd { margin:0; word-break:break-all }
+.adm-inspect pre { white-space:pre-wrap; word-break:break-word; max-height:260px; overflow:auto; margin:0; background:#fff; border:1px solid var(--line); border-radius:8px; padding:8px; font:inherit }
+.adm-diff { border-collapse:collapse; width:100%; font-size:12px } .adm-diff th, .adm-diff td { text-align:left; padding:3px 6px; border-bottom:1px solid var(--line); vertical-align:top; word-break:break-word } .adm-diff--changed td { background:#fff3e0 }
+.adm-before { color:#9e2a2a; text-decoration:line-through } .adm-after { color:#1b5e20 }
+.adm-log { list-style:none; padding:0; margin:0; background:#fff; border:1px solid var(--line); border-radius:12px } .adm-log li { padding:10px 12px; border-bottom:1px solid var(--line); font-size:13px; display:grid; gap:4px }
 .adm-edit { flex:1 1 100%; display:grid; gap:8px; padding:10px; background:#f8f6f0; border-radius:10px } .adm-field { display:grid; gap:4px; font-size:13px } .adm-field span { color:var(--muted) }
 @media (min-width:900px) {
   .adm { grid-template-columns:190px 1fr; gap:24px }
   .adm-side { top:60px; align-self:start; flex-direction:column; background:#1f2a1f; border:0; border-radius:14px; padding:14px 0; overflow:visible }
   .adm-side b { display:block; color:#fff; padding:0 16px 10px } .adm-side button { background:none; color:#d7e0d3; border:0; border-radius:0; text-align:left; padding:10px 16px; font-size:14px } .adm-side button:hover { background:#2e7d32; color:#fff }
   .adm-kpi { grid-template-columns:repeat(4,1fr) } .adm-two { grid-template-columns:1fr 1fr }
+  .adm-inspect { grid-template-columns:1fr 1.4fr 1.2fr }
 }
