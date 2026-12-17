@@ -71,6 +71,9 @@ export function parseWork24(lines, wantedAuthNo) {
   return { source: 'work24', source_id: wantedAuthNo, kind: 'job', title, company, address, region, price: wage, job, contact: phone, deadline, text }
 }
 
+/** 고용24 공식 직종 코드(6자리, 예: 550102 = 재가 요양보호사). 상세 화면의 지원 정보(jobsCd)에만 있어 HTML에서 읽는다. 없으면 빈 글자(추정하지 않음). */
+export function jobCodeOf(html) { return /jobsCd\s*:\s*"(\d{6})"/.exec(String(html))?.[1] ?? '' }
+
 /** 한국 시간 기준 오늘부터 n일(최근 날 먼저) → 'YYYYMMDD' 목록 */
 export function kstDays(n, now = Date.now()) {
   return Array.from({ length: n }, (_, i) => new Date(now + 9 * 36e5 - i * 864e5).toISOString().slice(0, 10).replace(/-/g, ''))
@@ -96,7 +99,7 @@ async function detail(id) {
   if (!r.ok) return { error: `HTTP ${r.status}` }
   const html = await r.text()
   if (isGone(html)) return { gone: true }
-  const it = parseWork24(htmlLines(html), id)
+  const it = { ...parseWork24(htmlLines(html), id), job_code: jobCodeOf(html) }
   return !it.title || !it.company ? { error: '제목·회사를 못 읽음(화면 구조 확인 필요)' } : { it }
 }
 

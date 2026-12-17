@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { lazyRetry } from '../ui/lazyRetry'
 import { Icon } from '../ui/icons'
@@ -9,11 +9,14 @@ import { KR_REGIONS } from './regions'
 import { rankByEligibility, viewerOf } from './eligibility'
 import { EligTags } from './EligTags'
 import { useFavorites } from './useFavorites'
+import { companyOf, isPartTime, workDays, workTime } from './jobInfo'
+import { JobPhotoView } from './JobPhotoView'
+import { useListTexts } from './useListTexts'
 import { useKindDef } from '../blocks'
 import type { ListingKind } from '../data/types'
 import { useI18n, type TextKey } from '../i18n'
 import { errorKey } from '../ui/errorText'
-import { WageText, useRates } from './WageText'
+import { WageText, useRates, RateSource } from './WageText'
 import { distanceLabel, requestPosition, sortByDistance, type Coord } from '../geo/geo'
 
 const ListingMap = lazyRetry(() => import('../geo/ListingMap'))
@@ -48,6 +51,11 @@ export default function ListingBoard({ kinds, basePath, titleKey, variant }: { k
   // 기본 순서 = 최신순 위에 채용 대상 조건 차등(베트남인 채용 > 내 비자 맞음 > 외국인 가능 > 일반 > 한국 국적 필요). 빼는 공고 없음. '내 주변'을 고르면 거리순이 먼저.
   const { me } = useSession(); const viewer = viewerOf(me)
   const shown = here ? sortByDistance(inCity, here) : rankByEligibility(inCity, viewer).map((l) => ({ ...l, km: null as number | null }))
+  // 일자리: 전체 / 알바(시간제) 구분. 알바 카드는 시급·근무시간·요일을 먼저 보인다.
+  const [mode, setMode] = useState<'all' | 'part'>(sp.get('type') === 'part' ? 'part' : 'all'); const [showMap, setShowMap] = useState(sp.get('map') === '1'); const mapOpened = useRef(false)
+  const partN = variant === 'job' ? shown.filter(isPartTime).length : 0
+  const list = variant === 'job' && mode === 'part' ? shown.filter(isPartTime) : shown
+  const tx = useListTexts(variant === 'job' ? list : [], language) // 목록 글(제목·지역·근무요일)을 내 언어로 — 한국어 화면은 원문
   const nearby = () => { if (here) { setHere(null); return } requestPosition(navigator.geolocation, (c) => { setMsg(''); setHere(c) }, () => setMsg(t('geo.denied'))) }
   if (variant === 'job') return (
     <section className="jb">
@@ -57,7 +65,10 @@ export default function ListingBoard({ kinds, basePath, titleKey, variant }: { k
       </div>
       {searching && <input className="lb-search" data-testid="listing-search" autoFocus placeholder={t('home.search')} value={q} onChange={(e) => setQ(e.target.value)} />}
       {!searching && <input className="sr-only" data-testid="listing-search" value={q} onChange={(e) => setQ(e.target.value)} />}
-      <React.Suspense fallback={<div className="lb-map" />}><ListingMap items={shown} onPick={(id) => nav(`/${basePath}/${id}`)} /></React.Suspense>
+      <div className="jb-tabs" role="tablist" data-testid="listing-type">
+        <button type="button" role="tab" aria-selected={mode === 'all'} className={mode === 'all' ? 'on' : ''} data-testid="listing-type-all" onClick={() => setMode('all')}>{t('jobd.all')} <small>{shown.length}</small></button>
+        <button type="button" role="tab" aria-selected={mode === 'part'} className={mode === 'part' ? 'on' : ''} data-testid="listing-type-part" onClick={() => setMode('part')}>{t('jobd.part')} <small>{partN}</small></button>
+      </div>
       <div className="chips" data-testid="listing-chips">
         <span className="chip chip-ic" aria-hidden="true">⚙</span>
         <select className={`chip${city ? ' on' : ''}`} value={city} onChange={(e) => setCity(e.target.value)} aria-label={t('listing.city')}>
@@ -65,24 +76,33 @@ export default function ListingBoard({ kinds, basePath, titleKey, variant }: { k
         </select>
         {attrChips}
         {'geolocation' in navigator && <button type="button" className={`chip${here ? ' on' : ''}`} data-testid="listing-nearby" onClick={nearby}>📍 {t('geo.nearby')}</button>}
+        <button type="button" className={`chip${showMap ? ' on' : ''}`} data-testid="listing-map-toggle" aria-pressed={showMap} onClick={() => { mapOpened.current = !showMap; setShowMap((v) => !v) }}>🗺 {t('jobd.map' as TextKey)}</button>
       </div>
-      <div className="jb-count"><b data-testid="listing-count">{shown.length} {t('listing.unit')}</b><span>{here ? t('geo.nearby') : t('listing.latest')} ▾</span></div>
+      {/* 지도는 '지도' 단추 바로 아래에 열고 그 자리로 화면을 맞춘다(위에 열면 화면 밖에 생겨 반응이 없어 보임) */}
+      {showMap && <div ref={(e) => { if (e && mapOpened.current) { mapOpened.current = false; e.scrollIntoView({ block: 'nearest', behavior: 'smooth' }) } }} data-testid="listing-map-open"><React.Suspense fallback={<div className="lb-map" />}><ListingMap items={list} onPick={(id) => nav(`/${basePath}/${id}`)} /></React.Suspense></div>}
+      <div className="jb-count"><b data-testid="listing-count">{list.length} {t('listing.unit')}</b><span>{here ? t('geo.nearby') : t('listing.latest')} ▾</span></div>
       {msg && <p className="muted">{msg}</p>}
       {items.loading && <p className="muted">{t('common.loading')}</p>}
-      {!items.loading && shown.length === 0 && <p className="muted" data-testid="listing-empty">{t('common.none')}</p>}
-      <ul className="jb-list">{shown.map((l) => (
-        <li key={l.id} className="jb-card" data-testid="listing">
-          <button type="button" className="jb-star" aria-label="favorite" onClick={() => { fav.toggle(l.id).catch((e) => setMsg(t(errorKey(e)))) }}>{fav.has(l.id) ? '★' : '☆'}</button>
+      {!items.loading && list.length === 0 && <p className="muted" data-testid="listing-empty">{t('common.none')}</p>}
+      {/* A안(대표 2026-12-17, 알바몬 목록 기준): 1열 행 — 왼쪽 작은 대표 사진, 회사·시각·별 / 제목 / 근무시간·요일 / 지역·급여 + 지원하기 */}
+      <ul className="jb-list">{list.map((l) => { const part = isPartTime(l); const time = workTime(l.desc); const wd = workDays(l.desc); return (
+        <li key={l.id} className={`jb-card${part ? ' jb-card--part' : ''}`} data-testid="listing">
           <Link to={`/${basePath}/${l.id}`} className="jb-link" data-testid="listing-link">
-            <div className="jb-img">{l.imageUrl ? <img src={l.imageUrl} alt="" /> : <span>{kindName(l.kind)}</span>}</div>
-            <span className="jb-co">{kindName(l.kind)} · {ago(l.createdAt, language)}</span>
-            <b className="jb-title">{l.title}</b>
+            {/* 대표 사진: 사업장 사진 → 직무 참고 이미지(장면별, 공고마다 고정) → 사진 준비 중 자리 */}
+            <div className="jb-img"><JobPhotoView l={l} testid="listing-photo" /></div>
+            <span className="jb-co">{companyOf(l) || kindName(l.kind)} · <time>{ago(l.createdAt, language)}</time></span>
+            <b className="jb-title">{part && <span className="jb-part" data-testid="listing-part">{t('jobd.part')}</span>}{tx(l.title)}</b>
             <EligTags l={l} testid="listing-elig" />
-            <span className="jb-loc">{[l.city, l.km !== null ? distanceLabel(l.km) : ''].filter(Boolean).join(' · ') || '\u00a0'}</span>
-            <em className="jb-pay"><WageText l={l} rates={rates} fallback={l.price} text={kindOf(l.kind)?.fields?.some((f) => f.key === 'wage') ? l.price : undefined} /></em>
+            {(time || wd) && <span className="jb-time" data-testid="listing-time">{[time, wd && tx(wd)].filter(Boolean).join(' · ')}</span>}
+            <span className="jb-meta"><span className="jb-loc">{[l.city && tx(l.city), l.km !== null ? distanceLabel(l.km) : ''].filter(Boolean).join(' · ')}</span>
+              <em className="jb-pay"><WageText l={l} rates={rates} fallback={l.price} text={kindOf(l.kind)?.fields?.some((f) => f.key === 'wage') ? l.price : undefined} /></em></span>
           </Link>
+          <button type="button" className="jb-star" aria-label="favorite" onClick={() => { fav.toggle(l.id).catch((e) => setMsg(t(errorKey(e)))) }}>{fav.has(l.id) ? '★' : '☆'}</button>
+          {/* 수집 공고는 운영자 계정 이름으로 등록되므로 '내 공고' 숨김은 직접 올린 공고에만 */}
+          {(me?.id !== l.ownerId || 'source' in l.attrs) && <Link className="jb-apply" to={`/${basePath}/${l.id}?apply=1`} data-testid="listing-apply">{t('jobd.apply' as TextKey)}</Link>}
         </li>
-      ))}</ul>
+      ) })}</ul>
+      {rates.length > 0 && <p className="jb-rate-src">{t('wage.rateSrc' as TextKey)}: <RateSource /></p>}
       {canMore && <p><button type="button" className="btn btn--ghost" data-testid="listing-more" onClick={loadMore}>{t('home.more')}</button></p>}
     </section>
   )

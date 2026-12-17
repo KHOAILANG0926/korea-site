@@ -1,0 +1,407 @@
+{
+ "batches": {
+  "init-2026-12": "초기 제작분 40장(대표 2026-12-17) — 외국인이 실제로 할 수 있는 일: 학생 알바 15·공장 12·물류 4·건설 보조 2·농축어업 5·청소 3(요양·보육·상담·간호·사무·영업·기술·연구·경비·화물차 운전은 뺌)"
+ },
+ "images": [
+  {
+   "id": "kr-job-53-hall-01",
+   "scene": "53-hall",
+   "file": "/jobs/kr-job-53-hall-01.webp",
+   "shot": "한식당 홀에서 손님에게 음식을 나르는 직원",
+   "batch": "init-2026-12",
+   "status": "ready",
+   "kind": "ai",
+   "source": "Việc gần Bạn(jobi-app) 그림 serving_korean_restaurant_001 — AI 생성(대표 2026-12-17 「일단 갖다 쓰고 나중에 천천히 만들자」)"
+  },
+  {
+   "id": "kr-job-53-hall-02",
+   "scene": "53-hall",
+   "file": "/jobs/kr-job-53-hall-02.webp",
+   "shot": "손님 테이블에서 주문을 받는 직원",
+   "batch": "init-2026-12",
+   "status": "ready",
+   "kind": "ai",
+   "source": "Việc gần Bạn(jobi-app) 그림 ordering_restaurant_001 — AI 생성(대표 2026-12-17 「일단 갖다 쓰고 나중에 천천히 만들자」)"
+  },
+  {
+   "id": "kr-job-53-kitchen-01",
+   "scene": "53-kitchen",
+   "file": "/jobs/kr-job-53-kitchen-01.webp",
+   "shot": "식당 주방에서 그릇·냄비를 설거지하는 직원",
+   "batch": "init-2026-12",
+   "status": "ready",
+   "kind": "ai",
+   "source": "Việc gần Bạn(jobi-app) 그림 dishwashing_restaurant_001 — AI 생성(대표 2026-12-17 「일단 갖다 쓰고 나중에 천천히 만들자」)"
+  },
+  {
+   "id": "kr-job-53-kitchen-02",
+   "scene": "53-kitchen",
+   "file": "/jobs/kr-job-53-kitchen-02.webp",
+   "shot": "식당 주방에서 재료를 손질하는 보조",
+   "batch": "init-2026-12",
+   "status": "ready",
+   "kind": "ai",
+   "source": "Việc gần Bạn(jobi-app) 그림 kitchen_assistant_restaurant_002 — AI 생성(대표 2026-12-17 「일단 갖다 쓰고 나중에 천천히 만들자」)"
+  },
+  {
+   "id": "kr-job-53-fast-01",
+   "scene": "53-fast",
+   "file": "/jobs/kr-job-53-fast-01.webp",
+   "shot": "패스트푸드 주방에서 장갑을 끼고 햄버거를 만드는 직원(뒤에 튀김 직원)",
+   "batch": "init-2026-12",
+   "status": "ready",
+   "kind": "ai",
+   "source": "Việc gần Bạn(jobi-app) 그림 fast_food_prep_fast_food_001 — AI 생성(대표 2026-12-17 「일단 갖다 쓰고 나중에 천천히 만들자」)"
+  },
+  {
+   "id": "kr-job-53-cafe-01",
+   "scene": "53-cafe",
+   "file": "/jobs/kr-job-53-cafe-01.webp",
+   "shot": "카페 바에서 커피·음료를 만드는 직원",
+   "batch": "init-2026-12",
+   "status": "ready",
+   "kind": "ai",
+   "source": "Việc gần Bạn(jobi-app) 그림 barista_cafe_002 — AI 생성(대표 2026-12-17 「일단 갖다 쓰고 나중에 천천히 만들자」)"
+  },
+  {
+   "id": "kr-job-53-cafe-02",
+   "scene": "53-cafe",
+   "file": "/jobs/kr-job-53-cafe-02.webp",
+   "shot": "카페 바에서 커피·음료를 만드는 직원",
+   "batch": "init-2026-12",
+   "status": "ready",
+   "kind": "ai",
+   "source": "Việc gần Bạn(jobi-app) 그림 barista_cafe_001 — AI 생성(대표 2026-12-17 「일단 갖다 쓰고 나중에 천천히 만들자」)"
+  },
+  {
+   "id": "kr-job-53-viet-01",
+   "scene": "53-viet",
+   "file": "/jobs/kr-job-53-viet-01.webp",
+   "shot": "쌀국수·면집 홀에서 면 그릇을 서빙하는 직원",
+   "batch": "init-2026-12",
+   "status": "ready",
+   "kind": "ai",
+   "source": "Việc gần Bạn(jobi-app) 그림 serving_pho_001 — AI 생성(대표 2026-12-17 「일단 갖다 쓰고 나중에 천천히 만들자」)"
+  },
+  {
+   "id": "kr-job-store-cvs-01",
+   "scene": "store-cvs",
+   "file": "/jobs/kr-job-store-cvs-01.webp",
+   "shot": "계산대와 진열대가 있는 매장(직원·손님 있음)",
+   "batch": "init-2026-12",
+   "status": "ready",
+   "kind": "ai",
+   "source": "Việc gần Bạn(jobi-app) 그림 template-03b-ban-hang — AI 생성(대표 2026-12-17 「일단 갖다 쓰고 나중에 천천히 만들자」)"
+  },
+  {
+   "id": "kr-job-store-cvs-02",
+   "scene": "store-cvs",
+   "file": "/jobs/kr-job-store-cvs-02.webp",
+   "shot": "편의점 진열대 물건 채우기",
+   "batch": "init-2026-12",
+   "status": "planned",
+   "kind": null,
+   "source": ""
+  },
+  {
+   "id": "kr-job-store-mart-01",
+   "scene": "store-mart",
+   "file": "/jobs/kr-job-store-mart-01.webp",
+   "shot": "진열대가 있는 매장(직원 없음)",
+   "batch": "init-2026-12",
+   "status": "ready",
+   "kind": "ai",
+   "source": "Việc gần Bạn(jobi-app) 그림 template-03-ban-hang — AI 생성(대표 2026-12-17 「일단 갖다 쓰고 나중에 천천히 만들자」)"
+  },
+  {
+   "id": "kr-job-5611-hotel-01",
+   "scene": "5611-hotel",
+   "file": "/jobs/kr-job-5611-hotel-01.webp",
+   "shot": "호텔 객실 침구 정리",
+   "batch": "init-2026-12",
+   "status": "planned",
+   "kind": null,
+   "source": ""
+  },
+  {
+   "id": "kr-job-event-01",
+   "scene": "event",
+   "file": "/jobs/kr-job-event-01.webp",
+   "shot": "행사장 안내·입장 확인 스태프",
+   "batch": "init-2026-12",
+   "status": "planned",
+   "kind": null,
+   "source": ""
+  },
+  {
+   "id": "kr-job-interp-01",
+   "scene": "interp",
+   "file": "/jobs/kr-job-interp-01.webp",
+   "shot": "상담 자리에서 통역(한국어·베트남어)",
+   "batch": "init-2026-12",
+   "status": "planned",
+   "kind": null,
+   "source": ""
+  },
+  {
+   "id": "kr-job-viteach-01",
+   "scene": "viteach",
+   "file": "/jobs/kr-job-viteach-01.webp",
+   "shot": "베트남어 수업(칠판·교재)",
+   "batch": "init-2026-12",
+   "status": "planned",
+   "kind": null,
+   "source": ""
+  },
+  {
+   "id": "kr-job-8162-01",
+   "scene": "8162",
+   "file": "/jobs/kr-job-8162-01.webp",
+   "shot": "공장 라인에서 일하는 작업자들",
+   "batch": "init-2026-12",
+   "status": "ready",
+   "kind": "ai",
+   "source": "Việc gần Bạn(jobi-app) 그림 template-07-san-xuat — AI 생성(대표 2026-12-17 「일단 갖다 쓰고 나중에 천천히 만들자」)"
+  },
+  {
+   "id": "kr-job-83-01",
+   "scene": "83",
+   "file": "/jobs/kr-job-83-01.webp",
+   "shot": "전자 공장에서 부품 트레이를 검사하는 직원",
+   "batch": "init-2026-12",
+   "status": "ready",
+   "kind": "ai",
+   "source": "Việc gần Bạn(jobi-app) 그림 quality_inspection_electronics_001 — AI 생성(대표 2026-12-17 「일단 갖다 쓰고 나중에 천천히 만들자」)"
+  },
+  {
+   "id": "kr-job-8900-auto-01",
+   "scene": "8900-auto",
+   "file": "/jobs/kr-job-8900-auto-01.webp",
+   "shot": "자동차 부품 라인의 작업자",
+   "batch": "init-2026-12",
+   "status": "ready",
+   "kind": "ai",
+   "source": "Việc gần Bạn(jobi-app) 그림 template-07-oto-phutung — AI 생성(대표 2026-12-17 「일단 갖다 쓰고 나중에 천천히 만들자」)"
+  },
+  {
+   "id": "kr-job-8132-01",
+   "scene": "8132",
+   "file": "/jobs/kr-job-8132-01.webp",
+   "shot": "기계 가공 장비를 다루는 작업자",
+   "batch": "init-2026-12",
+   "status": "ready",
+   "kind": "ai",
+   "source": "Việc gần Bạn(jobi-app) 그림 template-07-co-khi — AI 생성(대표 2026-12-17 「일단 갖다 쓰고 나중에 천천히 만들자」)"
+  },
+  {
+   "id": "kr-job-85-01",
+   "scene": "85",
+   "file": "/jobs/kr-job-85-01.webp",
+   "shot": "플라스틱 사출 성형기 옆 작업자",
+   "batch": "init-2026-12",
+   "status": "ready",
+   "kind": "ai",
+   "source": "Việc gần Bạn(jobi-app) 그림 template-07-nhua-ep — AI 생성(대표 2026-12-17 「일단 갖다 쓰고 나중에 천천히 만들자」)"
+  },
+  {
+   "id": "kr-job-82-01",
+   "scene": "82",
+   "file": "/jobs/kr-job-82-01.webp",
+   "shot": "프레스 기계 옆에서 장갑을 낀 직원이 금속 부품을 선별하는 장면",
+   "batch": "init-2026-12",
+   "status": "ready",
+   "kind": "ai",
+   "source": "Việc gần Bạn(jobi-app) 그림 sorting_factory_001 — AI 생성(대표 2026-12-17 「일단 갖다 쓰고 나중에 천천히 만들자」)"
+  },
+  {
+   "id": "kr-job-8241-01",
+   "scene": "8241",
+   "file": "/jobs/kr-job-8241-01.webp",
+   "shot": "용접 마스크를 쓰고 용접하는 작업자",
+   "batch": "init-2026-12",
+   "status": "ready",
+   "kind": "ai",
+   "source": "Việc gần Bạn(jobi-app) 그림 template-07-han — AI 생성(대표 2026-12-17 「일단 갖다 쓰고 나중에 천천히 만들자」)"
+  },
+  {
+   "id": "kr-job-82-paint-01",
+   "scene": "82-paint",
+   "file": "/jobs/kr-job-82-paint-01.webp",
+   "shot": "도장 부스 스프레이 도장(보호구)",
+   "batch": "init-2026-12",
+   "status": "planned",
+   "kind": null,
+   "source": ""
+  },
+  {
+   "id": "kr-job-87-01",
+   "scene": "87",
+   "file": "/jobs/kr-job-87-01.webp",
+   "shot": "식품 포장 라인의 작업자",
+   "batch": "init-2026-12",
+   "status": "ready",
+   "kind": "ai",
+   "source": "Việc gần Bạn(jobi-app) 그림 template-07-food-donggoi — AI 생성(대표 2026-12-17 「일단 갖다 쓰고 나중에 천천히 만들자」)"
+  },
+  {
+   "id": "kr-job-86-01",
+   "scene": "86",
+   "file": "/jobs/kr-job-86-01.webp",
+   "shot": "봉제 공장에서 재봉하는 작업자",
+   "batch": "init-2026-12",
+   "status": "ready",
+   "kind": "ai",
+   "source": "Việc gần Bạn(jobi-app) 그림 template-07-may — AI 생성(대표 2026-12-17 「일단 갖다 쓰고 나중에 천천히 만들자」)"
+  },
+  {
+   "id": "kr-job-8241-ship-01",
+   "scene": "8241-ship",
+   "file": "/jobs/kr-job-8241-ship-01.webp",
+   "shot": "조선소 선체 용접 작업",
+   "batch": "init-2026-12",
+   "status": "planned",
+   "kind": null,
+   "source": ""
+  },
+  {
+   "id": "kr-job-logi-sort-01",
+   "scene": "logi-sort",
+   "file": "/jobs/kr-job-logi-sort-01.webp",
+   "shot": "택배 분류 레일에서 상자 분류",
+   "batch": "init-2026-12",
+   "status": "planned",
+   "kind": null,
+   "source": ""
+  },
+  {
+   "id": "kr-job-logi-load-01",
+   "scene": "logi-load",
+   "file": "/jobs/kr-job-logi-load-01.webp",
+   "shot": "트럭 상하차(상자 싣고 내리기)",
+   "batch": "init-2026-12",
+   "status": "planned",
+   "kind": null,
+   "source": ""
+  },
+  {
+   "id": "kr-job-logi-pick-01",
+   "scene": "logi-pick",
+   "file": "/jobs/kr-job-logi-pick-01.webp",
+   "shot": "창고 선반 사이에서 재고를 확인·정리하는 직원",
+   "batch": "init-2026-12",
+   "status": "ready",
+   "kind": "ai",
+   "source": "Việc gần Bạn(jobi-app) 그림 inventory_warehouse_001 — AI 생성(대표 2026-12-17 「일단 갖다 쓰고 나중에 천천히 만들자」)"
+  },
+  {
+   "id": "kr-job-logi-cold-01",
+   "scene": "logi-cold",
+   "file": "/jobs/kr-job-logi-cold-01.webp",
+   "shot": "냉동 창고 방한복 입고 입출고",
+   "batch": "init-2026-12",
+   "status": "planned",
+   "kind": null,
+   "source": ""
+  },
+  {
+   "id": "kr-job-7-01",
+   "scene": "7",
+   "file": "/jobs/kr-job-7-01.webp",
+   "shot": "건설 현장 자재 나르기(안전모)",
+   "batch": "init-2026-12",
+   "status": "planned",
+   "kind": null,
+   "source": ""
+  },
+  {
+   "id": "kr-job-7-02",
+   "scene": "7",
+   "file": "/jobs/kr-job-7-02.webp",
+   "shot": "건설 현장 정리·보조 작업(안전모)",
+   "batch": "init-2026-12",
+   "status": "planned",
+   "kind": null,
+   "source": ""
+  },
+  {
+   "id": "kr-job-9-greenhouse-01",
+   "scene": "9-greenhouse",
+   "file": "/jobs/kr-job-9-greenhouse-01.webp",
+   "shot": "비닐하우스 작물 수확",
+   "batch": "init-2026-12",
+   "status": "planned",
+   "kind": null,
+   "source": ""
+  },
+  {
+   "id": "kr-job-9-orchard-01",
+   "scene": "9-orchard",
+   "file": "/jobs/kr-job-9-orchard-01.webp",
+   "shot": "과수원 과일 따기",
+   "batch": "init-2026-12",
+   "status": "planned",
+   "kind": null,
+   "source": ""
+  },
+  {
+   "id": "kr-job-9-livestock-01",
+   "scene": "9-livestock",
+   "file": "/jobs/kr-job-9-livestock-01.webp",
+   "shot": "축사 가축 먹이 주기·청소",
+   "batch": "init-2026-12",
+   "status": "planned",
+   "kind": null,
+   "source": ""
+  },
+  {
+   "id": "kr-job-9-aquafarm-01",
+   "scene": "9-aquafarm",
+   "file": "/jobs/kr-job-9-aquafarm-01.webp",
+   "shot": "양식장 그물·수조 관리",
+   "batch": "init-2026-12",
+   "status": "planned",
+   "kind": null,
+   "source": ""
+  },
+  {
+   "id": "kr-job-9-fishing-01",
+   "scene": "9-fishing",
+   "file": "/jobs/kr-job-9-fishing-01.webp",
+   "shot": "어선 위 그물 작업",
+   "batch": "init-2026-12",
+   "status": "planned",
+   "kind": null,
+   "source": ""
+  },
+  {
+   "id": "kr-job-5611-bldg-01",
+   "scene": "5611-bldg",
+   "file": "/jobs/kr-job-5611-bldg-01.webp",
+   "shot": "빌딩 복도·로비 청소",
+   "batch": "init-2026-12",
+   "status": "planned",
+   "kind": null,
+   "source": ""
+  },
+  {
+   "id": "kr-job-5611-apt-01",
+   "scene": "5611-apt",
+   "file": "/jobs/kr-job-5611-apt-01.webp",
+   "shot": "아파트 단지 계단·복도 청소",
+   "batch": "init-2026-12",
+   "status": "planned",
+   "kind": null,
+   "source": ""
+  },
+  {
+   "id": "kr-job-5611-plant-01",
+   "scene": "5611-plant",
+   "file": "/jobs/kr-job-5611-plant-01.webp",
+   "shot": "공장 작업장 바닥 청소",
+   "batch": "init-2026-12",
+   "status": "planned",
+   "kind": null,
+   "source": ""
+  }
+ ]
+}

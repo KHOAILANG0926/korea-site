@@ -1,5 +1,5 @@
 import { vi, describe, expect, it } from 'vitest'
-import { directionsUrl, distanceKm, distanceLabel, mapEmbedUrl, sortByDistance, validCoord, requestPosition } from './geo'
+import { directionsUrl, distanceKm, distanceLabel, sortByDistance, validCoord, requestPosition } from './geo'
 
 describe('geo', () => {
   it('서울-부산 거리는 약 325km', () => { const d = distanceKm({ lat: 37.5665, lng: 126.978 }, { lat: 35.1796, lng: 129.0756 }); expect(d).toBeGreaterThan(315); expect(d).toBeLessThan(335) })
@@ -10,7 +10,10 @@ describe('geo', () => {
     const r = sortByDistance([{ id: 'far', lat: 35.18, lng: 129.07 }, { id: 'none' }, { id: 'near', lat: 37.57, lng: 126.98 }], { lat: 37.5665, lng: 126.978 })
     expect(r.map((x) => x.id)).toEqual(['near', 'far', 'none'])
   })
-  it('길찾기·지도 주소', () => { expect(directionsUrl({ lat: 1, lng: 2 })).toContain('destination=1,2'); expect(mapEmbedUrl({ lat: 10, lng: 106 })).toContain('marker=10.00000%2C106.00000') })
+  it('길찾기: 현재 위치를 알면 출발지로, 모르면 도착지만', () => {
+    expect(directionsUrl({ lat: 1, lng: 2 })).toBe('https://www.google.com/maps/dir/?api=1&destination=1,2')
+    expect(directionsUrl({ lat: 1, lng: 2 }, { lat: 37.5, lng: 127 })).toBe('https://www.google.com/maps/dir/?api=1&origin=37.5,127&destination=1,2')
+  })
 })
 
 describe('현재 위치 요청(requestPosition)', () => {
