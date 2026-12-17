@@ -40,8 +40,9 @@ export function ApplyBox({ listing, basePath, autoOpen = false }: { listing: Lis
   const mine = me?.id === listing.ownerId
   const apps = useAsync(async (r) => (!me ? [] : mine ? (await r.receivedApplications()).filter((a) => a.listingId === listing.id) : (await r.myApplications()).filter((a) => a.listingId === listing.id)), [me?.id, listing.id, mine])
   const [open, setOpen] = useState(autoOpen && !isExpired(listing)); const [text, setText] = useState(''); const [msg, setMsg] = useState(''); const [busy, setBusy] = useState(false)
-  if (mine) { const n = (apps.data ?? []).filter((a) => a.status !== 'withdrawn').length; return <p><Link to={`/${basePath}/hiring`} data-testid="apply-count">👥 {t('apply.count', { n })} · {t('apply.hiring')}</Link></p> }
+  // 수집 공고(운영자 계정 이름)는 작성자에게도 외부 공고 안내 — 간편 지원·채용 관리 대상이 아님
   if ('source' in listing.attrs) return <p className="muted" data-testid="apply-external">{t('apply.external')}</p>
+  if (mine) { const n = (apps.data ?? []).filter((a) => a.status !== 'withdrawn').length; return <p><Link to={`/${basePath}/hiring`} data-testid="apply-count">👥 {t('apply.count', { n })} · {t('apply.hiring')}</Link></p> }
   if (!me) return <p><button className="btn" data-testid="apply-open" onClick={() => nav('/auth')}>{t('apply.button')}</button> <span className="muted">{t('apply.signIn')}</span></p>
   const cur = (apps.data ?? [])[0]
   const act = async (fn: () => Promise<unknown>, done?: string) => { setBusy(true); setMsg(''); try { await fn(); if (done) setMsg(t(done)) } catch (e) { setMsg(t(errorKey(e))) } finally { setBusy(false) } }

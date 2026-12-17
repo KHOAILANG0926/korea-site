@@ -95,7 +95,8 @@ export default function ListingBoard({ kinds, basePath, titleKey, variant }: { k
               <em className="jb-pay"><WageText l={l} rates={rates} fallback={l.price} text={kindOf(l.kind)?.fields?.some((f) => f.key === 'wage') ? l.price : undefined} /></em></span>
           </Link>
           <button type="button" className="jb-star" aria-label="favorite" onClick={() => { fav.toggle(l.id).catch((e) => setMsg(t(errorKey(e)))) }}>{fav.has(l.id) ? '★' : '☆'}</button>
-          {me?.id !== l.ownerId && <Link className="jb-apply" to={`/${basePath}/${l.id}?apply=1`} data-testid="listing-apply">{t('jobd.apply' as TextKey)}</Link>}
+          {/* 수집 공고는 운영자 계정 이름으로 등록되므로 '내 공고' 숨김은 직접 올린 공고에만 */}
+          {(me?.id !== l.ownerId || 'source' in l.attrs) && <Link className="jb-apply" to={`/${basePath}/${l.id}?apply=1`} data-testid="listing-apply">{t('jobd.apply' as TextKey)}</Link>}
         </li>
       ) })}</ul>
       {rates.length > 0 && <p className="jb-rate-src">{t('wage.rateSrc' as TextKey)}: <RateSource /></p>}
