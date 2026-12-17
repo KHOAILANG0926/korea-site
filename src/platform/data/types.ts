@@ -4,6 +4,10 @@ export type ThreadKind = 'dm' | 'group' | 'job' | 'trade'
 /** 등록물 종류는 블록이 정한다(BlockDef.kinds). 코드에 목록을 박아 두지 않는다. DB는 형식(소문자·숫자·_)만 검사. */
 export type ListingKind = string
 
+/** 회원 권한: 일반 / 직원 / 관리자 */
+export type Role = 'user' | 'staff' | 'admin'
+export const isStaffRole = (r: Role | undefined | null): boolean => r === 'staff' || r === 'admin'
+
 export interface Member {
   id: string
   nickname: string
@@ -22,8 +26,8 @@ export interface Member {
   marketingOptIn?: boolean
   seeker: { headline: string; visa: string } | null
   business: { name: string } | null
-  /** 권한(관리자는 DB의 profiles.role로만 정해진다) */
-  role: 'user' | 'admin'
+  /** 권한(DB의 profiles.role로만 정해진다): 직원(staff)은 관리자 페이지에서 공고·신고를 다루고, 권한·정지는 관리자(admin)만 */
+  role: Role
   /** 정지 해제 시각(없으면 정지 아님). 본인과 관리자에게만 채워진다. */
   suspendedUntil?: number | null
   createdAt: number
@@ -39,7 +43,7 @@ export interface Message { id: string; threadId: string; senderId: string; text:
 export interface Friend { a: string; b: string; status: 'pending' | 'accepted' } // a가 요청한 쪽
 export interface Block { by: string; target: string }
 export interface Report { id: string; reporterId: string; targetKind: 'member' | 'message' | 'listing'; targetId: string; reason: string; status?: 'open' | 'resolved'; createdAt: number }
-export interface Listing { id: string; kind: ListingKind; ownerId: string; title: string; desc: string; price: string; city: string; /** 등록물이 속한 나라(빈 값 = 미지정) */ country: string; /** 서비스별 추가 칸(BlockKind.fields) */ attrs: Record<string, unknown>; imageUrl?: string | null; /** 주소 글자 */ address: string; /** 확인된 좌표(없으면 null) */ lat?: number | null; lng?: number | null; hidden: boolean; createdAt: number; /** 만료 시각(지나면 작성자·관리자만 봄, 작성자가 갱신). 없으면 만료 없음 */ expiresAt?: number | null; /** 상시 채용(원문·업체가 상시라고 함). 마감일도 상시도 없으면 '마감일 미기재' */ alwaysOpen?: boolean }
+export interface Listing { id: string; kind: ListingKind; ownerId: string; title: string; desc: string; price: string; city: string; /** 등록물이 속한 나라(빈 값 = 미지정) */ country: string; /** 서비스별 추가 칸(BlockKind.fields) */ attrs: Record<string, unknown>; imageUrl?: string | null; /** 주소 글자 */ address: string; /** 확인된 좌표(없으면 null) */ lat?: number | null; lng?: number | null; hidden: boolean; createdAt: number; /** 만료 시각(지나면 작성자·관리자만 봄, 작성자가 갱신). 없으면 만료 없음 */ expiresAt?: number | null; /** 상시 채용(원문·업체가 상시라고 함). 마감일도 상시도 없으면 '마감일 미기재' */ alwaysOpen?: boolean; /** 마지막 수정 시각(서버 updated_at 그대로) — 관리 화면이 읽은 뒤 남이 고쳤는지 확인(동시 수정) */ version?: string }
 /** 지원 상태: 지원 → 작성자 확인 → 합격/불합격, 지원자가 취소(다시 지원 가능) */
 export type ApplicationStatus = 'submitted' | 'viewed' | 'accepted' | 'rejected' | 'withdrawn'
 /** 지원 기록 한 줄. 간편 지원·지원 현황(지원자)·채용 관리(작성자)가 같은 줄을 본다. */
@@ -68,6 +72,8 @@ export interface State {
   notices: Notice[]
   applications: Application[]
   rates?: ExchangeRate[]
+  /** 시험 모드 작업 이력(서버는 admin_actions 표) */
+  adminLog?: { id: string; at: number; action: string; actorId: string; listingId: string | null; before: Record<string, unknown>; after: Record<string, unknown> }[]
   currentMemberId: string | null
 }
 export const emptyState = (): State => ({

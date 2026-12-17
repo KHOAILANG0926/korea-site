@@ -282,9 +282,11 @@ export async function main(argv) {
   const known = String(process.env.KNOWN_SECRETS ?? '').split('\n').map((s) => s.trim()).filter(Boolean)
   const text = cleanDraft('pr', readDraft(a.out, 'pr.md'))
   const problems = []
-  if (text === null) problems.push('pr.md 없음')
-  else { const e = checkPrText((readDraft(a.out, 'pr-title.txt') ?? '').split('\n')[0], text, known); if (e) problems.push(e) }
   const patch = readDraft(a.out, 'patch.diff') ?? ''
+  // PR 설명은 PR을 만들 때(바꾼 파일이 있을 때)만 필요하다. 바꿀 것이 없다는 결과(지시문: '바꿀 코드가 없으면 파일을 바꾸지 않는다')는
+  // 실패가 아니라 아래 '바꾼 파일 없음' 안내로 끝난다(2026-12-15 작업 큐가 #136을 집었다가 pr.md 없음으로 실패한 사례).
+  if (text === null) { if (patch.trim()) problems.push('pr.md 없음') }
+  else { const e = checkPrText((readDraft(a.out, 'pr-title.txt') ?? '').split('\n')[0], text, known); if (e) problems.push(e) }
   const meta = JSON.parse(readDraft(a.out, 'meta.json') ?? '{}')
   let logOnly = false
   if (patch.trim()) {

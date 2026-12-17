@@ -1,8 +1,9 @@
 // 화면과 저장소 사이의 유일한 통로. 구현은 둘: LocalRepo(브라우저, 시험용) / SupabaseRepo(전용 DB).
 // 서비스(blocks/*)는 Supabase·localStorage를 직접 만지지 않고 이 인터페이스만 쓴다(자동 검사로 강제).
 import type { Realtime } from './realtime'
+import type { AdminListingQuery, AdminListingPage, AdminStats, BulkAction, ActionLogRow } from './adminQuery'
 import type { IntentSchemaKind, SearchIntent } from '../search/intent'
-import type { Application, ApplicationStatus, Character, ExchangeRate, Gender, Listing, ListingKind, Member, Message, MessageKind, Notice, RecruitPeriod, Thread } from './types'
+import type { Application, ApplicationStatus, Character, ExchangeRate, Gender, Listing, ListingKind, Member, Message, MessageKind, Notice, RecruitPeriod, Role, Thread } from './types'
 
 export interface AuthUser { id: string; email: string | null }
 export interface ThreadSummary { thread: Thread; title: string; otherId: string | null; last: Message | null; unread: number; memberCount: number }
@@ -16,6 +17,9 @@ export interface PersonHit { character: Character; online: boolean }
 /** reads: 구성원별 마지막으로 읽은 시각(ms). 내 글을 몇 명이 읽었는지 계산하는 데 쓴다. */
 export interface ChatFile { path: string; name: string; size: number; mime: string }
 export interface ConversationData { thread: Thread; members: Member[]; messages: Message[]; reads: Record<string, number> }
+/** 관리자 화면에서 고칠 수 있는 공고 칸 */
+export interface ListingPatch { title?: string; desc?: string; price?: string; city?: string; address?: string }
+export type { AdminListingQuery, AdminListingPage, AdminStats, BulkAction, ActionLogRow } from './adminQuery'
 export interface ReportRow { id: string; reporterId: string; targetKind: string; targetId: string; reason: string; status: string; createdAt: number }
 export interface ProfilePatch { nickname?: string; country?: string; language?: string; nationality?: string; phone?: string; avatarUrl?: string | null; /** true면 지금 약관에 동의한 것으로 기록 */ acceptTerms?: boolean; marketingOptIn?: boolean; bio?: string; seeker?: Member['seeker']; business?: Member['business'] }
 export interface ListingQuery { kinds?: ListingKind[]; query?: string; ownerId?: string; /** 지정하면 그 나라 등록물과 나라 미지정 등록물만 */ country?: string; /** 지역(시·도) 이름이 같은 것만 — 서버에서 거른다 */ city?: string; /** 쪽 번호(0부터, 한 쪽 LISTING_PAGE건). 0쪽에만 채용 대상 우선 공고를 더한다 */ page?: number }
@@ -157,12 +161,24 @@ export interface AdminRepo {
   adminReports(): Promise<ReportRow[]>
   adminResolveReport(id: string): Promise<void>
   adminHideListing(id: string): Promise<void>
-  /** 숨김 포함 전체 등록물(관리자만) */
-  adminListings(): Promise<Listing[]>
+  /** 검수 목록(직원 이상): 숨김·휴지통 포함 전체 DB에서 서버가 거르고 쪽을 나눈다(상한 없음) */
+  adminListings(q: AdminListingQuery): Promise<AdminListingPage>
+  /** 대시보드 숫자(직원 이상, 전체 DB 기준) */
+  adminListingStats(): Promise<AdminStats>
+  /** 여러 공고 한꺼번에 공개·숨김·휴지통·되살리기(직원 이상, 200건까지). 처리한 건수 */
+  adminBulkListings(ids: string[], action: BulkAction, reason?: string): Promise<number>
+  /** 작업 이력(관리자만): 작업자·시간·대상·바뀐 칸 전후 값 */
+  adminActionLog(limit: number, offset: number): Promise<{ rows: ActionLogRow[]; total: number }>
   adminSetHidden(id: string, hidden: boolean): Promise<void>
   /** 가입 회원 목록(관리자만, 읽기 전용) */
   adminMembers(): Promise<Member[]>
-  adminSetRole(id: string, role: 'user' | 'admin'): Promise<void>
+  adminSetRole(id: string, role: Role): Promise<void>
+  /** 공고 고치기(직원·관리자). 바뀐 칸은 DB가 관리 기록에 남긴다. version(읽은 시각)을 주면 그사이 남이 고쳤을 때 덮어쓰지 않고 conflict */
+  adminEditListing(id: string, patch: ListingPatch, version?: string): Promise<void>
+  /** 휴지통(직원·관리자): 숨기고 누가·언제·왜 지웠는지 남긴다. 줄은 지우지 않는다. */
+  adminTrashListing(id: string, reason: string): Promise<void>
+  /** 휴지통에서 되살리기(휴지통 전 공개·숨김 상태로) */
+  adminRestoreListing(id: string): Promise<void>
   /** until=null이면 정지 해제 */
   adminSuspend(id: string, until: number | null, reason?: string): Promise<void>
 }
