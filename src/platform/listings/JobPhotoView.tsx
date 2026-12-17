@@ -8,7 +8,9 @@ import './jobMessages'
 export function JobPhotoView({ l, testid }: { l: Pick<Listing, 'id' | 'title' | 'desc' | 'imageUrl' | 'attrs'>; testid: string }) {
   const { t } = useI18n(); const p = jobPhoto(l)
   const [cls, env] = p.kind === 'reference' && p.scene ? p.scene.split('-') : []
-  const scene = cls ? [t(`occ.${cls}` as TextKey), env && t(`env.${env}` as TextKey)].filter(Boolean).join(' · ') : ''
+  // 환경 이름이 분류 이름에 이미 들어 있으면(편의점·마트 + 편의점) 한 번만
+  const occ = cls ? t(`occ.${cls}` as TextKey) : ''; const envName = env ? t(`env.${env}` as TextKey) : ''
+  const scene = [occ, envName && !occ.includes(envName) ? envName : ''].filter(Boolean).join(' · ')
   const label = p.kind === 'workplace' ? t('photo.work' as TextKey) : p.src ? t((p.ai ? 'photo.refAi' : 'photo.ref') as TextKey) : ''
   return <>
     {p.src ? <img src={p.src} alt={scene} loading="lazy" /> : <span className="jp-todo" data-testid={`${testid}-todo`}><i aria-hidden="true">📷</i><b>{scene || t('photo.todo' as TextKey)}</b><small>{t('photo.todo' as TextKey)}</small></span>}

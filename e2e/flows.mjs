@@ -57,6 +57,11 @@ try {
   ok('결과 → 상세', await seen(B, 'listing-detail'))
   // 간편 지원 → 채용 관리(작성자 확인·합격) → 지원 현황(지원자)에 결과, 게시 마감 표시
   const detailUrl = B.url(); ok('마감일 없이 등록한 공고는 마감일 미기재(상시로 바꾸지 않음)', (await B.getByTestId('detail-expiry-text').innerText().catch(() => '')).includes('미기재'))
+  // 목록의 '지원하기'(알바몬 A안): 남의 공고는 목록에서 바로 지원 칸이 열리고, 내 공고에는 단추가 없다
+  await B.goto(base + '/jobs'); await seen(B, 'listing-count'); await B.getByTestId('listing-apply').first().click()
+  ok('목록 지원하기 → 상세에서 지원 칸 바로 열림', await seen(B, 'apply-message'))
+  await A.goto(base + '/jobs'); await seen(A, 'listing-count'); ok('내 공고에는 목록 지원하기 단추 없음', (await A.getByTestId('listing').count()) > 0 && (await A.getByTestId('listing-apply').count()) === 0)
+  await B.goto(detailUrl); await seen(B, 'listing-detail')
   await B.getByTestId('apply-open').click(); await B.getByTestId('apply-message').fill('Visa D-10, 2 năm kinh nghiệm'); await B.getByTestId('apply-send').click()
   ok('간편 지원 → 상태 표시', (await B.getByTestId('app-status').first().innerText().catch(() => '')).length > 0)
   await A.goto(base + '/jobs/hiring'); ok('채용 관리에 지원자', await seen(A, 'applicant'))

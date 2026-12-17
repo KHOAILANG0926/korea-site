@@ -1,5 +1,5 @@
-import React, { useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import React, { useRef, useState } from 'react'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { openChat } from '../chat/openChat'
 import { useAsync, useRepo, useSession } from '../data/provider'
 import { useKindDef } from '../blocks'
@@ -28,6 +28,9 @@ function openDirections(to: Coord) {
 export default function ListingDetail({ basePath, variant }: { basePath: string; variant?: 'job' }) {
   const { id = '' } = useParams(); const { t, language } = useI18n(); const repo = useRepo(); const nav = useNavigate(); const { me } = useSession(); const kindOf = useKindDef(); const fav = useFavorites()
   const [msg, setMsg] = useState(''); const rates = useRates()
+  // 목록의 '지원하기'(?apply=1)로 들어오면 지원 칸으로 내려가 바로 연다(알바몬처럼 목록에서 지원 시작).
+  const [sp] = useSearchParams(); const wantApply = sp.get('apply') === '1'; const scrolled = useRef(false)
+  const toApply = (el: HTMLDivElement | null) => { if (el && wantApply && !scrolled.current) { scrolled.current = true; el.scrollIntoView({ block: 'center' }) } }
   const [tr, setTr] = useState<{ title: string; desc: string } | null>(null); const [showTr, setShowTr] = useState(false); const [trBusy, setTrBusy] = useState(false)
   const l = useAsync((r) => r.listing(id), [id]); const owner = useAsync(async (r) => (l.data ? r.member(l.data.ownerId) : null), [l.data?.ownerId], { needsLogin: true }) // 회원 정보는 로그인한 사람만 읽을 수 있다(비회원이면 묻지 않음 — '권한이 없습니다' 알림 방지)
   if (l.loading) return <p className="muted">{t('common.loading')}</p>
@@ -120,7 +123,7 @@ export default function ListingDetail({ basePath, variant }: { basePath: string;
                   : <p key={i} className="jd-doc-text">{b.lines.join('\n')}</p>)}
               <button className="link" data-testid="detail-translate" disabled={trBusy} onClick={() => void translate()}>{showTr ? t('listing.original') : t('listing.translate')}</button>
             </div>
-            {kind?.apply && <ApplyBox listing={x} basePath={basePath} />}
+            {kind?.apply && <div id="jd-apply" ref={toApply}><ApplyBox listing={x} basePath={basePath} autoOpen={wantApply} /></div>}
             {!mine && <p className="jd-report"><button className="link" onClick={() => { const r = window.prompt(t('common.reportReason')); if (r) act(async () => { await repo.report('listing', x.id, r); setMsg(t('common.reported')) }) }}>{t('common.report')}</button></p>}
             {msg && <p className="muted" data-testid="detail-msg">{msg}</p>}
           </div>

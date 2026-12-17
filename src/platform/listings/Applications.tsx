@@ -34,11 +34,12 @@ export function ExpiryLine({ listing, mine, onDone, testid, bare }: { listing: L
 const Status = ({ a }: { a: Application }) => { const { t } = useI18n(); return <b className={`app-status app-status--${a.status}`} data-testid="app-status">{t(`apply.status.${a.status}`)}</b> }
 
 /** 상세 화면의 간편 지원(지원자) / 지원자 수·채용 관리 바로가기(작성자). */
-export function ApplyBox({ listing, basePath }: { listing: Listing; basePath: string }) {
+/** autoOpen = 목록의 '지원하기'로 들어온 경우(?apply=1) 바로 지원 글 칸을 연다. */
+export function ApplyBox({ listing, basePath, autoOpen = false }: { listing: Listing; basePath: string; autoOpen?: boolean }) {
   const { t } = useI18n(); const repo = useRepo(); const { me } = useSession(); const nav = useNavigate()
   const mine = me?.id === listing.ownerId
   const apps = useAsync(async (r) => (!me ? [] : mine ? (await r.receivedApplications()).filter((a) => a.listingId === listing.id) : (await r.myApplications()).filter((a) => a.listingId === listing.id)), [me?.id, listing.id, mine])
-  const [open, setOpen] = useState(false); const [text, setText] = useState(''); const [msg, setMsg] = useState(''); const [busy, setBusy] = useState(false)
+  const [open, setOpen] = useState(autoOpen && !isExpired(listing)); const [text, setText] = useState(''); const [msg, setMsg] = useState(''); const [busy, setBusy] = useState(false)
   if (mine) { const n = (apps.data ?? []).filter((a) => a.status !== 'withdrawn').length; return <p><Link to={`/${basePath}/hiring`} data-testid="apply-count">👥 {t('apply.count', { n })} · {t('apply.hiring')}</Link></p> }
   if ('source' in listing.attrs) return <p className="muted" data-testid="apply-external">{t('apply.external')}</p>
   if (!me) return <p><button className="btn" data-testid="apply-open" onClick={() => nav('/auth')}>{t('apply.button')}</button> <span className="muted">{t('apply.signIn')}</span></p>
