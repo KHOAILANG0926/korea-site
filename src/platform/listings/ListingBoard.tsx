@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { lazyRetry } from '../ui/lazyRetry'
 import { Icon } from '../ui/icons'
@@ -51,7 +51,7 @@ export default function ListingBoard({ kinds, basePath, titleKey, variant }: { k
   const { me } = useSession(); const viewer = viewerOf(me)
   const shown = here ? sortByDistance(inCity, here) : rankByEligibility(inCity, viewer).map((l) => ({ ...l, km: null as number | null }))
   // 일자리: 전체 / 알바(시간제) 구분. 알바 카드는 시급·근무시간·요일을 먼저 보인다.
-  const [mode, setMode] = useState<'all' | 'part'>(sp.get('type') === 'part' ? 'part' : 'all'); const [showMap, setShowMap] = useState(sp.get('map') === '1')
+  const [mode, setMode] = useState<'all' | 'part'>(sp.get('type') === 'part' ? 'part' : 'all'); const [showMap, setShowMap] = useState(sp.get('map') === '1'); const mapOpened = useRef(false)
   const partN = variant === 'job' ? shown.filter(isPartTime).length : 0
   const list = variant === 'job' && mode === 'part' ? shown.filter(isPartTime) : shown
   const nearby = () => { if (here) { setHere(null); return } requestPosition(navigator.geolocation, (c) => { setMsg(''); setHere(c) }, () => setMsg(t('geo.denied'))) }
@@ -67,7 +67,6 @@ export default function ListingBoard({ kinds, basePath, titleKey, variant }: { k
         <button type="button" role="tab" aria-selected={mode === 'all'} className={mode === 'all' ? 'on' : ''} data-testid="listing-type-all" onClick={() => setMode('all')}>{t('jobd.all')} <small>{shown.length}</small></button>
         <button type="button" role="tab" aria-selected={mode === 'part'} className={mode === 'part' ? 'on' : ''} data-testid="listing-type-part" onClick={() => setMode('part')}>{t('jobd.part')} <small>{partN}</small></button>
       </div>
-      {showMap && <React.Suspense fallback={<div className="lb-map" />}><ListingMap items={list} onPick={(id) => nav(`/${basePath}/${id}`)} /></React.Suspense>}
       <div className="chips" data-testid="listing-chips">
         <span className="chip chip-ic" aria-hidden="true">⚙</span>
         <select className={`chip${city ? ' on' : ''}`} value={city} onChange={(e) => setCity(e.target.value)} aria-label={t('listing.city')}>
@@ -75,8 +74,10 @@ export default function ListingBoard({ kinds, basePath, titleKey, variant }: { k
         </select>
         {attrChips}
         {'geolocation' in navigator && <button type="button" className={`chip${here ? ' on' : ''}`} data-testid="listing-nearby" onClick={nearby}>📍 {t('geo.nearby')}</button>}
-        <button type="button" className={`chip${showMap ? ' on' : ''}`} data-testid="listing-map-toggle" aria-pressed={showMap} onClick={() => setShowMap((v) => !v)}>🗺 {t('jobd.map' as TextKey)}</button>
+        <button type="button" className={`chip${showMap ? ' on' : ''}`} data-testid="listing-map-toggle" aria-pressed={showMap} onClick={() => { mapOpened.current = !showMap; setShowMap((v) => !v) }}>🗺 {t('jobd.map' as TextKey)}</button>
       </div>
+      {/* 지도는 '지도' 단추 바로 아래에 열고 그 자리로 화면을 맞춘다(위에 열면 화면 밖에 생겨 반응이 없어 보임) */}
+      {showMap && <div ref={(e) => { if (e && mapOpened.current) { mapOpened.current = false; e.scrollIntoView({ block: 'nearest', behavior: 'smooth' }) } }} data-testid="listing-map-open"><React.Suspense fallback={<div className="lb-map" />}><ListingMap items={list} onPick={(id) => nav(`/${basePath}/${id}`)} /></React.Suspense></div>}
       <div className="jb-count"><b data-testid="listing-count">{list.length} {t('listing.unit')}</b><span>{here ? t('geo.nearby') : t('listing.latest')} ▾</span></div>
       {msg && <p className="muted">{msg}</p>}
       {items.loading && <p className="muted">{t('common.loading')}</p>}

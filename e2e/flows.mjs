@@ -61,6 +61,10 @@ try {
   await B.goto(base + '/jobs'); await seen(B, 'listing-count'); await B.getByTestId('listing-apply').first().click()
   ok('목록 지원하기 → 상세에서 지원 칸 바로 열림', await seen(B, 'apply-message'))
   await A.goto(base + '/jobs'); await seen(A, 'listing-count'); ok('내 공고에는 목록 지원하기 단추 없음', (await A.getByTestId('listing').count()) > 0 && (await A.getByTestId('listing-apply').count()) === 0)
+  // 지도 단추: 화면을 내린 뒤 눌러도 지도가 화면 안에 열린다
+  await B.goto(base + '/jobs'); await seen(B, 'listing-count'); await B.mouse.wheel(0, 400); await B.waitForTimeout(300); await B.getByTestId('listing-map-toggle').click()
+  const mapIn = await B.getByTestId('listing-map-open').waitFor({ timeout: 5000 }).then(async () => { await B.waitForTimeout(800); const r = await B.getByTestId('listing-map-open').boundingBox(); return !!r && r.y < 800 && r.y + r.height > 0 }, () => false)
+  ok('지도 단추 → 지도가 화면 안에 열림', mapIn)
   await B.goto(detailUrl); await seen(B, 'listing-detail')
   await B.getByTestId('apply-open').click(); await B.getByTestId('apply-message').fill('Visa D-10, 2 năm kinh nghiệm'); await B.getByTestId('apply-send').click()
   ok('간편 지원 → 상태 표시', (await B.getByTestId('app-status').first().innerText().catch(() => '')).length > 0)
