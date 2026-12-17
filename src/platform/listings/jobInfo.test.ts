@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { companyOf, jobCategory, jobFacts, workTime } from './jobInfo'
+import { companyOf, jobCategory, jobFacts, translatedFacts, workTime } from './jobInfo'
 
 const job = (title: string, job = '') => ({ title, attrs: { extracted: { job } } })
 describe('직무 종류(대표 그림 칸)', () => {
@@ -67,4 +67,12 @@ describe('급여 범위 같은 값', () => {
 describe('workTime — 오전·오후가 붙은 시각(실제 공고 사례)', () => {
   it('오전 09:30 ~오전 12:30', () => expect(workTime('근무시간 :\n오전 09:30 ~오전 12:30 (시간조정 +30분 가능합니다.)')).toBe('09:30~12:30'))
   it('오후는 24시간 표기', () => expect(workTime('오후 1:00~오후 6:00')).toBe('13:00~18:00'))
+})
+
+describe('translatedFacts — 번역된 상세요강의 값을 원래 항목에 맞춘다(대표 2026-12-18 베트남어 메인)', () => {
+  const ko = '회사명: 주식회사 성원\n근무형태: 주 5일 근무\n\n[직무내용]\n판지 라이닝 조작원\n전형방법: 서류, 면접'
+  const vi = 'Tên công ty: Công ty Seongwon\nHình thức làm việc: Làm 5 ngày/tuần\n[Nội dung công việc]\nVận hành máy lót bìa\nPhương thức tuyển chọn: Hồ sơ, phỏng vấn'
+  it('줄이 맞으면 한국어 항목 이름 → 번역 값', () => expect(translatedFacts(ko, vi)).toEqual({ 회사명: 'Công ty Seongwon', 근무형태: 'Làm 5 ngày/tuần', 전형방법: 'Hồ sơ, phỏng vấn' }))
+  it('줄 수가 다르면 비움(원문 그대로 씀, 지어내지 않음)', () => expect(translatedFacts(ko, vi + '\nThêm dòng')).toEqual({}))
+  it('베트남어 항목도 표로 읽는다(성조 글자)', () => expect(jobFacts(vi)['Hình thức làm việc']).toBe('Làm 5 ngày/tuần'))
 })

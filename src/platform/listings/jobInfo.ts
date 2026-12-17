@@ -27,13 +27,16 @@ export function jobCategory(l: Pick<Listing, 'title' | 'attrs'>): { id: JobCateg
 export const companyOf = (l: Pick<Listing, 'attrs'>): string => (typeof l.attrs?.company === 'string' ? l.attrs.company : '')
 
 /** 원문의 '항목: 값' 줄과 '[묶음]' 아래 줄들. 같은 항목이 두 번 나오면 처음 것. */
+/** '항목: 값' 줄. 한글 항목은 12자까지, 번역된 글(베트남어 등 라틴 글자 + 성조)은 32자까지 항목으로 본다. */
+const KV = /^([가-힣A-Za-z ]{2,12}|[\p{Script=Latin} ]{2,32}):\s*(.+)$/u
+
 export function jobFacts(desc: string): Record<string, string> {
   const out: Record<string, string> = {}; let group = ''; const lines = desc.split(/\r?\n/)
   for (const raw of lines) {
     const line = raw.trim(); if (!line) continue
     const g = line.match(/^\[([^\]]{1,20})\]$/)
     if (g) { group = g[1].trim(); continue }
-    const m = line.match(/^([가-힣A-Za-z ]{2,12}):\s*(.+)$/)
+    const m = line.match(KV)
     if (m) { group = ''; const k = m[1].trim(); if (!(k in out)) out[k] = m[2].trim(); continue }
     if (group) out[`[${group}]`] = out[`[${group}]`] ? `${out[`[${group}]`]}\n${line}` : line
   }
@@ -51,7 +54,7 @@ export function descBlocks(desc: string, title = ''): DescBlock[] {
   for (const line of lines) {
     const g = line.match(/^\[([^\]]{1,20})\]$/)
     if (g) { group = { type: 'group', title: g[1].trim(), items: [] }; out.push(group); continue }
-    const m = line.match(/^([가-힣A-Za-z ]{2,12}):\s*(.+)$/)
+    const m = line.match(KV)
     if (m) { group = null; const b = last(); if (b?.type === 'kv') b.rows.push([m[1].trim(), m[2].trim()]); else out.push({ type: 'kv', rows: [[m[1].trim(), m[2].trim()]] }); continue }
     const item = line.replace(/^[-•·*]\s*/, '')
     if (group) { group.items.push(item); continue }
@@ -84,4 +87,13 @@ export const workDays = (desc: string): string => (jobFacts(desc)['근무형태'
 export function phoneOf(l: Pick<Listing, 'attrs'>): string {
   const ex = (l.attrs?.extracted ?? {}) as { contact?: unknown }; const c = typeof ex.contact === 'string' ? ex.contact : ''
   const m = c.match(/0\d{1,2}[-.\s]?\d{3,4}[-.\s]?\d{4}/); return m ? m[0].replace(/[.\s]/g, '-') : ''
+}
+
+/** 번역된 상세요강에서 원래 항목 이름(한국어 키)별 번역 값을 뽑는다. 원문과 번역의 줄(빈 줄 뺌)이 하나씩 맞을 때만 — 안 맞으면 빈 값(원문을 그대로 쓴다, 지어내지 않음). */
+export function translatedFacts(orig: string, tr: string): Record<string, string> {
+  const a = orig.split(/\r?\n/).map((x) => x.trim()).filter(Boolean); const b = tr.split(/\r?\n/).map((x) => x.trim()).filter(Boolean)
+  if (a.length !== b.length) return {}
+  const out: Record<string, string> = {}
+  a.forEach((line, i) => { const m = line.match(KV); const n = b[i].match(KV); if (m && n && !(m[1].trim() in out)) out[m[1].trim()] = n[2].trim() })
+  return out
 }

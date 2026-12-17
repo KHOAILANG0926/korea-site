@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { openChat } from '../chat/openChat'
 import { useAsync, useRepo, useSession } from '../data/provider'
@@ -8,7 +8,8 @@ import { listingRef } from './ref'
 import { directionsUrl, requestPosition, validCoord, type Coord } from '../geo/geo'
 import { lazyRetry } from '../ui/lazyRetry'
 import { JobPhotoView } from './JobPhotoView'
-import { companyOf, descBlocks, jobCategory, jobFacts, phoneOf, isPartTime, workTime } from './jobInfo'
+import { useListTexts } from './useListTexts'
+import { companyOf, descBlocks, jobCategory, jobFacts, phoneOf, isPartTime, translatedFacts, workTime } from './jobInfo'
 import { useI18n } from '../i18n'
 import { errorKey } from '../ui/errorText'
 import { WageText, useRates, samePay } from './WageText'
@@ -33,19 +34,25 @@ export default function ListingDetail({ basePath, variant }: { basePath: string;
   const toApply = (el: HTMLDivElement | null) => { if (el && wantApply && !scrolled.current) { scrolled.current = true; el.scrollIntoView({ block: 'center' }) } }
   const [tr, setTr] = useState<{ title: string; desc: string } | null>(null); const [showTr, setShowTr] = useState(false); const [trBusy, setTrBusy] = useState(false)
   const l = useAsync((r) => r.listing(id), [id]); const owner = useAsync(async (r) => (l.data ? r.member(l.data.ownerId) : null), [l.data?.ownerId], { needsLogin: true }) // 회원 정보는 로그인한 사람만 읽을 수 있다(비회원이면 묻지 않음 — '권한이 없습니다' 알림 방지)
+  const tx = useListTexts(l.data ? [l.data] : [], language) // 요약 칸 지역을 목록과 같은 번역으로
+  // 번역(대표 2026-12-18 '베트남어가 메인'): 내 표시 언어가 한국어가 아니고 글이 한국어면 상세를 열 때 자동으로 번역해 보여 준다(버튼 없이).
+  // 같은 글은 서버가 한 번만 번역해 저장하고 다시 쓴다(월 AI 예산 안 — 넘으면 원문 + 안내). '원문 보기'로 돌아갈 수 있다.
+  const runTranslate = async (lid: string) => {
+    if (!repo.translateListing) { setMsg(t('common.translateOff')); return }
+    setTrBusy(true); setMsg('')
+    try { setTr(await repo.translateListing(lid, language)); setShowTr(true) }
+    catch (e) { const m = String((e as Error)?.message ?? ''); setMsg(t(m.endsWith('budget_exhausted') ? 'common.translatePaused' : (e as { code?: string })?.code === 'unsupported' ? 'common.translateOff' : errorKey(e))) } finally { setTrBusy(false) }
+  }
+  useEffect(() => {
+    setTr(null); setShowTr(false); const d = l.data
+    if (d && language !== 'ko' && repo.translateListing && /[가-힣]/.test(`${d.title}\n${d.desc}`)) void runTranslate(d.id)
+  }, [l.data?.id, language]) // eslint-disable-line react-hooks/exhaustive-deps
   if (l.loading) return <p className="muted">{t('common.loading')}</p>
   if (!l.data) return <p className="muted" data-testid="not-found">{t('common.notFound')}</p>
   const x = l.data; const kind = kindOf(x.kind); const mine = me?.id === x.ownerId
   const act = (fn: () => Promise<unknown>) => fn().catch((e) => setMsg(t(errorKey(e))))
   // 제목·설명 번역: 내 표시 언어로. 같은 글의 번역은 서버가 저장해 두고 다시 쓴다(AI 반복 호출 없음).
-  const translate = async () => {
-    if (showTr) { setShowTr(false); return }
-    if (tr) { setShowTr(true); return }
-    if (!repo.translateListing) { setMsg(t('common.translateOff')); return }
-    setTrBusy(true); setMsg('')
-    try { setTr(await repo.translateListing(x.id, language)); setShowTr(true) }
-    catch (e) { const m = String((e as Error)?.message ?? ''); setMsg(t(m.endsWith('budget_exhausted') ? 'common.translatePaused' : (e as { code?: string })?.code === 'unsupported' ? 'common.translateOff' : errorKey(e))) } finally { setTrBusy(false) }
-  }
+  const translate = async () => { if (showTr) { setShowTr(false); return } if (tr) { setShowTr(true); return } await runTranslate(x.id) }
   const title = showTr && tr ? tr.title : x.title; const desc = showTr && tr ? tr.desc : x.desc
   const at = (k: string) => String(x.attrs[k] ?? '')
   const fieldText = (key: string) => { const f = kind?.fields?.find((y) => y.key === key); const v = at(key); return !f || !v ? '' : f.type === 'select' ? t(`${f.labelKey}.${v}`) : v }
@@ -53,13 +60,14 @@ export default function ListingDetail({ basePath, variant }: { basePath: string;
     // 일자리 상세(알바몬 구성): 머리(직무·마감 표시, 제목, 회사, 급여, 채용 대상) → 요약 4칸 → 섹션 탭 →
     // 근무조건 → 모집조건 → 근무지역(지도·내 위치 길찾기) → 상세요강(표·소제목·목록) / PC 오른쪽 연락 상자, 폰 아래 고정 버튼.
     // 값이 없는 줄은 빼고 지어내지 않는다(요약 칸은 '—').
-    const f = jobFacts(x.desc); const cat = jobCategory(x); const company = companyOf(x) || f['회사명'] || ''; const phone = phoneOf(x)
+    const f0 = jobFacts(x.desc); const f = showTr && tr ? { ...f0, ...translatedFacts(x.desc, tr.desc) } : f0 // 번역을 보는 중이면 표의 값도 번역(줄이 맞을 때만, 아니면 원문)
+    const cat = jobCategory(x); const company = companyOf(x) || f0['회사명'] || ''; const phone = phoneOf(x)
     const row = (label: string, v: React.ReactNode, testid = 'detail-attr') => (v === '' || v == null ? null : <div className="jd-row" data-testid={testid} key={label}><dt>{label}</dt><dd>{v}</dd></div>)
     const pt = validCoord(x.lat, x.lng) ? { lat: x.lat as number, lng: x.lng as number } : null
     const hours = fieldText('hours') || workTime(x.desc); const part = isPartTime(x)
     const days = x.expiresAt ? Math.ceil((x.expiresAt - Date.now()) / 86400000) : null
     const dday = days !== null ? (days < 0 ? '' : days === 0 ? 'D-day' : `D-${days}`) : x.alwaysOpen ? t('expiry.always') : ''
-    const area = (x.address.match(/^\S+\s+\S+/)?.[0] ?? x.city) || '—'
+    const area = (x.city && tx(x.city) !== x.city ? tx(x.city) : x.address.match(/^\S+\s+\S+/)?.[0] ?? x.city) || '—'
     const sum = [['💰', t('jobd.pay'), samePay(x.price) || '—'], ['📍', t('jobd.area'), area], ['📅', t('jobd.days'), f['근무형태'] || '—'], ['⏰', t('jobs.hours'), hours.split('\n')[0] || '—']]
     const go = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
     const contact = (
@@ -108,6 +116,7 @@ export default function ListingDetail({ basePath, variant }: { basePath: string;
             <h3 className="jd-h" id="jd-place">{t('jobd.place')}</h3>
             <div className="jd-box">
               {x.address && <p className="jd-addr" data-testid="detail-address">📍 {x.address}</p>}
+              {x.address && f['근무지'] && f['근무지'] !== f0['근무지'] && <p className="jd-addr-tr muted" data-testid="detail-address-tr">{f['근무지']}</p>}
               {pt && <>
                 <React.Suspense fallback={<div className="lb-map" />}><ListingMap items={[x]} center={pt} testid="detail-map" /></React.Suspense>
                 <button type="button" className="btn jd-dir" data-testid="detail-directions" onClick={() => openDirections(pt)}>🧭 {t('jobd.directions')}</button>

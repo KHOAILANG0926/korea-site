@@ -11,6 +11,7 @@ import { EligTags } from './EligTags'
 import { useFavorites } from './useFavorites'
 import { companyOf, isPartTime, workDays, workTime } from './jobInfo'
 import { JobPhotoView } from './JobPhotoView'
+import { useListTexts } from './useListTexts'
 import { useKindDef } from '../blocks'
 import type { ListingKind } from '../data/types'
 import { useI18n, type TextKey } from '../i18n'
@@ -54,6 +55,7 @@ export default function ListingBoard({ kinds, basePath, titleKey, variant }: { k
   const [mode, setMode] = useState<'all' | 'part'>(sp.get('type') === 'part' ? 'part' : 'all'); const [showMap, setShowMap] = useState(sp.get('map') === '1'); const mapOpened = useRef(false)
   const partN = variant === 'job' ? shown.filter(isPartTime).length : 0
   const list = variant === 'job' && mode === 'part' ? shown.filter(isPartTime) : shown
+  const tx = useListTexts(variant === 'job' ? list : [], language) // 목록 글(제목·지역·근무요일)을 내 언어로 — 한국어 화면은 원문
   const nearby = () => { if (here) { setHere(null); return } requestPosition(navigator.geolocation, (c) => { setMsg(''); setHere(c) }, () => setMsg(t('geo.denied'))) }
   if (variant === 'job') return (
     <section className="jb">
@@ -89,10 +91,10 @@ export default function ListingBoard({ kinds, basePath, titleKey, variant }: { k
             {/* 대표 사진: 사업장 사진 → 직무 참고 이미지(장면별, 공고마다 고정) → 사진 준비 중 자리 */}
             <div className="jb-img"><JobPhotoView l={l} testid="listing-photo" /></div>
             <span className="jb-co">{companyOf(l) || kindName(l.kind)} · <time>{ago(l.createdAt, language)}</time></span>
-            <b className="jb-title">{part && <span className="jb-part" data-testid="listing-part">{t('jobd.part')}</span>}{l.title}</b>
+            <b className="jb-title">{part && <span className="jb-part" data-testid="listing-part">{t('jobd.part')}</span>}{tx(l.title)}</b>
             <EligTags l={l} testid="listing-elig" />
-            {(time || wd) && <span className="jb-time" data-testid="listing-time">{[time, wd].filter(Boolean).join(' · ')}</span>}
-            <span className="jb-meta"><span className="jb-loc">{[l.city, l.km !== null ? distanceLabel(l.km) : ''].filter(Boolean).join(' · ')}</span>
+            {(time || wd) && <span className="jb-time" data-testid="listing-time">{[time, wd && tx(wd)].filter(Boolean).join(' · ')}</span>}
+            <span className="jb-meta"><span className="jb-loc">{[l.city && tx(l.city), l.km !== null ? distanceLabel(l.km) : ''].filter(Boolean).join(' · ')}</span>
               <em className="jb-pay"><WageText l={l} rates={rates} fallback={l.price} text={kindOf(l.kind)?.fields?.some((f) => f.key === 'wage') ? l.price : undefined} /></em></span>
           </Link>
           <button type="button" className="jb-star" aria-label="favorite" onClick={() => { fav.toggle(l.id).catch((e) => setMsg(t(errorKey(e)))) }}>{fav.has(l.id) ? '★' : '☆'}</button>
