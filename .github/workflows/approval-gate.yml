@@ -24,7 +24,8 @@ permissions:
   issues: write          # 작업 그룹 이슈 기록(병합 뒤 승인·병합 기록)
 jobs:
   gate:
-    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion != 'cancelled' }}
+    # 비용 절감(2026-12-18): claude-task 완료 중 독립 검증이 아닌 것(작업 큐 예약 확인·착수)은 PR 검사·리뷰를 바꾸지 않으므로 깨우지 않는다(건너뛴 잡은 시간이 들지 않음).
+    if: ${{ github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion != 'cancelled' && (github.event.workflow_run.name != 'claude-task' || startsWith(github.event.workflow_run.display_title, '독립 검증'))) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

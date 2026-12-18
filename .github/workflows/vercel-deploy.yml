@@ -33,13 +33,24 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 2   # 병합 결과 커밋과 기준(첫 부모)만 — DB 시험이 필요한지 판단용
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - run: npm run typecheck
       - run: npm run check:boundaries
       - run: npm test
-      - run: npm run test:db
+      # 비용 절감(2026-12-18): DB 시험(검사 시간의 약 70%, 3분)은 DB 쪽 파일(supabase/)이나 의존성(package*.json)이 바뀐 PR에서만 돈다.
+      # 바뀐 파일을 알 수 없으면(조회 실패) 돈다 — 닫힌 방향. master에는 PR 단계에서 검사한 결과만 들어간다.
+      - name: DB 시험이 필요한지(바뀐 파일)
+        id: db
+        run: |
+          if files=$(git diff --name-only HEAD^1 HEAD); then
+            if printf '%s\n' "$files" | grep -qE '^(supabase/|package(-lock)?\.json$)'; then echo "run=true" >> "$GITHUB_OUTPUT"; echo "DB 쪽 파일이 바뀜 — DB 시험 실행"
+            else echo "run=false" >> "$GITHUB_OUTPUT"; echo "DB 쪽 파일 변경 없음 — DB 시험 건너뜀(기준 커밋에서 이미 통과)"; fi
+          else echo "run=true" >> "$GITHUB_OUTPUT"; echo "바뀐 파일 조회 실패 — DB 시험 실행"; fi
+      - if: steps.db.outputs.run != 'false'
+        run: npm run test:db
       - run: npm run build
 
   prepare:
