@@ -1,6 +1,6 @@
 # 작업 큐(JOBI claude-auto.yml의 task-pickup → claude-task → task-publish를 옮김, Lee 2026-12-11 GPT 검토 "작업 큐와 자동 재개").
 # 목적: Claude 세션이 끝나도 대표의 반복 지시 없이 다음 작업이 이어지게 한다 — 새 감시가 아니라 JOBI와 같은 기존 방식.
-#   · 착수 계기: `ai-task` 라벨이 붙은 이슈(라벨은 저장소 쓰기 권한자만 붙임) / 운영 배포 성공 뒤(scripts/deploy-success-pickup.sh) / 3시간 예약
+#   · 착수 계기: `ai-task` 라벨이 붙은 이슈(라벨은 저장소 쓰기 권한자만 붙임) / 운영 배포 성공 뒤(scripts/deploy-success-pickup.sh) / 하루 1번 예약(안전망)
 #   · 큐가 집는 것: 열린 `ai-task` 이슈 1건(작성자가 저장소 주인·봇) — 작업 그룹 판정(scripts/work-group.mjs pickable)이 실행 가능 항목 없는 그룹은 건너뛰고, 같은 목적 이슈는 그룹에 통합한다.
 #   · 구조(JOBI S4 3차): claude-task(Claude, 파일만 고침 — 쓰기 토큰·id-token·DB 열쇠 없음, 도구·경로 제한) → task-publish(기준 사본만 실행, 결과를 데이터로 검증한 뒤 claude[bot] 앱 토큰으로 Draft PR).
 #   · 병합은 approval-gate가 판단(일반 변경은 필수 검사 뒤 자동, 승인 대상은 Lee Approve). Claude는 .github·승인/작업 그룹 장치·CLAUDE.md·migration·.claude를 고치지 못한다(게시 단계가 거절).
@@ -12,7 +12,7 @@ on:
   issues:
     types: [labeled]
   schedule:
-    - cron: '17 */3 * * *'   # 3시간마다 ai-task 이슈 1건(없으면 바로 끝남)
+    - cron: '17 21 * * *'   # 하루 1번(한국 06:17) 안전망 — 착수는 ai-task 라벨·운영 배포 성공 뒤 호출로 바로 된다(대표 2026-12-18: 3시간마다 → 하루 1회)
   workflow_dispatch:
     inputs:
       task:
@@ -98,7 +98,7 @@ jobs:
             catch (e) { console.log('::warning::Claude GitHub App 확인 실패 — ' + String(e.message).slice(0, 160)) }"
       - name: 끝난 작업 그룹 닫기 (master 맨 위 커밋의 운영 배포 성공 기록 기준 — 기존 예약·이벤트 실행의 첫 단계)
         run: node scripts/work-group.mjs complete --repo "$REPO" --ops-from-head || true
-      - name: 실행 가능 항목이 남은 작업 그룹을 큐에 되돌리기 (세션 종료·조회 실패로 방치되지 않게 — 3시간 예약·배포 성공 뒤 실행의 일부)
+      - name: 실행 가능 항목이 남은 작업 그룹을 큐에 되돌리기 (세션 종료·조회 실패로 방치되지 않게 — 하루 1번 예약·배포 성공 뒤 실행의 일부)
         run: node scripts/work-group.mjs resume --repo "$REPO" || true
       - name: 지시 이슈 1건 고르고 Claude 작업 시작
         run: |
@@ -143,7 +143,7 @@ jobs:
           gh api -X POST "repos/$REPO/issues/$n/labels" -f 'labels[]=ai-task-running' >/dev/null
           if ! gh workflow run claude-task.yml --repo "$REPO" --ref master -f task="$task" -f draft=true -f issue="$n" -f normal="$normal" ${ikey:+-f item="$ikey"} ${fixpr:+-f fix_pr="$fixpr"}; then
             gh api -X DELETE "repos/$REPO/issues/$n/labels/ai-task-running" >/dev/null || true
-            gh api -X POST "repos/$REPO/issues/$n/comments" -f body="Claude 작업 시작 실패 — 다음 예약 실행(3시간 안)에 다시 시도합니다." >/dev/null || true
+            gh api -X POST "repos/$REPO/issues/$n/comments" -f body="Claude 작업 시작 실패 — 다음 예약 실행(하루 1번) 또는 다음 운영 배포 성공 뒤에 다시 시도합니다." >/dev/null || true
             echo "::error::이슈 #$n 작업 시작 실패"; exit 1
           fi
           gh api -X POST "repos/$REPO/issues/$n/comments" -f body="Claude 작업 시작${PICKUP_REASON:+ (계기: $PICKUP_REASON)} — 실행 목록: https://github.com/$REPO/actions/workflows/claude-task.yml (끝나면 PR이 이 이슈 번호를 적어 연결됩니다). 다시 시키려면 \`ai-task-running\` 라벨을 지우세요." >/dev/null
