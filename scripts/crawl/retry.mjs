@@ -2,17 +2,8 @@
 // 사용: INGEST_TOKEN=... node scripts/crawl/retry.mjs [최대 건수] [주소]
 import { pathToFileURL } from 'node:url'
 
-/** call(n) → 입구 응답의 retry 결과. 진척(찾음·못 찾음 확정)이 없거나 고를 것이 없으면 멈춘다. */
-export async function retryAll(call, max = 1000) {
-  const t = { picked: 0, located: 0, published: 0, not_found: 0, still_failed: 0, kakao: 0, google: 0, reused: 0, upstream: {} }
-  while (t.picked < max) {
-    const r = await call(Math.min(50, max - t.picked))
-    for (const k of Object.keys(t)) if (k !== 'upstream') t[k] += r[k] ?? 0
-    for (const [k, v] of Object.entries(r.upstream ?? {})) t.upstream[k] = (t.upstream[k] ?? 0) + v
-    if (!r.picked || !(r.located + r.not_found)) break
-  }
-  return t
-}
+import { retryAll } from '../../supabase/functions/_shared/work24.js'
+export { retryAll } from '../../supabase/functions/_shared/work24.js'
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const token = process.env.INGEST_TOKEN; const max = Math.min(Math.max(Number(process.argv[2]) || 1000, 1), 3000); const base = process.argv[3] ?? 'https://korea-site-psi.vercel.app'

@@ -3,16 +3,8 @@
 // 사용: SUPABASE_URL=... SUPABASE_ANON_KEY=... node scripts/crawl/open-ids.mjs [n]  → 한 줄에 번호 하나
 import { pathToFileURL } from 'node:url'
 
-export const MAX_RECHECK = 3000, PAGE = 1000, MAX_OPEN = 300000
-export function openIdsUrl(base) {
-  return `${String(base).trim().replace(/\/+$/, '')}/rest/v1/listings?select=sid:attrs-%3E%3Esource_id&attrs-%3E%3Esource=eq.work24&kind=eq.job&order=id.asc&limit=${PAGE}`
-}
-export function pickRotating(ids, n, hour = Math.floor(Date.now() / 36e5)) {
-  const all = [...new Set(ids.filter((x) => /^K[A-Z0-9]{10,20}$/.test(x)))]
-  if (all.length <= n) return all
-  const start = (hour * n) % all.length
-  return Array.from({ length: n }, (_, i) => all[(start + i) % all.length])
-}
+import { openIdsUrl, pickRotating, MAX_RECHECK, PAGE, MAX_OPEN } from '../../supabase/functions/_shared/work24.js'
+export { openIdsUrl, pickRotating, MAX_RECHECK, PAGE, MAX_OPEN } from '../../supabase/functions/_shared/work24.js'
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const url = process.env.SUPABASE_URL, key = process.env.SUPABASE_ANON_KEY
