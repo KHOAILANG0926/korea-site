@@ -25,5 +25,5 @@ prior=$(gh api "repos/$REPO/actions/workflows/vercel-deploy.yml/runs?head_sha=$S
 if gh workflow run claude-task.yml --repo "$REPO" --ref master -f pickup=true -f pickup_reason="운영 검사 성공 커밋 ${SHA:0:7} (vercel-deploy 실행 $RUN_ID)"; then
   say "운영 검사 성공(${SHA:0:7}) → 작업 큐(task-pickup) 1회 호출"
 else
-  echo "::error::작업 큐(task-pickup) 호출 실패"; say "작업 큐 호출 실패 — 다음 운영 검사 성공 또는 3시간 예약 실행이 다시 집음"; exit 1
+  echo "::error::작업 큐(task-pickup) 호출 실패"; say "작업 큐 호출 실패 — 다음 운영 검사 성공 또는 하루 1번 예약 실행이 다시 집음"; exit 1
 fi
