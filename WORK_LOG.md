@@ -1,5 +1,12 @@
 # WORK_LOG (최근 10개만, 장기 이력은 git)
 
+## 2026-12-20 — 광장 3D 기술 데모 1차
+- 요청: 기존 한국 미니어처 도시 기준, 실제 1인칭 이동·충돌·출입 검증부터. 주소 검색/권한/실시간 접속자/거래 제외.
+- 변경: `src/blocks/plaza/demo/`, `src/main.tsx`, Three.js 의존성. 나무·광장·저층 건물·강/다리·타워 실루엣을 절차적으로 구성. 2개 고정 출입구, PC/터치, FPS/첫 렌더/드로콜 HUD, dpr 1.5 제한·절전·인스턴싱.
+- 지운 것/합친 것: 기존 기능 삭제 없음. 기존 라우트·DB·메신저 유지.
+- 검증: 타입·경계 검사, 단위 시험 513개, 빌드 통과. Chromium 소프트웨어 렌더링으로 PC/모바일 화면 표시 및 절전 토글, 1-1 입장·복귀 확인(오류 없음); 3D 청크 546kB/gzip 140kB. 실제 단말 성능·1-2 브라우저 출입·기존 디자인 일치도 최종 확인 전.
+- 배포: 광장 전용 Draft PR; 운영 반영 없음.
+
 ## 2026-12-13 — 위치 기반 마무리·일자리 B03-01·02·생활 칸·오래된 PR 정리
 - 요청: 대표 — 위치 운영 검증·기반 마무리 / 체크리스트 정정 / 일자리 먼저, 생활 다음 / 오래된 PR 대체 확인 후 정리.
 - 변경: PR #98(`requestPosition` — 위치를 받아도 실패 안내가 뜨던 결함, 체크리스트 정정), #60·#61·#62(기존 초안에 master 합침·e2e 흐름 추가 뒤 병합), #26·#73 닫음, #99(#73 미반영분).
@@ -70,9 +77,3 @@
 - 지운 것/합친 것: 새 운영 확인 파일을 만들지 않고 `member_admin_production_check.sql`·`member_admin.pglite.test.mjs`에 합침.
 - 검증: typecheck·경계·vitest 283·test:db·build 통과(로컬). 운영 적용은 병합 뒤 migrations-apply.
 - 남은 문제: 병합 뒤 ingest-setup(owner_id)·실제 공고 1건 등록 검증.
-
-## 2026-12-07 기본 플랫폼 뼈대
-- 요청: B01~B10 시험 앱 위에 블록 구조·공통 시스템·실제 DB 연결 구조 완성.
-- 변경: platform/blocks 분리, Repo 추상화(Local/Supabase), 핵심 스키마·RLS 마이그레이션, 경계 검사, e2e flows, migrations-apply·배포 env 연결.
-- 검증: typecheck·경계·vitest 21·test:db·build·e2e 11+13 통과(시험 모드). 실제 Supabase·배포·다기기는 미확인.
-- 남은 문제: 전용 Supabase 프로젝트·Secrets·Google OAuth 대표 조치 필요.
