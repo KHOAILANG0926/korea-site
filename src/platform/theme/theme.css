@@ -153,7 +153,16 @@ label { display:block; margin:8px 0; font-size:14px } label input,label select {
 
 /* 일자리 목록: 알바몬 구조(제목줄·지도 기본·칩·건수·카드) */
 .jb-bar { display:flex; align-items:center; gap:4px } .jb-bar h2 { flex:1; margin:0; font-size:22px } .jb-ic { background:transparent; color:var(--ink); padding:6px; border:0; display:inline-flex }
-.lb-map { height:200px; border-radius:14px; overflow:hidden; margin:10px 0; background:#e8efe6 }
+.lb-map { height:300px; border-radius:14px; overflow:hidden; margin:10px 0; background:#e8efe6 }
+@media (min-width:900px) { .lb-map { height:360px } }
+/* 목록 지도 표시(대표 2026-12-20): 지역 숫자 = 흰 둥근 표시(위치 아님), 공고 = Google 빨강 핀(JOBI 핀과 같은 모양). */
+.lm-bubble-wrap, .lm-pin-wrap { background:none; border:0 }
+.lm-bubble { position:absolute; transform:translate(-50%,-50%); display:inline-flex; align-items:baseline; gap:4px; white-space:nowrap; padding:4px 10px; border-radius:999px; background:#fff; border:1px solid #dadce0; box-shadow:0 1px 4px rgba(0,0,0,.25); cursor:pointer; font-size:12px; line-height:1.2 }
+.lm-bubble small { color:#5f6368; font-size:11px } .lm-bubble b { color:#c5221f; font-size:14px }
+.lm-pin { position:absolute; left:0; bottom:0; width:26px; height:38px; background:url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 27 40%22%3E%3Cpath d=%22M13.5 39.5C13.5 39.5 26.5 22 26.5 13.5A13 13 0 0 0 0.5 13.5C0.5 22 13.5 39.5 13.5 39.5Z%22 fill=%22%23ea4335%22 stroke=%22%23c5221f%22 stroke-width=%221%22/%3E%3Ccircle cx=%2213.5%22 cy=%2213.5%22 r=%224.6%22 fill=%22%23ffffff%22/%3E%3C/svg%3E") no-repeat center bottom / contain; filter:drop-shadow(0 1px 2px rgba(0,0,0,.35)); cursor:pointer }
+.lm-pin-wrap:has(.lm-pin-n) .lm-pin { background-image:url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 27 40%22%3E%3Cpath d=%22M13.5 39.5C13.5 39.5 26.5 22 26.5 13.5A13 13 0 0 0 0.5 13.5C0.5 22 13.5 39.5 13.5 39.5Z%22 fill=%22%23ea4335%22 stroke=%22%23c5221f%22 stroke-width=%221%22/%3E%3C/svg%3E") }
+.lm-pin-n { position:absolute; left:0; top:6px; width:26px; text-align:center; color:#fff; font-weight:700; font-size:11px; pointer-events:none }
+.lm-pop { display:grid; gap:4px } .lm-pop button { text-align:left; background:#fff; border:1px solid #dadce0; border-radius:8px; padding:6px 8px; font-size:13px; cursor:pointer }
 .chip-ic { border-radius:50% !important; padding:7px 10px }
 .jb-count { display:flex; justify-content:space-between; align-items:center; padding:8px 2px; border-bottom:1px solid var(--line); color:var(--muted) } .jb-count b { color:var(--ink) }
 .jb-list { list-style:none; padding:0; margin:12px 0 0; display:grid; grid-template-columns:1fr 1fr; gap:12px }
