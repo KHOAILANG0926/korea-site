@@ -6,7 +6,7 @@ import { useKindDef, useListingImage } from '../blocks'
 import { useFavorites } from './useFavorites'
 import { listingRef } from './ref'
 import { directionsUrl, mapEmbedUrl, validCoord, type Coord } from '../geo/geo'
-import { companyOf, descBlocks, jobCategory, jobFacts, phoneOf, isPartTime, translatedFacts, workTime } from './jobInfo'
+import { companyOf, descBlocks, jobCategory, jobFacts, kakaoOf, mobileOf, phoneOf, isPartTime, smsLink, translatedFacts, workTime } from './jobInfo'
 import { useI18n } from '../i18n'
 import { errorKey } from '../ui/errorText'
 import { WageText, useRates, samePay } from './WageText'
@@ -49,7 +49,7 @@ export default function ListingDetail({ basePath, variant }: { basePath: string;
     // 근무조건 → 모집조건 → 근무지역(지도·내 위치 길찾기) → 상세요강(표·소제목·목록) / PC 오른쪽 연락 상자, 폰 아래 고정 버튼.
     // 값이 없는 줄은 빼고 지어내지 않는다(요약 칸은 '—').
     const f0 = jobFacts(x.desc); const f = showTr && tr ? { ...f0, ...translatedFacts(x.desc, tr.desc) } : f0 // 번역을 보는 중이면 표의 값도 번역(줄이 맞을 때만, 아니면 원문)
-    const cat = jobCategory(x); const company = companyOf(x) || f0['회사명'] || ''; const phone = phoneOf(x)
+    const cat = jobCategory(x); const company = companyOf(x) || f0['회사명'] || ''; const phone = phoneOf(x); const kakao = kakaoOf(x.desc); const mobile = mobileOf(phone)
     const row = (label: string, v: React.ReactNode, testid = 'detail-attr') => (v === '' || v == null ? null : <div className="jd-row" data-testid={testid} key={label}><dt>{label}</dt><dd>{v}</dd></div>)
     const pt = validCoord(x.lat, x.lng) ? { lat: x.lat as number, lng: x.lng as number } : null
     const hours = fieldText('hours') || workTime(x.desc); const part = isPartTime(x)
@@ -61,7 +61,11 @@ export default function ListingDetail({ basePath, variant }: { basePath: string;
     const contact = (
       <>
         {/* 수집 공고: 등록자는 운영자 계정이라 '내 글'·대화하기(운영자에게 감)를 보이지 않고 공고 연락처만 */}
-        {phone && (!mine || collected) && <a className="btn jd-call" data-testid="detail-call" href={`tel:${phone}`}>📞 {t('jobd.call')}</a>}
+        {/* 연락 순서(대표 2026-12-20): 카톡 → 문자(휴대폰만, 한국어 문장 미리 채움) → 전화. 첫 버튼만 강조 */}
+        {(!mine || collected) && kakao.openChat && <a className="btn jd-call" data-testid="detail-kakao" href={kakao.openChat} target="_blank" rel="noopener noreferrer">💬 {t('jobd.kakao')}</a>}
+        {(!mine || collected) && !kakao.openChat && kakao.id && <button className="btn jd-call" data-testid="detail-kakao-id" onClick={() => { void navigator.clipboard?.writeText(kakao.id).catch(() => undefined); setMsg(t('jobd.kakaoCopied', { id: kakao.id })) }}>💬 {t('jobd.kakaoId')}</button>}
+        {(!mine || collected) && mobile && <a className={`btn${kakao.openChat || kakao.id ? ' btn--ghost' : ' jd-call'}`} data-testid="detail-sms" href={smsLink(mobile, x.title)}>✉️ {t('jobd.sms')}</a>}
+        {phone && (!mine || collected) && <a className={`btn${kakao.openChat || kakao.id || mobile ? ' btn--ghost' : ' jd-call'}`} data-testid="detail-call" href={`tel:${phone}`}>📞 {t('jobd.call')}</a>}
         {collected ? null : mine ? <span className="muted">{t('detail.mine')}</span> : <button className={`btn${phone ? ' btn--ghost' : ''}`} data-testid="detail-chat" onClick={() => act(() => openChat(repo, nav, x.ownerId, kind?.chatKind ?? 'trade', listingRef(x.id)))}>💬 {t('detail.chat')}</button>}
         <button className="btn btn--ghost jd-sq" data-testid="detail-fav" aria-label="favorite" onClick={() => act(() => fav.toggle(x.id))}>{fav.has(x.id) ? '♥' : '♡'}</button>
       </>
