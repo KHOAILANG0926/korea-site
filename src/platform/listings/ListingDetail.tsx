@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { openChat } from '../chat/openChat'
 import { useAsync, useRepo, useSession } from '../data/provider'
-import { useKindDef } from '../blocks'
+import { useKindDef, useListingImage } from '../blocks'
 import { useFavorites } from './useFavorites'
 import { listingRef } from './ref'
 import { directionsUrl, mapEmbedUrl, validCoord } from '../geo/geo'
@@ -16,7 +16,7 @@ import './jobMessages'
 
 /** 등록물 상세: 대화하기·관심·신고. 일자리·생활이 같은 화면을 쓴다. */
 export default function ListingDetail({ basePath }: { basePath: string }) {
-  const { id = '' } = useParams(); const { t, language } = useI18n(); const repo = useRepo(); const nav = useNavigate(); const { me } = useSession(); const kindOf = useKindDef(); const fav = useFavorites()
+  const { id = '' } = useParams(); const { t, language } = useI18n(); const repo = useRepo(); const nav = useNavigate(); const { me } = useSession(); const kindOf = useKindDef(); const imageOf = useListingImage(); const fav = useFavorites()
   const [msg, setMsg] = useState(''); const rates = useRates()
   const [tr, setTr] = useState<{ title: string; desc: string } | null>(null); const [showTr, setShowTr] = useState(false); const [trBusy, setTrBusy] = useState(false)
   const l = useAsync((r) => r.listing(id), [id]); const owner = useAsync(async (r) => (l.data ? r.member(l.data.ownerId) : null), [l.data?.ownerId])
@@ -37,7 +37,7 @@ export default function ListingDetail({ basePath }: { basePath: string }) {
   return (
     <section data-testid="listing-detail">
       <Link to={`/${basePath}`}>← {t('common.back')}</Link>
-      {x.imageUrl && <img className="hero" src={x.imageUrl} alt="" />}
+      {imageOf(x) && <img className={`ld-photo${x.imageUrl ? '' : ' cover'}`} src={imageOf(x)!} alt="" data-testid="detail-photo" />}
       <h2 data-testid="detail-title">{title}</h2>
       <p className="muted">{t(kind?.labelKey ?? x.kind)} · {x.city}{x.price ? ` · ${x.price}` : ''}</p>
       <p><EligTags l={x} visa={!kind?.fields?.some((f) => f.key === 'visa')} testid="detail-elig" /></p>

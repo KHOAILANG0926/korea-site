@@ -1,0 +1,41 @@
+import { describe, expect, it } from 'vitest'
+import type { Listing } from '../../platform/data/types'
+import { jobPhoto } from './jobPhoto'
+
+const L = (id: string, title: string, job?: string): Listing => ({ id, kind: 'job', ownerId: 'o', title, desc: '', price: '', city: '', country: 'KR', attrs: job ? { extracted: { job } } : {}, address: '', hidden: false, createdAt: 0 })
+
+describe('jobPhoto — 직종별 대신 사진', () => {
+  it('고용24 공식 직종 이름으로 고른다', () => {
+    expect(jobPhoto(L('1', '직원 모집', '기타 용접원'))).toBe('/photos/jobs/welding.webp')
+    expect(jobPhoto(L('2', '직원 모집', 'CNC 선반 조작원(NC 선반 조작원)'))).toBe('/photos/jobs/machining.webp')
+    expect(jobPhoto(L('3', '직원 모집', '플라스틱제품 생산기 조작원'))).toBe('/photos/jobs/plastic.webp')
+    expect(jobPhoto(L('4', '직원 모집', '건물 청소원(공공건물,아파트,사무실,병원,상가,공장 등)'))).toBe('/photos/jobs/cleaning.webp')
+    expect(jobPhoto(L('5', '직원 모집', '주방 보조원(일반 음식점)'))).toBe('/photos/jobs/kitchen-assist.webp')
+    expect(jobPhoto(L('6', '직원 모집', '창고 관리원(자재 검수원 포함)'))).toBe('/photos/jobs/warehouse.webp')
+    expect(jobPhoto(L('7', '직원 모집', '간호조무사(요양병원 제외)'))).toBe('/photos/jobs/nurse.webp')
+  })
+  it('사무·기술직은 공장 낱말이 있어도 사무실 사진', () => {
+    expect(jobPhoto(L('8', '생산관리', '생산관리 사무원(음식료품)'))).toBe('/photos/jobs/office.webp')
+    expect(jobPhoto(L('9', '연구', '식품공학 기술자 및 연구원'))).toBe('/photos/jobs/office.webp')
+  })
+  it('맞는 사진이 없는 직종은 다른 사진으로 대신하지 않는다', () => {
+    expect(jobPhoto(L('a', '요양보호사 모집', '재가 요양보호사'))).toBeNull()
+    expect(jobPhoto(L('b', '보육교사 모집', '보육교사'))).toBeNull()
+    expect(jobPhoto(L('c', '우편', '우편집배원'))).toBeNull()
+    expect(jobPhoto(L('f', '공장 납품 기사', '화물차 및 특수차 운전원'))).toBeNull()
+    expect(jobPhoto(L('g', '생산 설비 사무', '보일러 설치 및 정비원'))).toBeNull()
+  })
+  it('직종 이름이 없으면 제목으로, 같은 글은 늘 같은 사진', () => {
+    expect(jobPhoto(L('d', '부산 공장 생산직'))).toMatch(/^\/photos\/jobs\/(factory|packing|sorting)\.webp$/)
+    expect(jobPhoto(L('d', '부산 공장 생산직'))).toBe(jobPhoto(L('d', '부산 공장 생산직')))
+    expect(jobPhoto(L('e', '아무 글'))).toBeNull()
+    expect(jobPhoto(L('h', 'H-MCT, 5면가공기 경력자 모집'))).toBe('/photos/jobs/machining.webp')
+  })
+  it('고르는 사진 파일이 모두 있다', () => {
+    const files = new Set(Object.keys(import.meta.glob('/public/photos/jobs/*.webp')).map((f) => f.replace('/public', '')))
+    const existsSync = (f: string) => files.has(f.replace(/^public/, ''))
+    for (const j of ['기타 용접원', 'CNC 선반', '플라스틱', '건물 청소원', '주방 보조원', '기타 조리사', '창고 관리원', '지게차', '간호조무사', '회계 사무원', '식품 분야 단순 종사원'])
+      expect(existsSync(`public${jobPhoto(L('x', '', j))}`)).toBe(true)
+    for (const id of ['1', '2', '3', '4', '5', '6']) expect(existsSync(`public${jobPhoto(L(id, '', '기타 제조 관련 단순 종사원'))}`)).toBe(true)
+  })
+})
