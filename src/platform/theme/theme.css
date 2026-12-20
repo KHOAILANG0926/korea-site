@@ -273,3 +273,6 @@ label { display:block; margin:8px 0; font-size:14px } label input,label select {
 .jb-link > * { grid-column:1 / -1 } .jb-link > .jb-co, .jb-link > .jb-title { grid-column:2 }
 .jb-img { grid-row:1 / span 2; grid-column:1; width:70px; height:70px; margin:0; align-self:start }
 .jb-img img.cover { object-position:top } .jb-co { padding-right:22px }
+/* 상세: 작성자용 모집 마감 관리 상자(모집조건 칸과 분리) — 대표 2026-12-20 */
+.jd-manage { margin:16px 0 0; padding:12px 14px } .jd-manage h4 { margin:0 0 8px; font-size:15px }
+.jd-manage p { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:0 } .jd-manage p > span { flex-basis:100% }

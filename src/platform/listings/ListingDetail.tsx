@@ -37,7 +37,7 @@ export default function ListingDetail({ basePath, variant }: { basePath: string;
   }
   if (l.loading) return <p className="muted">{t('common.loading')}</p>
   if (!l.data) return <p className="muted" data-testid="not-found">{t('common.notFound')}</p>
-  const x = l.data; const kind = kindOf(x.kind); const mine = me?.id === x.ownerId
+  const x = l.data; const kind = kindOf(x.kind); const mine = me?.id === x.ownerId; const collected = 'source' in x.attrs
   const act = (fn: () => Promise<unknown>) => fn().catch((e) => setMsg(t(errorKey(e))))
   // 제목·설명 번역: 내 표시 언어로. 같은 글의 번역은 서버가 저장해 두고 다시 쓴다(AI 반복 호출 없음).
   const translate = async () => { if (showTr) { setShowTr(false); return } if (tr) { setShowTr(true); return } await runTranslate(x.id) }
@@ -60,8 +60,9 @@ export default function ListingDetail({ basePath, variant }: { basePath: string;
     const go = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
     const contact = (
       <>
-        {phone && !mine && <a className="btn jd-call" data-testid="detail-call" href={`tel:${phone}`}>📞 {t('jobd.call')}</a>}
-        {mine ? <span className="muted">{t('detail.mine')}</span> : <button className={`btn${phone ? ' btn--ghost' : ''}`} data-testid="detail-chat" onClick={() => act(() => openChat(repo, nav, x.ownerId, kind?.chatKind ?? 'trade', listingRef(x.id)))}>💬 {t('detail.chat')}</button>}
+        {/* 수집 공고: 등록자는 운영자 계정이라 '내 글'·대화하기(운영자에게 감)를 보이지 않고 공고 연락처만 */}
+        {phone && (!mine || collected) && <a className="btn jd-call" data-testid="detail-call" href={`tel:${phone}`}>📞 {t('jobd.call')}</a>}
+        {collected ? null : mine ? <span className="muted">{t('detail.mine')}</span> : <button className={`btn${phone ? ' btn--ghost' : ''}`} data-testid="detail-chat" onClick={() => act(() => openChat(repo, nav, x.ownerId, kind?.chatKind ?? 'trade', listingRef(x.id)))}>💬 {t('detail.chat')}</button>}
         <button className="btn btn--ghost jd-sq" data-testid="detail-fav" aria-label="favorite" onClick={() => act(() => fav.toggle(x.id))}>{fav.has(x.id) ? '♥' : '♡'}</button>
       </>
     )
@@ -94,7 +95,7 @@ export default function ListingDetail({ basePath, variant }: { basePath: string;
             </dl>
             <h3 className="jd-h" id="jd-recruit">{t('jobd.recruit')}</h3>
             <dl className="jd-box jd-kv">
-              {row(t('jobd.deadline'), kind?.apply ? <ExpiryLine listing={x} mine={mine} testid="detail-expiry" onDone={setMsg} bare /> : '', 'detail-deadline')}
+              {row(t('jobd.deadline'), kind?.apply ? <ExpiryLine listing={x} mine={false} testid="detail-expiry" onDone={setMsg} bare /> : '', 'detail-deadline')}
               {row(t('jobd.count'), f['모집 인원'] ?? '')}
               {row(t('jobs.visa'), fieldText('visa'))}
               {row(t('jobs.korean'), fieldText('korean'))}
@@ -121,12 +122,15 @@ export default function ListingDetail({ basePath, variant }: { basePath: string;
               <button className="link" data-testid="detail-translate" disabled={trBusy} onClick={() => void translate()}>{showTr ? t('listing.original') : t('listing.translate')}</button>
             </div>
             {kind?.apply && <div id="jd-apply" ref={toApply}><ApplyBox listing={x} basePath={basePath} autoOpen={wantApply} /></div>}
+            {/* 모집 마감 관리(작성자만): 모집조건 칸 안이 아니라 따로 — 대표 2026-12-20 "구성이 뭐 이래" */}
+            {mine && kind?.apply && <div className="jd-box jd-manage" data-testid="detail-manage-box"><h4>{t('jobd.manage')}</h4><ExpiryLine listing={x} mine testid="detail-manage" onDone={setMsg} /></div>}
             {!mine && <p className="jd-report"><button className="link" onClick={() => { const r = window.prompt(t('common.reportReason')); if (r) act(async () => { await repo.report('listing', x.id, r); setMsg(t('common.reported')) }) }}>{t('common.report')}</button></p>}
             {msg && <p className="muted" data-testid="detail-msg">{msg}</p>}
           </div>
           <aside className="jd-aside">
             {company && <b className="jd-aside-co">{company}</b>}
-            {owner.data?.nickname && <small className="muted">{owner.data.nickname}</small>}
+            {/* 수집 공고는 운영자 계정으로 등록되므로 등록자 이름을 보이지 않는다(대표 2026-12-20) */}
+            {owner.data?.nickname && !collected && <small className="muted">{owner.data.nickname}</small>}
             <div className="jd-actions">{contact}</div>
           </aside>
         </div>
@@ -151,7 +155,7 @@ export default function ListingDetail({ basePath, variant }: { basePath: string;
       <p><button className="link" data-testid="detail-translate" disabled={trBusy} onClick={() => void translate()}>{showTr ? t('listing.original') : t('listing.translate')}</button></p>
       {kind?.apply && <ExpiryLine listing={x} mine={mine} testid="detail-expiry" onDone={setMsg} />}
       {kind?.apply && <ApplyBox listing={x} basePath={basePath} />}
-      <p className="muted">{owner.data?.nickname}</p>
+      {!collected && <p className="muted">{owner.data?.nickname}</p>}
       <div className="row">
         {mine ? <span className="muted">{t('detail.mine')}</span> : <button data-testid="detail-chat" onClick={() => act(() => openChat(repo, nav, x.ownerId, kind?.chatKind ?? 'trade', listingRef(x.id)))}>💬 {t('detail.chat')}</button>}
         <button data-testid="detail-fav" onClick={() => act(() => fav.toggle(x.id))}>{fav.has(x.id) ? '♥' : '♡'}</button>
