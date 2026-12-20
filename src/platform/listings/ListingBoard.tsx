@@ -57,7 +57,7 @@ export default function ListingBoard({ kinds, basePath, titleKey, variant }: { k
       </div>
       {searching && <input className="lb-search" data-testid="listing-search" autoFocus placeholder={t('home.search')} value={q} onChange={(e) => setQ(e.target.value)} />}
       {!searching && <input className="sr-only" data-testid="listing-search" value={q} onChange={(e) => setQ(e.target.value)} />}
-      <React.Suspense fallback={<div className="lb-map" />}><ListingMap items={shown} onPick={(id) => nav(`/${basePath}/${id}`)} /></React.Suspense>
+      <React.Suspense fallback={<div className="lb-map" />}><ListingMap items={shown} focus={city} onPick={(id) => nav(`/${basePath}/${id}`)} /></React.Suspense>
       <div className="chips" data-testid="listing-chips">
         <span className="chip chip-ic" aria-hidden="true">⚙</span>
         <select className={`chip${city ? ' on' : ''}`} value={city} onChange={(e) => setCity(e.target.value)} aria-label={t('listing.city')}>
