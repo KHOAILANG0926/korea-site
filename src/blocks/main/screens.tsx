@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { picksOf, popularsOf, postEntriesOf, shortcutsOf, searchAll, useBlocks, useListingPath, type PickDef } from '../../platform/blocks'
+import { picksOf, popularsOf, postEntriesOf, shortcutsOf, searchAll, useBlocks, useListingImage, useListingPath, type PickDef } from '../../platform/blocks'
 import ErrorBoundary from '../../platform/ui/ErrorBoundary'
 import { useFavorites } from '../../platform/listings/useFavorites'
 import { rankByEligibility, viewerOf } from '../../platform/listings/eligibility'
@@ -15,10 +15,11 @@ import { chipsOf, dropChip, intentSchema, isEmptyIntent, needsAi, searchByIntent
 const ASSET = DESIGN.mainBackdrop
 
 function JobCard({ l, fav, onFav, to }: { l: Listing; fav: boolean; onFav: () => void; to: string }) {
+  const img = useListingImage()(l)
   return (
     <div className="jcard" data-testid="home-job">
       <Link to={to} className="jlink">
-        <div className="jphoto" style={l.imageUrl ? { backgroundImage: `url(${l.imageUrl})` } : undefined}>{!l.imageUrl && Icon.briefcase({ size: 30 })}</div>
+        <div className="jphoto" style={img ? { backgroundImage: `url(${img})` } : undefined}>{!img && Icon.briefcase({ size: 30 })}</div>
         <b>{l.title}</b><small>{Icon.pin({ size: 12 })} {l.city || '—'}</small>
       </Link>
       <div className="jfoot"><em>{l.price || ''}</em><button type="button" className={`heart${fav ? ' on' : ''}`} aria-pressed={fav} aria-label="favorite" data-testid="home-job-fav" onClick={onFav}>{Icon.heart({ size: 20 })}</button></div>
@@ -51,9 +52,9 @@ function PopularSection({ def }: { def: ReturnType<typeof popularsOf>[number] })
 
 function RecCard({ pick }: { pick: PickDef }) {
   const { t } = useI18n(); const pathOf = useListingPath()
-  const item = useAsync((r) => r.listings({ kinds: [pick.kind] }), [pick.kind]).data?.[0]
+  const item = useAsync((r) => r.listings({ kinds: [pick.kind] }), [pick.kind]).data?.[0]; const imageOf = useListingImage(); const img = item ? imageOf(item) : null
   return (
-    <div className={`rcard rcard--${pick.tone}${item?.imageUrl ? ' has-img' : ''}`} style={item?.imageUrl ? { backgroundImage: `url(${item.imageUrl})` } : undefined} data-testid="home-rec">
+    <div className={`rcard rcard--${pick.tone}${img ? ' has-img' : ''}`} style={img ? { backgroundImage: `url(${img})` } : undefined} data-testid="home-rec">
       {!item && <Link to={pick.newTo} className="rnew" data-testid="home-rec-new">+ {t('home.firstPost')}</Link>}
       <Link to={item ? pathOf(item) : pick.to} className="rlabel">{Icon[pick.icon]({ size: 26 })}<span><b>{item ? item.title : t(pick.labelKey)}</b><small>{item ? `${item.city} · ${item.price}` : t(pick.subKey)}</small></span></Link>
     </div>

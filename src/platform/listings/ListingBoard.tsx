@@ -9,7 +9,7 @@ import { KR_REGIONS } from './regions'
 import { rankByEligibility, viewerOf } from './eligibility'
 import { EligTags } from './EligTags'
 import { useFavorites } from './useFavorites'
-import { useKindDef } from '../blocks'
+import { useKindDef, useListingImage } from '../blocks'
 import type { ListingKind } from '../data/types'
 import { useI18n, type TextKey } from '../i18n'
 import { errorKey } from '../ui/errorText'
@@ -21,7 +21,7 @@ const ago = (ms: number, lang: string) => { const m = Math.max(1, Math.round((Da
 
 /** 일자리·생활이 같이 쓰는 등록물 목록. 서비스는 종류(kinds)와 주소만 다르다. */
 export default function ListingBoard({ kinds, basePath, titleKey, variant }: { kinds: ListingKind[]; basePath: string; titleKey: TextKey; variant?: 'job' }) {
-  const { t, language } = useI18n(); const nav = useNavigate(); const [searching, setSearching] = useState(!!new URLSearchParams(window.location.search).get('q')); const fav = useFavorites(); const kindOf = useKindDef(); const kindName = (k: string) => t(kindOf(k)?.labelKey ?? k)
+  const { t, language } = useI18n(); const nav = useNavigate(); const [searching, setSearching] = useState(!!new URLSearchParams(window.location.search).get('q')); const fav = useFavorites(); const kindOf = useKindDef(); const kindName = (k: string) => t(kindOf(k)?.labelKey ?? k); const imageOf = useListingImage()
   const [sp] = useSearchParams(); const k0 = sp.get('kind') as ListingKind | null
   const [kind, setKind] = useState<ListingKind | ''>(k0 && kinds.includes(k0) ? k0 : ''); const [q, setQ] = useState(sp.get('q') ?? ''); const [msg, setMsg] = useState(''); const [here, setHere] = useState<Coord | null>(null); const [city, setCity] = useState(''); const [af, setAf] = useState<Record<string, string>>({})
   // 검색어·종류·지역은 서버에서 거르고(공고가 많아도 빠짐 없이), 한 쪽(100건)씩 받는다. '더보기'로 다음 쪽을 붙인다.
@@ -74,7 +74,7 @@ export default function ListingBoard({ kinds, basePath, titleKey, variant }: { k
         <li key={l.id} className="jb-card" data-testid="listing">
           <button type="button" className="jb-star" aria-label="favorite" onClick={() => { fav.toggle(l.id).catch((e) => setMsg(t(errorKey(e)))) }}>{fav.has(l.id) ? '★' : '☆'}</button>
           <Link to={`/${basePath}/${l.id}`} className="jb-link" data-testid="listing-link">
-            <div className="jb-img">{l.imageUrl ? <img src={l.imageUrl} alt="" /> : <span>{kindName(l.kind)}</span>}</div>
+            <div className="jb-img">{imageOf(l) ? <img className={l.imageUrl ? undefined : 'cover'} src={imageOf(l)!} alt="" loading="lazy" /> : <span>{kindName(l.kind)}</span>}</div>
             <span className="jb-co">{kindName(l.kind)} · {ago(l.createdAt, language)}</span>
             <b className="jb-title">{l.title}</b>
             <EligTags l={l} testid="listing-elig" />
@@ -106,7 +106,7 @@ export default function ListingBoard({ kinds, basePath, titleKey, variant }: { k
       {!items.loading && shown.length === 0 && <p className="muted" data-testid="listing-empty">{t('common.none')}</p>}
       <ul className="cards">{shown.map((l) => (
         <li key={l.id} className="card lcard" data-testid="listing">
-          {l.imageUrl && <img className="thumb" src={l.imageUrl} alt="" />}
+          {imageOf(l) && <img className="thumb" src={imageOf(l)!} alt="" loading="lazy" />}
           <Link className="lt" to={`/${basePath}/${l.id}`} data-testid="listing-link"><b>{l.title}</b></Link>
           <EligTags l={l} testid="listing-elig" />
           <small className="lm">{[kindName(l.kind), l.city, l.km !== null ? distanceLabel(l.km) : ''].filter(Boolean).join(' · ')}</small>
