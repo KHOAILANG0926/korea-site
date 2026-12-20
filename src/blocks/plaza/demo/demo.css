@@ -1,0 +1,13 @@
+.plaza3d{position:fixed;inset:0;background:#c4dce9;overflow:hidden;color:#fff;font-family:system-ui,-apple-system,sans-serif;isolation:isolate}
+.plaza3d-stage,.plaza3d-stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none}
+.plaza3d-head{position:absolute;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:center;padding:calc(14px + env(safe-area-inset-top)) 18px 26px;background:linear-gradient(#152b35bc,transparent);pointer-events:none}
+.plaza3d-head strong{font-size:22px;letter-spacing:-.6px;display:block}.plaza3d-head small{font-size:12px;color:#deedf0}
+.plaza3d-actions{display:flex;gap:8px;pointer-events:auto}.plaza3d button,.plaza3d a{color:white;text-decoration:none;border:1px solid #fff6;border-radius:8px;background:#183841b5;font:inherit;padding:8px 12px;cursor:pointer;touch-action:none;backdrop-filter:blur(5px)}
+.plaza3d-state{position:absolute;top:calc(82px + env(safe-area-inset-top));left:16px;display:flex;flex-direction:column;gap:5px;align-items:flex-start;font-size:11px;color:#fff;text-shadow:0 1px 4px #000;background:#163039b5;padding:9px 11px;border-radius:8px}
+.plaza3d-state button{font-size:11px;padding:4px 7px;background:#344a52}
+.plaza3d-cross{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:20px;color:#fff;text-shadow:0 0 4px #222;pointer-events:none}
+.plaza3d-bottom{position:absolute;bottom:calc(18px + env(safe-area-inset-bottom));left:17px;right:17px;display:flex;align-items:end;justify-content:space-between;gap:12px;pointer-events:none}
+.plaza3d-pad{display:grid;justify-items:center;gap:5px;pointer-events:auto}.plaza3d-pad>div{display:flex;gap:5px}.plaza3d-pad button{width:46px;height:46px;padding:0;text-align:center;font-size:19px;user-select:none;background:#263d45ba}
+.plaza3d-interact{display:flex;flex-direction:column;align-items:flex-end;gap:7px;text-align:right;color:#fff;font-size:12px;text-shadow:0 1px 5px #000;max-width:50%}.plaza3d-interact span,.plaza3d-interact small{background:#20363bbd;border-radius:7px;padding:5px 8px}.plaza3d-interact .plaza3d-enter{pointer-events:auto;background:#356845;font-size:15px;font-weight:700;min-height:44px}
+.plaza3d-mobile{display:none}.plaza3d-error{position:absolute;top:45%;left:50%;transform:translate(-50%,-50%);max-width:90%;background:#163039;padding:22px;border-radius:12px;text-align:center}.plaza3d-error a{display:block;margin-top:12px}
+@media(pointer:coarse),(max-width:600px){.plaza3d-desktop{display:none}.plaza3d-mobile{display:block}.plaza3d-head{padding-left:12px;padding-right:12px}.plaza3d-bottom{left:12px;right:12px}.plaza3d-pad button{width:48px;height:48px}.plaza3d-interact{max-width:43%}}
