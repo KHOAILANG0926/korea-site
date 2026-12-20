@@ -17,12 +17,13 @@ export const endOfDay = (v: string) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.e
 
 /** 모집 기간 표시: 마감일 / 원문 마감 글자(채용시까지 등, 수집 공고) / 상시 채용 / 마감일 미기재(원문·업체가 정한 그대로, 임의로 채우지 않음).
  *  작성자는 날짜 지정(상한 없음)·상시 채용·미기재·채용 마감을 직접 정한다. 기본 기간·자동 연장 없음. */
-export function ExpiryLine({ listing, mine, onDone, testid }: { listing: Listing; mine: boolean; onDone: (msg: string) => void; testid: string }) {
+/** 모집 기간 한 줄. bare = 이미 '모집 마감' 이름표가 붙은 칸 안이라 값만(이름표 겹침 방지). */
+export function ExpiryLine({ listing, mine, onDone, testid, bare }: { listing: Listing; mine: boolean; onDone: (msg: string) => void; testid: string; bare?: boolean }) {
   const { t, language } = useI18n(); const repo = useRepo(); const [v, setV] = useState('')
   const l = listing; const closed = isExpired(l); const period = typeof l.attrs.period_text === 'string' ? l.attrs.period_text : ''; const always = !l.expiresAt && !!l.alwaysOpen; const none = !l.expiresAt && !l.alwaysOpen
   const set = (p: RecruitPeriod, done: string) => repo.setRecruitPeriod(l.id, p).then(() => onDone(t(done)), (e) => onDone(t(errorKey(e))))
   return <p className="muted" data-testid={testid}>
-    <span data-testid={`${testid}-text`}>{closed ? t('expiry.closed') : l.expiresAt ? t('expiry.until', { d: day(l.expiresAt, language) }) : period ? t('expiry.text', { d: period }) : always ? t('expiry.always') : t('expiry.none')}</span>
+    <span data-testid={`${testid}-text`}>{closed ? t('expiry.closed') : l.expiresAt ? (bare ? day(l.expiresAt, language) : t('expiry.until', { d: day(l.expiresAt, language) })) : period ? (bare ? period : t('expiry.text', { d: period })) : always ? t('expiry.always') : t('expiry.none')}</span>
     {mine && <> <input type="date" aria-label={t('expiry.field')} data-testid="expiry-date" value={v} min={ymd(Date.now())} onChange={(e) => setV(e.target.value)} />
       <button className="btn btn--ghost" data-testid="expiry-save" disabled={!endOfDay(v)} onClick={() => { const at = endOfDay(v); if (at) void set({ expiresAt: at, alwaysOpen: false }, 'expiry.saved') }}>{t('expiry.save')}</button>
       {!always && <button className="btn btn--ghost" data-testid="expiry-open" onClick={() => void set({ expiresAt: null, alwaysOpen: true }, 'expiry.setOpen')}>{t('expiry.open')}</button>}
@@ -33,13 +34,15 @@ export function ExpiryLine({ listing, mine, onDone, testid }: { listing: Listing
 const Status = ({ a }: { a: Application }) => { const { t } = useI18n(); return <b className={`app-status app-status--${a.status}`} data-testid="app-status">{t(`apply.status.${a.status}`)}</b> }
 
 /** 상세 화면의 간편 지원(지원자) / 지원자 수·채용 관리 바로가기(작성자). */
-export function ApplyBox({ listing, basePath }: { listing: Listing; basePath: string }) {
+/** autoOpen = 목록의 '지원하기'로 들어온 경우(?apply=1) 바로 지원 글 칸을 연다. */
+export function ApplyBox({ listing, basePath, autoOpen = false }: { listing: Listing; basePath: string; autoOpen?: boolean }) {
   const { t } = useI18n(); const repo = useRepo(); const { me } = useSession(); const nav = useNavigate()
   const mine = me?.id === listing.ownerId
   const apps = useAsync(async (r) => (!me ? [] : mine ? (await r.receivedApplications()).filter((a) => a.listingId === listing.id) : (await r.myApplications()).filter((a) => a.listingId === listing.id)), [me?.id, listing.id, mine])
-  const [open, setOpen] = useState(false); const [text, setText] = useState(''); const [msg, setMsg] = useState(''); const [busy, setBusy] = useState(false)
-  if (mine) { const n = (apps.data ?? []).filter((a) => a.status !== 'withdrawn').length; return <p><Link to={`/${basePath}/hiring`} data-testid="apply-count">👥 {t('apply.count', { n })} · {t('apply.hiring')}</Link></p> }
+  const [open, setOpen] = useState(autoOpen && !isExpired(listing)); const [text, setText] = useState(''); const [msg, setMsg] = useState(''); const [busy, setBusy] = useState(false)
+  // 수집 공고(운영자 계정 이름)는 작성자에게도 외부 공고 안내 — 간편 지원·채용 관리 대상이 아님
   if ('source' in listing.attrs) return <p className="muted" data-testid="apply-external">{t('apply.external')}</p>
+  if (mine) { const n = (apps.data ?? []).filter((a) => a.status !== 'withdrawn').length; return <p><Link to={`/${basePath}/hiring`} data-testid="apply-count">👥 {t('apply.count', { n })} · {t('apply.hiring')}</Link></p> }
   if (!me) return <p><button className="btn" data-testid="apply-open" onClick={() => nav('/auth')}>{t('apply.button')}</button> <span className="muted">{t('apply.signIn')}</span></p>
   const cur = (apps.data ?? [])[0]
   const act = async (fn: () => Promise<unknown>, done?: string) => { setBusy(true); setMsg(''); try { await fn(); if (done) setMsg(t(done)) } catch (e) { setMsg(t(errorKey(e))) } finally { setBusy(false) } }

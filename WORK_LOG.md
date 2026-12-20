@@ -1,5 +1,12 @@
 # WORK_LOG (최근 10개만, 장기 이력은 git)
 
+## 2026-12-20 일자리 상세 알바몬 구성 + 상세 지도 Google
+- 요청: 대표 "이 구성은 알바몬 구성이 아닌데" → "진행해". #137(12-18)은 master와 충돌해 미반영이었음.
+- 변경: 상세(머리·요약 4칸·탭·근무조건·모집조건·근무지역·상세요강·연락 상자)를 #137에서 가져옴. 상세 지도는 Google 끼워 넣기(키 불필요), 길찾기는 Google 링크. 뺀 것: 자동 번역·번역 서버·직종 사진·목록·목록 지도 변경.
+- 파일: src/platform/listings/ListingDetail.tsx·jobInfo.ts(+시험)·Applications.tsx·service.tsx·WageText.tsx·jobMessages.ts, src/platform/geo/geo.ts(+시험), theme.css
+- 검증: tsc·vitest 529·build 통과.
+- 남은 문제: Google 끼워 넣기 주소는 공식 문서 주소 아님 — 막히면 공식 Maps Embed API(무료, 브라우저 열쇠).
+
 ## 2026-12-20 — 일자리 사진: 직종별 대신 사진 자동
 - 요청: 대표 — 일자리 카드에 사진이 하나도 없음(고용24 72건 사진 0건) → 직종별 공용 사진 자동으로 진행.
 - 변경: `src/blocks/jobs/jobPhoto.ts`(고용24 공식 직종 이름 → 사진, 괄호 안 근무처 예시는 안 봄, 맞는 사진 없으면 null), `BlockKind.photo` + `useListingImage`(올린 사진 → 대신 사진, 목록·상세·메인 인기·오늘의 추천 한 곳). 사진 14장(Việc gần Bạn 사진 목록에서 800×500 webp, 출처 `public/photos/jobs/SOURCES.md`). 상세 사진이 메인 첫 화면용 `.hero` 모양을 받던 것을 `.ld-photo`로 분리.
