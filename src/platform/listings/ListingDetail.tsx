@@ -65,7 +65,7 @@ export default function ListingDetail({ basePath, variant }: { basePath: string;
         {(!mine || collected) && kakao.openChat && <a className="btn jd-call" data-testid="detail-kakao" href={kakao.openChat} target="_blank" rel="noopener noreferrer">💬 {t('jobd.kakao')}</a>}
         {(!mine || collected) && !kakao.openChat && kakao.id && <button className="btn jd-call" data-testid="detail-kakao-id" onClick={() => { void navigator.clipboard?.writeText(kakao.id).catch(() => undefined); setMsg(t('jobd.kakaoCopied', { id: kakao.id })) }}>💬 {t('jobd.kakaoId')}</button>}
         {(!mine || collected) && mobile && <a className={`btn${kakao.openChat || kakao.id ? ' btn--ghost' : ' jd-call'}`} data-testid="detail-sms" href={smsLink(mobile, x.title)}>✉️ {t('jobd.sms')}</a>}
-        {phone && (!mine || collected) && <a className={`btn${kakao.openChat || kakao.id || mobile ? ' btn--ghost' : ' jd-call'}`} data-testid="detail-call" href={`tel:${phone}`}>📞 {t('jobd.call')}</a>}
+        {phone && (!mine || collected) && <a className={`btn${kakao.openChat || kakao.id || mobile ? ' btn--ghost' : ' jd-call'}`} data-testid="detail-call" href={`tel:${phone}`}>📞 {t('jobd.call')} {phone}</a>}
         {collected ? null : mine ? <span className="muted">{t('detail.mine')}</span> : <button className={`btn${phone ? ' btn--ghost' : ''}`} data-testid="detail-chat" onClick={() => act(() => openChat(repo, nav, x.ownerId, kind?.chatKind ?? 'trade', listingRef(x.id)))}>💬 {t('detail.chat')}</button>}
         <button className="btn btn--ghost jd-sq" data-testid="detail-fav" aria-label="favorite" onClick={() => act(() => fav.toggle(x.id))}>{fav.has(x.id) ? '♥' : '♡'}</button>
       </>
