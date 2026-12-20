@@ -97,3 +97,21 @@ export function translatedFacts(orig: string, tr: string): Record<string, string
   a.forEach((line, i) => { const m = line.match(KV); const n = b[i].match(KV); if (m && n && !(m[1].trim() in out)) out[m[1].trim()] = n[2].trim() })
   return out
 }
+
+/** 카톡 연락처(대표 2026-12-20 "한국말이 서툴면 전화는 어려우니 카톡 보내기"): 원문의 오픈채팅 링크 또는 카톡 ID. 없으면 빈 값(지어내지 않음).
+ *  전화번호로 카톡 대화창을 바로 여는 공식 링크는 확인되지 않아 번호만 있는 공고는 카톡 버튼이 없다. */
+export function kakaoOf(text: string): { openChat: string; id: string } {
+  const openChat = text.match(/https?:\/\/open\.kakao\.com\/o\/[A-Za-z0-9]+/)?.[0] ?? ''
+  const m = text.match(/(?:카카오톡|카톡|kakao\s*talk|kakaotalk|kakao|katalk|ktalk)\s*(?:아이디|id)?\s*[:：]?\s*([A-Za-z0-9][A-Za-z0-9._-]{2,29})/i)
+  const id = m && !/^(id|https?)$/i.test(m[1]) ? m[1] : ''
+  return { openChat, id }
+}
+
+/** 휴대폰 번호(문자를 받을 수 있는 010 등)일 때만 — 일반 전화(02·031 등)는 문자를 못 받으므로 빈 값. */
+export const mobileOf = (phone: string) => (/^01[016789]/.test(phone.replace(/\D/g, '')) ? phone.replace(/\D/g, '') : '')
+
+/** 문자 보내기 링크: 한국어가 서툰 구직자를 위해 한국어 문의 문장을 미리 채운다(받는 사람은 한국 사업주). */
+export function smsLink(mobile: string, title: string): string {
+  const body = `안녕하세요. 구인 공고 「${title}」 보고 연락드립니다. 베트남 사람이라 한국어가 서툴러 문자로 문의드립니다. 지원할 수 있을까요?`
+  return `sms:${mobile}?&body=${encodeURIComponent(body)}`
+}
