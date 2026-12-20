@@ -6,7 +6,9 @@ import handler from '../../api/ingest.js'
 // '이용자에게 보이는가'는 운영 DB 공개 규칙(listings_select RLS: 숨김 아님 + 마감 전)과 같은 식으로 계산한다(그 규칙 자체는 supabase/tests 시험이 확인).
 const res = () => { const r: any = { code: 0, body: null }; r.status = (c: number) => { r.code = c; return r }; r.json = (b: unknown) => { r.body = b; return r }; return r }
 const send = async (items: unknown[]) => { const r = res(); await handler({ method: 'POST', headers: { authorization: 'Bearer t0k' }, body: { items } } as any, r as any); return r }
-const work24 = JSON.parse(readFileSync(new URL('./items/work24-k130232612120001.json', import.meta.url), 'utf8'))[0]
+const work24General = JSON.parse(readFileSync(new URL('./items/work24-k130232612120001.json', import.meta.url), 'utf8'))[0]
+// 고용24는 외국인 채용 조건이 적힌 공고만 받는다(대표 2026-12-20) — 흐름 시험은 같은 공고에 조건 한 줄을 붙여 쓴다
+const work24 = { ...work24General, text: `${work24General.text}\n고용허가제: 내국인 구인 노력 기간 이후 고용허가제 대상 외국인 채용 예정` }
 
 let rows: any[] = []
 const places = { calls: 0, lookups: 0, kakao: 0 }
