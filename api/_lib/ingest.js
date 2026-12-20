@@ -84,6 +84,8 @@ export function normalizeItem(raw) {
   const periodText = deadline ? '' : readPeriodText(text)
   const elig = readEligibility(text) // 원문에 적힌 국적·외국인·비자 조건만(없으면 일반 공고) — 노출 순서·표시에 쓴다
   if (deadline && Date.parse(deadline) <= Date.now()) return { skip: 'expired' } // 이미 마감된 공고는 등록하지 않는다
+  // 한국에 있는 베트남 사람 대상(대표 2026-12-20): 공공 기관 공고(고용24 등, 모든 구직자 대상)는 원문에 베트남인·베트남어·외국인·고용허가제·비자 조건이 적힌 일자리만 등록. 일반 공고·한국 국적 필요 공고는 받지 않는다.
+  if (kind === 'job' && sourceDef(source)?.type === 'official' && (!elig || elig.level === 'korean_only')) return { skip: elig ? 'korean_only' : 'no_foreign_target' }
   return {
     key: sourceKey(source, sourceId),
     row: {

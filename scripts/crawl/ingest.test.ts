@@ -12,6 +12,13 @@ describe('수집 항목 변환', () => {
     expect(r.row.kind).toBe('job'); expect(r.row.title).toContain('인천 물류센터'); expect(r.row.city).toBe('인천')
     expect(r.key).toBe(sourceKey('facebook', 'p1')); expect(r.row.attrs.source_key).toBe(r.key); expect(r.row.attrs.source).toBe('facebook'); expect(r.row.attrs.source_id).toBe('p1'); expect(r.row.attrs.extracted.region).toBe('인천'); expect(typeof r.row.attrs.collected_at).toBe('string')
   })
+  it('고용24(공공 공고)는 외국인 채용 조건이 없거나 한국 국적 필요면 제외, 커뮤니티 글은 그대로(대표 2026-12-20)', () => {
+    const g = { source: 'work24', source_id: 'K1', title: '생산직 모집', text: '포장 생산직 모집 월 250만원 연락 010-1234-5678' }
+    expect(normalizeItem(g).skip).toBe('no_foreign_target')
+    expect(normalizeItem({ ...g, text: `${g.text}\n한국 국적자만 지원 가능` }).skip).toBe('korean_only')
+    expect(normalizeItem({ ...g, text: `${g.text}\n외국인 채용 가능` }).skip).toBeUndefined()
+    expect(normalizeItem({ ...g, source: 'facebook' }).skip).toBeUndefined()
+  })
   it('연락처가 없으면 제외', () => { expect(normalizeItem({ ...ok, text: '인천 물류센터 포장 직원 모집 월 250만원' }).skip).toBe('no_contact') })
   it('너무 짧거나 출처가 이상하면 제외', () => {
     expect(normalizeItem({ ...ok, text: '짧음' }).skip).toBe('too_short')
@@ -40,11 +47,12 @@ describe('수집 항목 변환', () => {
 describe('보낼 항목 파일(scripts/crawl/items) — ingest-send 워크플로가 그대로 보낸다', () => {
   const dir = resolve(__dirname, 'items'); const names = readdirSync(dir).filter((f) => f.endsWith('.json'))
   it('파일 이름은 워크플로가 받는 모양(영문 소문자·숫자·-)', () => { expect(names.length).toBeGreaterThan(0); for (const n of names) expect(n).toMatch(/^[a-z0-9][a-z0-9-]{0,60}\.json$/) })
-  it.each(names)('%s: 모든 항목이 제외 없이 변환되고 원문 주소(URL)가 없음', (n) => {
+  it.each(names)('%s: 외국인 채용 조건 없는 공고만 빠지고 나머지는 변환, 원문 주소(URL)가 없음', (n) => {
     const raw = readFileSync(join(dir, n), 'utf8'); const items = JSON.parse(raw)
     expect(raw).not.toMatch(/https?:\/\//)
     const { rows, skipped } = planBatch(items)
-    expect(skipped).toEqual({}); expect(rows).toHaveLength(items.length)
+    const { no_foreign_target: general = 0, ...other } = skipped as Record<string, number>
+    expect(other).toEqual({}); expect(rows).toHaveLength(items.length - general)
     for (const r of rows) { expect(r.attrs.extracted.company).toBeTruthy(); expect(r.price).toBeTruthy(); expect(r.address).toBeTruthy() }
   })
 })
