@@ -45,7 +45,7 @@ export default function ListingDetail({ basePath }: { basePath: string }) {
       {kind?.fields?.filter((f) => !WAGE_KEYS.includes(f.key)).map((f) => (x.attrs[f.key] ?? '') !== '' && <p key={f.key} data-testid="detail-attr"><b>{t(f.labelKey)}</b> {f.type === 'select' ? t(`${f.labelKey}.${String(x.attrs[f.key])}`) : String(x.attrs[f.key])}</p>)}
       {x.address && <p data-testid="detail-address">📍 {x.address}</p>}
       {validCoord(x.lat, x.lng) && <>
-        <iframe data-testid="detail-map" title={x.address || x.title} src={mapEmbedUrl({ lat: x.lat as number, lng: x.lng as number })} loading="lazy" referrerPolicy="no-referrer" style={{ width: '100%', height: 200, border: 0, borderRadius: 8 }} />
+        <iframe data-testid="detail-map" title={x.address || x.title} src={mapEmbedUrl({ lat: x.lat as number, lng: x.lng as number })} loading="lazy" style={{ width: '100%', height: 200, border: 0, borderRadius: 8 }} />
         <p><a data-testid="detail-directions" href={directionsUrl({ lat: x.lat as number, lng: x.lng as number })} target="_blank" rel="noopener noreferrer">🧭 {t('geo.directions')}</a></p>
       </>}
       <p style={{ whiteSpace: 'pre-wrap' }} data-testid="detail-desc">{desc}</p>

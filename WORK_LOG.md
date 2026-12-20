@@ -1,5 +1,12 @@
 # WORK_LOG (최근 10개만, 장기 이력은 git)
 
+## 2026-12-20 상세 지도 Google 전환
+- 요청: 대표 "변경하자" — 상세 지도가 깨진 아이콘으로 나옴(대표 화면).
+- 변경: `mapEmbedUrl`을 Google 지도 끼워 넣기 주소(키 불필요, 무료)로, iframe의 no-referrer 제거.
+- 파일: src/platform/geo/geo.ts·geo.test.ts, src/platform/listings/ListingDetail.tsx
+- 검증: tsc·vitest(geo 12개)·build 통과.
+- 남은 문제: 이 주소는 Google 공식 문서 주소가 아님 — 막히면 공식 Maps Embed API(무료, 브라우저용 열쇠 필요)로 옮김.
+
 ## 2026-12-13 — 위치 기반 마무리·일자리 B03-01·02·생활 칸·오래된 PR 정리
 - 요청: 대표 — 위치 운영 검증·기반 마무리 / 체크리스트 정정 / 일자리 먼저, 생활 다음 / 오래된 PR 대체 확인 후 정리.
 - 변경: PR #98(`requestPosition` — 위치를 받아도 실패 안내가 뜨던 결함, 체크리스트 정정), #60·#61·#62(기존 초안에 master 합침·e2e 흐름 추가 뒤 병합), #26·#73 닫음, #99(#73 미반영분).

@@ -10,7 +10,7 @@ describe('geo', () => {
     const r = sortByDistance([{ id: 'far', lat: 35.18, lng: 129.07 }, { id: 'none' }, { id: 'near', lat: 37.57, lng: 126.98 }], { lat: 37.5665, lng: 126.978 })
     expect(r.map((x) => x.id)).toEqual(['near', 'far', 'none'])
   })
-  it('길찾기·지도 주소', () => { expect(directionsUrl({ lat: 1, lng: 2 })).toContain('destination=1,2'); expect(mapEmbedUrl({ lat: 10, lng: 106 })).toContain('marker=10.00000%2C106.00000') })
+  it('길찾기·지도 주소', () => { expect(directionsUrl({ lat: 1, lng: 2 })).toContain('destination=1,2'); expect(mapEmbedUrl({ lat: 10, lng: 106 })).toBe('https://maps.google.com/maps?q=10.00000,106.00000&z=16&output=embed') })
 })
 
 describe('현재 위치 요청(requestPosition)', () => {

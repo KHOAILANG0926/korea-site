@@ -23,8 +23,7 @@ export function requestPosition(geo: Pick<Geolocation, 'getCurrentPosition'> | u
 }
 /** Google 길찾기(키 불필요). */
 export const directionsUrl = (c: Coord): string => `https://www.google.com/maps/dir/?api=1&destination=${c.lat},${c.lng}`
-/** 상세 화면에 끼워 넣는 지도(OpenStreetMap 공식 임베드, 키 불필요). */
-export function mapEmbedUrl(c: Coord, span = 0.006): string {
-  const bbox = [c.lng - span, c.lat - span, c.lng + span, c.lat + span].map((n) => n.toFixed(5)).join('%2C')
-  return `https://www.openstreetmap.org/export/embed.html?bbox=${bbox}&layer=mapnik&marker=${c.lat.toFixed(5)}%2C${c.lng.toFixed(5)}`
+/** 상세 화면에 끼워 넣는 지도(Google 지도, 키 불필요 — 대표 2026-12-20 OpenStreetMap에서 변경). */
+export function mapEmbedUrl(c: Coord, zoom = 16): string {
+  return `https://maps.google.com/maps?q=${c.lat.toFixed(5)},${c.lng.toFixed(5)}&z=${zoom}&output=embed`
 }
