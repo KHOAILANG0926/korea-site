@@ -4,6 +4,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { CITY_SIZE, CHUNK, chunkAt, chunkSpaces, type Space } from './city'
 import { random, surface, shadowTexture } from './materials'
+import { streetscape } from './streetscape'
 export type Zone={x0:number;x1:number;z0:number;z1:number}
 export type Portal={id:string;name:string;address:string;x:number;z:number;space?:Space}
 export type Decor='warm'|'green'|'minimal'
@@ -18,8 +19,9 @@ export function move(x:number,z:number,dx:number,dz:number,obstacles:Zone[],boun
 }
 type TreePart={geometry:T.BufferGeometry;material:T.Material}
 let treePromise:Promise<TreePart[]>|undefined
-let photos:Record<string,T.Texture>={}
-export function loadTree(){return treePromise??=(async()=>{const l=new GLTFLoader();l.setMeshoptDecoder(MeshoptDecoder);const texLoader=new T.TextureLoader();const [gltf,maps]=await Promise.all([l.loadAsync('/design/plaza/tree.glb'),Promise.all(['plaster','plaster-normal','paving','paving-normal'].map(k=>texLoader.loadAsync('/design/plaza/'+k+'.webp')))]);['plaster','plaster-normal','paving','paving-normal'].forEach((k,i)=>{const tex=maps[i];tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.anisotropy=4;if(!k.endsWith('normal'))tex.colorSpace=T.SRGBColorSpace;photos[k]=tex});gltf.scene.updateMatrixWorld(true);const parts:TreePart[]=[];gltf.scene.traverse(o=>{if(o instanceof T.Mesh){const geometry=o.geometry.clone();for(const key of ["position","normal"]){const a=geometry.getAttribute(key);if(a){const xyz=new Float32Array(a.count*3);for(let i=0;i<a.count;i++){xyz[i*3]=a.getX(i);xyz[i*3+1]=a.getY(i);xyz[i*3+2]=a.getZ(i)}geometry.setAttribute(key,new T.BufferAttribute(xyz,3))}}geometry.applyMatrix4(o.matrixWorld);const material=o.material as T.MeshStandardMaterial;material.side=T.DoubleSide;parts.push({geometry,material})}});return parts})().catch(e=>{treePromise=undefined;throw e})}
+const photos:Record<string,T.Texture>={}
+const photoKeys=['plaster','plaster-normal','paving','paving-normal','paving-rough','wood','wood-normal','wood-rough','brick','brick-normal','brick-rough']
+export function loadTree(){return treePromise??=(async()=>{const l=new GLTFLoader();l.setMeshoptDecoder(MeshoptDecoder);const texLoader=new T.TextureLoader();const [gltf,maps]=await Promise.all([l.loadAsync('/design/plaza/tree.glb'),Promise.all(photoKeys.map(k=>texLoader.loadAsync('/design/plaza/'+k+'.webp')))]);photoKeys.forEach((k,i)=>{const tex=maps[i];tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.anisotropy=4;if(!k.endsWith('normal')&&!k.endsWith('rough'))tex.colorSpace=T.SRGBColorSpace;photos[k]=tex});gltf.scene.updateMatrixWorld(true);const parts:TreePart[]=[];gltf.scene.traverse(o=>{if(o instanceof T.Mesh){const geometry=o.geometry.clone();for(const key of ["position","normal"]){const a=geometry.getAttribute(key);if(a){const xyz=new Float32Array(a.count*3);for(let i=0;i<a.count;i++){xyz[i*3]=a.getX(i);xyz[i*3+1]=a.getY(i);xyz[i*3+2]=a.getZ(i)}geometry.setAttribute(key,new T.BufferAttribute(xyz,3))}}geometry.applyMatrix4(o.matrixWorld);const material=o.material as T.MeshStandardMaterial;material.side=T.DoubleSide;parts.push({geometry,material})}});return parts})().catch(e=>{treePromise=undefined;throw e})}
 const boxGeom=new T.BoxGeometry(1,1,1),rounded=new RoundedBoxGeometry(1,1,1,1,.09),cylGeom=new T.CylinderGeometry(1,1,1,16),sphere=new T.SphereGeometry(1,12,8),cone=new T.ConeGeometry(1,1,20)
 const dummy=new T.Object3D()
 type Batch={m:T.Material;g:T.BufferGeometry;transforms:T.Matrix4[];shadows:boolean}
@@ -45,24 +47,31 @@ function createSky(){
  const sky=new T.Mesh(geometry,material);return sky
 }
 export function makeWorld(interior:Space|null,treeParts:TreePart[],decor:Decor='warm',overrides:Record<string,string>={}):World{
- const scene=new T.Scene();scene.fog=new T.FogExp2(0xd1e1e8,.007)
+ const scene=new T.Scene();scene.fog=new T.FogExp2(0xcbd4cf,.006)
+ // A soft hemispherical reflection field supports moist stone, glass and painted metal.
+ const envCanvas=document.createElement('canvas');envCanvas.width=256;envCanvas.height=128
+ const ec=envCanvas.getContext('2d')!,eg=ec.createLinearGradient(0,0,0,128)
+ eg.addColorStop(0,'#90abb3');eg.addColorStop(.45,'#dfdace');eg.addColorStop(.55,'#8f8b72');eg.addColorStop(1,'#3b3c32');ec.fillStyle=eg;ec.fillRect(0,0,256,128)
+ const environment=new T.CanvasTexture(envCanvas);environment.colorSpace=T.SRGBColorSpace;environment.mapping=T.EquirectangularReflectionMapping;scene.environment=environment;scene.environmentIntensity=.4
  const sky=createSky();if(!interior)scene.add(sky)
  const hemi=new T.HemisphereLight(0xfff2d6,0x9ca8a5,2.0),sun=new T.DirectionalLight(0xffdfac,3.0);scene.add(hemi,sun,sun.target)
- sun.position.set(-28,42,24);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-35,right:35,top:35,bottom:-35,near:1,far:110});sun.shadow.normalBias=.04;sun.shadow.bias=-.00015
- const plaster={map:photos.plaster,normalMap:photos['plaster-normal'],normalScale:new T.Vector2(.5,.5)},paving={map:photos.paving,normalMap:photos['paving-normal'],normalScale:new T.Vector2(.75,.75)},wood=surface('wood'),roofTex=surface('roof'),grassTex=surface('grass')
+ sun.position.set(-28,42,24);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);sun.shadow.radius=3;Object.assign(sun.shadow.camera,{left:-35,right:35,top:35,bottom:-35,near:1,far:110});sun.shadow.normalBias=.04;sun.shadow.bias=-.00015
+ const plaster={map:photos.plaster,normalMap:photos['plaster-normal'],normalScale:new T.Vector2(.5,.5)},paving={map:photos.paving,normalMap:photos['paving-normal'],normalScale:new T.Vector2(.9,.9),roughnessMap:photos['paving-rough']},wood={map:photos.wood,normalMap:photos['wood-normal'],normalScale:new T.Vector2(.65,-.65),roughnessMap:photos['wood-rough']},roofTex=surface('roof'),grassTex=surface('grass')
  const materials:T.Material[]=[]
  const M=(color:number,roughness=.85,maps:object={})=>{const m=new T.MeshStandardMaterial({color,roughness,...maps});materials.push(m);return m}
- const cream=M(0xffe7c9,.85,plaster),trim=M(0xf8ead4,.82,plaster),stone=M(0xffffff,.95,paving),woodMat=M(0xc7a477,.7,wood),dark=M(0x3f3630,.8,wood),metal=M(0x4f5350,.6),grass=M(0xffffff,.98,grassTex),glass=M(0x314b56,.26),warm=M(0xffc67a,.6,{emissive:0xdf8b35,emissiveIntensity:.9}),linen=M(0xf4e3c6),green=M(0x66826d),leaf=M(0x64883d),flower=[M(0xd77480),M(0xefb346),M(0x9a82c7),M(0xffe5c6)]
+ const cream=M(0xffe7c9,.85,plaster),trim=M(0xf8ead4,.82,plaster),stone=M(0xf4f0e7,.78,paving),woodMat=M(0xd6b58f,.75,wood),dark=M(0x3f3630,.8,wood),metal=M(0x4f5350,.6),grass=M(0xffffff,.98,grassTex),glass=M(0x314b56,.26),warm=M(0xffc67a,.6,{emissive:0xdf8b35,emissiveIntensity:.9}),linen=M(0xf4e3c6),green=M(0x66826d),leaf=M(0x64883d),flower=[M(0xd77480),M(0xefb346),M(0x9a82c7),M(0xffe5c6)]
+ const brick=M(0xd6c1ac,.85,{map:photos.brick,normalMap:photos['brick-normal'],normalScale:new T.Vector2(.65,-.65),roughnessMap:photos['brick-rough']})
  const waterMat=M(0x6c9ca9,.29,{metalness:.23});const windowCanvas=document.createElement('canvas');windowCanvas.width=256;windowCanvas.height=256;const wg=windowCanvas.getContext('2d')!;const wgGrad=wg.createLinearGradient(0,0,0,256);wgGrad.addColorStop(0,'#514537');wgGrad.addColorStop(.35,'#b57d46');wgGrad.addColorStop(.72,'#d9ad75');wgGrad.addColorStop(1,'#6a4a29');wg.fillStyle=wgGrad;wg.fillRect(0,0,256,256);for(let row=0;row<3;row++){wg.fillStyle='#604525';wg.fillRect(5,70+row*60,246,9);for(let col=0;col<9;col++){const xx=12+col*26,yy=45+row*60;wg.fillStyle=['#b98747','#d5b87a','#b47243','#c6a864'][col%4];wg.beginPath();wg.ellipse(xx,yy+12,11,13,0,0,Math.PI*2);wg.fill()}}wg.fillStyle='#c3d7d919';wg.beginPath();wg.moveTo(22,0);wg.lineTo(90,0);wg.lineTo(180,256);wg.lineTo(112,256);wg.fill();const windowMap=new T.CanvasTexture(windowCanvas);windowMap.colorSpace=T.SRGBColorSpace;const windowMat=M(0xffffff,.49,{map:windowMap,emissive:0x8b582b,emissiveIntensity:.4});const shadowMap=shadowTexture(),shadowMat=new T.MeshBasicMaterial({map:shadowMap,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1});materials.push(shadowMat)
  const gable=new T.Shape();gable.moveTo(-.5,0);gable.lineTo(0,1);gable.lineTo(.5,0);gable.closePath();const gableGeom=new T.ShapeGeometry(gable);const shadowGeom=new T.PlaneGeometry(1,1),signGeom=new T.PlaneGeometry(1,1),colorCache=new Map<string,T.MeshStandardMaterial>(),nameCache=new Map<string,T.MeshBasicMaterial>()
  const tint=(color:number,kind:'wall'|'roof')=>{let m=colorCache.get(kind+color);if(!m){m=M(color,.8,kind==='wall'?plaster:roofTex);colorCache.set(kind+color,m)}return m}
  const names=(name:string)=>{let m=nameCache.get(name);if(!m){m=sign(name,'#36574a');nameCache.set(name,m);materials.push(m)}return m}
- type Piece={group:T.Group;obstacles:Zone[];doors:Portal[]}
+ type Piece={group:T.Group;obstacles:Zone[];doors:Portal[];dispose?:()=>void}
  const chunks=new Map<string,Piece>();const obstacles:Zone[]=[],doors:Portal[]=[]
  const bounds=interior?{x0:-6.3,x1:6.3,z0:-5.75,z1:5.75}:{x0:-CITY_SIZE/2,x1:CITY_SIZE/2,z0:-CITY_SIZE/2,z1:CITY_SIZE/2}
  const ground=new T.Mesh(new T.PlaneGeometry(CITY_SIZE,CITY_SIZE),stone);ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;scene.add(ground);const uv=ground.geometry.attributes.uv;for(let k=0;k<uv.count;k++)uv.setXY(k,uv.getX(k)*125,uv.getY(k)*125)
  function piece(i:number,j:number):Piece{
   const group=new T.Group(),b=builder(group),obs:Zone[]=[],ps:Portal[]=[],r=random((i+20)*499+j+20)
+  let detail:ReturnType<typeof streetscape>|undefined
   const X=i*CHUNK,Z=j*CHUNK
   function collision(x:number,z:number,w:number,d:number){obs.push({x0:x-w/2,x1:x+w/2,z0:z-d/2,z1:z+d/2})}
   function shade(x:number,z:number,w:number,d:number){b.add(shadowGeom,shadowMat,x,.025,z,w,d,1,-Math.PI/2,0,0,false)}
@@ -108,6 +117,7 @@ export function makeWorld(interior:Space|null,treeParts:TreePart[],decor:Decor='
    }else{for(const side of [-1,1]){const xx=x+side*w*.27;b.round(trim,xx,1.7,fz,1.4,1.6,.16);b.box(warm,xx,1.69,fz+front*.11,1.14,1.34,.06);b.box(woodMat,xx,1.69,fz+front*.16,.065,1.34,.05)}}
    b.round(dark,x,1.25,fz,1.30,2.50,.19);b.box(glass,x,1.41,fz+front*.13,1.0,1.88,.07);b.box(woodMat,x,1.10,fz+front*.18,1.0,.08,.07);b.add(sphere,metal,x+.43,1.04,fz+front*.22,.06,.045,.05)
    b.box(trim,x,.055,fz+front*.47,1.75,.11,.65)
+   b.box(woodMat,x,3.48,fz+front*.11,4.0,.84,.14)
    b.add(signGeom,names(s.name),x,3.48,fz+front*.16,3.8,.7,1,0,front===1?0:Math.PI,0,false)
    for(const side of [-1,1]){b.box(metal,x+side*1.24,2.34,fz+front*.24,.12,.19,.18);b.round(warm,x+side*1.24,2.12,fz+front*.29,.17,.24,.17)}
    ps.push({id:s.id,name:s.name,address:s.address,x,z:fz+front*1.2,space:s})
@@ -124,6 +134,7 @@ export function makeWorld(interior:Space|null,treeParts:TreePart[],decor:Decor='
    }else{
     for(const s of chunkSpaces(i,j))building({...s,name:overrides[s.id]?.trim()||s.name})
     if(i===0&&j===0){
+     detail=streetscape({wood:woodMat,brick,trim,metal,glass,glow:warm,paint:green,foliage:leaf});group.add(detail.group);obs.push(...detail.obstacles)
      b.cyl(trim,0,.045,-2,5.4,.1);b.cyl(grass,0,.085,-2,4.98,.11);tree(0,-2,1.46)
      for(const [x,z,yaw] of [[0,2.3,0],[0,-6.3,0],[-4.3,-2,Math.PI/2],[4.3,-2,Math.PI/2]])bench(x,z,yaw)
      for(const [x,z] of [[-10,5.5],[-9.2,9],[10,1],[9.5,8],[-8,-14],[8,-14]]){if(z>0)seating(x,z);else planter(x,z)}
@@ -156,7 +167,7 @@ export function makeWorld(interior:Space|null,treeParts:TreePart[],decor:Decor='
    }
    ps.push({id:'0',name:'광장으로',address:'0',x:0,z:4.9})
   }
-  b.finish();scene.add(group);return {group,obstacles:obs,doors:ps}
+  b.finish();scene.add(group);return {group,obstacles:obs,doors:ps,dispose:detail?.dispose}
  }
  if(interior){const p=piece(0,0);chunks.set('0,0',p);obstacles.push(...p.obstacles);doors.push(...p.doors);ground.visible=false;scene.background=new T.Color(0xd6c2a4);const ambient=new T.AmbientLight(0xffdfba,1.4);scene.add(ambient);sun.castShadow=false}
  let activeKey=''
@@ -164,7 +175,7 @@ export function makeWorld(interior:Space|null,treeParts:TreePart[],decor:Decor='
   if(interior)return false
   const [i,j]=chunkAt(x,z),key=i+','+j;if(key===activeKey)return false;activeKey=key
   const wanted=new Set<string>();for(let a=i-1;a<=i+1;a++)for(let b=j-1;b<=j+1;b++)if(Math.abs(a)<=5&&Math.abs(b)<=5){const k=a+','+b;wanted.add(k);if(!chunks.has(k))chunks.set(k,piece(a,b))}
-  for(const [k,p] of chunks)if(!wanted.has(k)){p.group.traverse(o=>{if(o instanceof T.InstancedMesh)o.dispose()});scene.remove(p.group);chunks.delete(k)}
+  for(const [k,p] of chunks)if(!wanted.has(k)){p.group.traverse(o=>{if(o instanceof T.InstancedMesh)o.dispose()});scene.remove(p.group);p.dispose?.();chunks.delete(k)}
   obstacles.length=doors.length=0;for(const p of chunks.values()){obstacles.push(...p.obstacles);doors.push(...p.doors)}
   sky.position.set(x,0,z);sun.target.position.set(x,0,z);sun.position.set(x-28,42,z+24);sun.target.updateMatrixWorld();return true
  }
@@ -175,6 +186,10 @@ export function makeWorld(interior:Space|null,treeParts:TreePart[],decor:Decor='
   b.add(sphere,hill,85,-1,-203,40,27,35);b.cyl(white,85,36,-203,.75,23);b.cyl(metal,85,47.6,-203,2.8,1.6);b.cyl(white,85,51.7,-203,.24,7)
   b.finish();scene.add(landmarks);update(0,13)
  }
- function weather(c:Condition,night:boolean){if(interior)return;const overcast=c==='rain'||c==='snow'||c==='cloudy';sky.material.uniforms.night.value=night?1:0;sky.material.uniforms.cloud.value=overcast?1:0;hemi.intensity=night?.62:overcast?1.75:2;sun.intensity=night?.18:overcast?.88:3;sun.color.set(night?0xa9c2ed:overcast?0xdce1df:0xffdfac);(scene.fog as T.FogExp2).color.set(night?0x27384e:overcast?0xaebcc1:0xd1e1e8);(scene.fog as T.FogExp2).density=overcast?.013:.007;stone.roughness=c==='rain'?.43:.95;warm.emissiveIntensity=night?2.2:.9}
- return {scene,obstacles,bounds,doors,spawn:interior?[0,4]:[0,13],update,weather,dispose:()=>{scene.traverse(o=>{if(o instanceof T.InstancedMesh)o.dispose()});ground.geometry.dispose();sky.geometry.dispose();sky.material.dispose();shadowGeom.dispose();signGeom.dispose();gableGeom.dispose();for(const m of materials){if(m instanceof T.MeshBasicMaterial&&m.map)m.map.dispose();m.dispose()}for(const s of [wood,roofTex,grassTex]){s.map.dispose();s.bumpMap.dispose()}windowMap.dispose();sun.shadow.dispose();scene.clear()}}
+ const accents:T.PointLight[]=[]
+ if(!interior)for(const [x,y,z,power] of [[-14,2.8,-12,14],[-15,2.8,0,16],[6,3.2,7,13]]){
+  const light=new T.PointLight(0xffbd77,power,8,2);light.position.set(x,y,z);scene.add(light);accents.push(light)
+ }
+ function weather(c:Condition,night:boolean){if(interior)return;const overcast=c==='rain'||c==='snow'||c==='cloudy';sky.material.uniforms.night.value=night?1:0;sky.material.uniforms.cloud.value=overcast?1:0;hemi.intensity=night?.62:overcast?1.75:2;sun.intensity=night?.18:overcast?.88:3;sun.color.set(night?0xa9c2ed:overcast?0xdce1df:0xffdfac);(scene.fog as T.FogExp2).color.set(night?0x27384e:overcast?0xaebcc1:0xd1e1e8);(scene.fog as T.FogExp2).density=overcast?.013:.007;stone.roughness=c==='rain'?.35:.78;warm.emissiveIntensity=night?1.9:.65;accents.forEach((l,i)=>{l.intensity=(night?22:overcast?15:9)+(i===1?3:0)})}
+ return {scene,obstacles,bounds,doors,spawn:interior?[0,4]:[0,13],update,weather,dispose:()=>{scene.traverse(o=>{if(o instanceof T.InstancedMesh)o.dispose()});for(const p of chunks.values())p.dispose?.();environment.dispose();ground.geometry.dispose();sky.geometry.dispose();sky.material.dispose();shadowGeom.dispose();signGeom.dispose();gableGeom.dispose();for(const m of materials){if(m instanceof T.MeshBasicMaterial&&m.map)m.map.dispose();m.dispose()}for(const s of [roofTex,grassTex]){s.map.dispose();s.bumpMap.dispose()}windowMap.dispose();sun.shadow.dispose();scene.clear()}}
 }

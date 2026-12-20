@@ -41,27 +41,32 @@ def branch(base, angle, length, dz, radius):
     return [base,base+d*length*.3+Vector((0,0,dz*.24)),base+d*length*.7+Vector((0,0,dz*.69)),base+d*length+Vector((0,0,dz))]
 trunk=[Vector(p) for p in [(0,0,0),(.02,0,.7),(-.04,.03,1.6),(.03,0,2.4),(.10,-.03,3.15),(.06,0,3.8)]]
 tube(trunk,[.26,.20,.15,.12,.075,.025],12)
+# Flared, individually tapered roots anchor the trunk in the planting bed.
+for i in range(7):
+    a=i*math.tau/7+.17
+    root=[Vector((math.cos(a)*.72,math.sin(a)*.72,.02)),Vector((math.cos(a)*.37,math.sin(a)*.37,.11)),Vector((0,0,.52))]
+    tube(root,[.025,.075,.145],8)
 clusters=[]
 for i in range(12):
     a=i*2.399963; h=1.9+(i%5)*.32; base=Vector((0,0,h))
-    path=branch(base,a,R.uniform(.9,1.65),R.uniform(.9,1.55),.1)
+    path=branch(base,a,R.uniform(1.15,1.95),R.uniform(.9,1.55),.1)
     tube(path,[.095,.063,.036,.009],8)
     for j in range(3):
         b=path[1+j%2]; p=branch(b,a+R.uniform(-1.1,1.1),R.uniform(.57,1.1),R.uniform(.45,.95),.03)
         tube(p,[.035,.022,.012,.004],6)
-        clusters.append((p[-1],R.uniform(.42,.68)))
-    clusters.append((path[-1],.55))
+        clusters.append((p[-1],R.uniform(.48,.78)))
+    clusters.append((path[-1],.66))
 clusters.append((Vector((.1,0,4.15)),.75))
-for i in range(12):
+for i in range(7):
     a=i*2.399963
     clusters.append((Vector((math.cos(a)*.78,math.sin(a)*.78,3.7+R.uniform(-.25,.42))),.61))
 for center, spread in clusters:
-    for i in range(48):
+    for i in range(55):
         a=R.uniform(0,math.tau); z=R.uniform(-1,1); r=R.uniform(.25,1)**.33*spread; radial=math.sqrt(1-z*z)
         offset=Vector((math.cos(a)*radial,math.sin(a)*radial,z))*r
         p=center+offset
         normal=Vector((R.uniform(-1,1),R.uniform(-1,1),R.uniform(.15,1)))
-        leaf(p,normal,R.uniform(.19,.32),R.uniform(.10,.18),.68+.28*(z+1)/2+.13*max(0,p.z-3.3))
+        leaf(p,normal,R.uniform(.16,.28),R.uniform(.08,.15),.68+.28*(z+1)/2+.13*max(0,p.z-3.3))
 me=bpy.data.meshes.new('Canopy');me.from_pydata(verts,[],faces);me.update()
 obj=bpy.data.objects.new('Plaza broadleaf',me);bpy.context.collection.objects.link(obj)
 for name in ['Bark','Leaves']:

@@ -1,5 +1,13 @@
 # WORK_LOG (최근 10개만, 장기 이력은 git)
 
+## 광장 v2 시각 개선 — 2026-12-20
+- 요청: 중앙광장 + 연결 골목 한 구역의 그래픽·재질·조명·생활 소품만 개선, 백엔드 작업 금지.
+- 변경: 기존 도시 배치·조작을 유지하며 가까이 보는 외벽/창호/배관과 소품을 추가. CC0 목재·벽돌/반사 지도, 따뜻한 보조 조명, 나무 뿌리·수형 및 압축 모델.
+- 파일: `src/blocks/plaza/demo/{world,streetscape}.ts`, `scripts/plaza-assets/tree.py`, `public/design/plaza/` 및 인계 기록.
+- 검증 [직접 확인]: 타입·빌드·경계 통과, 기존 전체 단위 시험 518개 통과. Chromium 소프트웨어 렌더링 PC 960×640/모바일 390×844, 맑음/흐림/비·밤 렌더 및 구역 왕복에서 페이지 오류 0·자원 증가 없음. 실기기 성능/영상 대조는 미확인. 운영·DB 작업 없음.
+- 상태: `codex/plaza-city-v2` 전용, master 미반영. 참고 영상 접속 실패는 기존과 같으며 영상 검토 완료로 표시하지 않음.
+
+
 ## 2026-12-20 — 광장 3D 기술 데모 1차
 - 요청: 기존 한국 미니어처 도시 기준, 실제 1인칭 이동·충돌·출입 검증부터. 주소 검색/권한/실시간 접속자/거래 제외.
 - 변경: `src/blocks/plaza/demo/`, `src/main.tsx`, Three.js 의존성. 나무·광장·저층 건물·강/다리·타워 실루엣을 절차적으로 구성. 2개 고정 출입구, PC/터치, FPS/첫 렌더/드로콜 HUD, dpr 1.5 제한·절전·인스턴싱.
@@ -70,10 +78,3 @@
 - 지운 것/합친 것: 배포 호출 한 줄을 같은 반복문으로 합침.
 - 검증: 단위 시험(경로 목록을 워크플로 paths와 대조)·실행 시험(가짜 GitHub API로 병합 → 호출 기록) 추가, vitest 288·typecheck·build 통과. PR #56은 수동 실행으로 적용 완료(48960072462).
 - 남은 문제: 없음(병합 뒤 다음 migration PR에서 실제 동작 확인).
-
-## 2026-12-12 — 첫 관리자 지정 migration (그룹 #41)
-- 요청: 대표가 지정한 계정(Google 로그인) 프로필을 관리자로 올리는 PR.
-- 변경: `20261216000000_first_admin.sql`(그 프로필 1개만 role=admin + admin_actions 기록 1줄, 프로필 없으면 전체 취소), 운영 확인 SQL에 '관리자 1명 이상' 추가, PGlite 시험 추가.
-- 지운 것/합친 것: 새 운영 확인 파일을 만들지 않고 `member_admin_production_check.sql`·`member_admin.pglite.test.mjs`에 합침.
-- 검증: typecheck·경계·vitest 283·test:db·build 통과(로컬). 운영 적용은 병합 뒤 migrations-apply.
-- 남은 문제: 병합 뒤 ingest-setup(owner_id)·실제 공고 1건 등록 검증.
