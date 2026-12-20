@@ -4,17 +4,8 @@
 import { readFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 
-export const CHECK_BATCH = 200 // 입구 한 번에 묻는 번호 수(입구 상한과 같음)
-
-/** 번호 목록 → 이미 등록된 번호를 뺀 목록(순서 유지). ask(묶음) → 그 묶음 중 등록된 번호 배열 */
-export async function unknownIds(ids, ask, n = Infinity) {
-  const out = []; let known = 0
-  for (let i = 0; i < ids.length && out.length < n; i += CHECK_BATCH) {
-    const part = ids.slice(i, i + CHECK_BATCH); const have = new Set(await ask(part)); known += have.size
-    for (const id of part) if (!have.has(id) && out.length < n) out.push(id)
-  }
-  return { ids: out, known }
-}
+import { unknownIds } from '../../supabase/functions/_shared/work24.js'
+export { CHECK_BATCH, unknownIds } from '../../supabase/functions/_shared/work24.js'
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const token = process.env.INGEST_TOKEN; const n = Number(process.argv[2]) || Infinity; const base = process.argv[3] ?? 'https://korea-site-psi.vercel.app'

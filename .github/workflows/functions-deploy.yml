@@ -1,0 +1,42 @@
+# Supabase Edge Function 배포(고용24 정기 수집 work24-tick) + 함수 비밀값 INGEST_TOKEN(대표 2026-12-18 — 수집을 GitHub Actions에서 Supabase 제공량 안으로).
+# master에 함수 코드가 바뀌었을 때만(또는 수동) 돈다 — 한 번 1~2분. 수집 자체는 Supabase 예약(pg_cron)이 돌리고 GitHub 분을 쓰지 않는다.
+# 열쇠: SUPABASE_ACCESS_TOKEN(migrations-apply와 같은 Secret)·VERCEL_TOKEN(ingest-send와 같은 방법으로 INGEST_TOKEN 값을 다시 만듦 — scripts/ops/ingest-token.mjs). 값은 출력하지 않는다.
+name: functions-deploy
+on:
+  push:
+    branches: [master]
+    paths: ['supabase/functions/**', '.github/workflows/functions-deploy.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: functions-deploy
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SUPABASE_PROJECT_REF: wuorkrreiryqrfhajgwz
+      SUPABASE_CLI: supabase@3.7.0   # 버전 고정(공급망) — 올릴 때는 이 줄만 바꾼다
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 함수 비밀값 INGEST_TOKEN(수동 수집기와 같은 값 — 출력하지 않음, 임시 파일은 바로 지움)
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          set -euo pipefail
+          [ -n "$SUPABASE_ACCESS_TOKEN" ] && [ -n "$VERCEL_TOKEN" ] || { echo "::error::SUPABASE_ACCESS_TOKEN·VERCEL_TOKEN Secret 필요"; exit 1; }
+          k=$(node scripts/ops/ingest-token.mjs); echo "::add-mask::$k"
+          umask 077; f="$RUNNER_TEMP/fn.env"; printf 'INGEST_TOKEN=%s\n' "$k" > "$f"
+          npx --yes "$SUPABASE_CLI" secrets set --env-file "$f" --project-ref "$SUPABASE_PROJECT_REF" > /dev/null; rm -f "$f"
+          echo "함수 비밀값 INGEST_TOKEN 넣음(값 출력 없음)"
+      - name: 함수 배포(JWT 대신 DB 금고 열쇠로 부르는 쪽 확인 — supabase/functions/work24-tick/index.ts)
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: npx --yes "$SUPABASE_CLI" functions deploy work24-tick --project-ref "$SUPABASE_PROJECT_REF" --no-verify-jwt --use-api
