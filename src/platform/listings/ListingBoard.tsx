@@ -35,7 +35,7 @@ export default function ListingBoard({ kinds, basePath, titleKey, variant }: { k
   const loadMore = () => { const page = extra.page + 1; repo.listings({ kinds: kind ? [kind] : kinds, query: q, city: city || undefined, page }).then((rows) => setMore({ key: qkey, page, rows: [...extra.rows, ...rows], done: rows.length < LISTING_PAGE }), (e) => setMsg(t(errorKey(e)))) }
   const cities = [...new Set([...KR_REGIONS, ...all.map((l) => l.city).filter(Boolean)])]
   // 숫자 칸(급여 등)은 고르는 칸으로 거르지 않는다. 선택 칸은 화면 글자로 보인다.
-  const fields = (kinds.length === 1 ? (kindOf(kinds[0])?.fields ?? []) : []).filter((f) => f.type !== 'number')
+  const fields = (kinds.length === 1 ? (kindOf(kinds[0])?.fields ?? []) : []).filter((f) => f.type !== 'number' && f.key !== 'employ') // 근무 형태는 위 탭(전체/알바)이 거른다
   const optLabel = (f: (typeof fields)[number], o: string) => (f.type === 'select' ? t(`${f.labelKey}.${o}`) : o)
   const rates = useRates()
   const optsOf = (key: string) => [...new Set(all.map((l) => String(l.attrs[key] ?? '')).filter(Boolean))]
@@ -89,7 +89,7 @@ export default function ListingBoard({ kinds, basePath, titleKey, variant }: { k
             <b className="jb-title">{l.title}</b>
             {isPartTime(l) && <span className="elig"><span className="elig-tag jb-part" data-testid="listing-part">{t('jobd.part')}</span></span>}
             <EligTags l={l} testid="listing-elig" />
-            <span className="jb-loc" data-testid="listing-cond">{[krText(l.city, language), l.km !== null ? distanceLabel(l.km) : '', krText(workDays(l.desc), language), workTime(l.desc)].filter(Boolean).join(' · ')}</span>
+            <span className="jb-loc" data-testid="listing-cond">{[krText(l.city, language), l.km !== null ? distanceLabel(l.km) : '', krText(workDays(l.desc), language), String(l.attrs.hours ?? '') || workTime(l.desc)].filter(Boolean).join(' · ')}</span>
             <em className="jb-pay"><WageText l={l} rates={rates} fallback={l.price} text={kindOf(l.kind)?.fields?.some((f) => f.key === 'wage') ? l.price : undefined} /></em>
             <small className="jb-ago">{ago(l.createdAt, language)}</small>
           </Link>

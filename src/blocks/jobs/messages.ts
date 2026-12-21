@@ -9,6 +9,7 @@ export const messages: BlockMessages = {
     'jobs.visa': '비자(체류 자격)',
     'jobs.korean': '한국어 수준',
     'jobs.dorm': '기숙사',
+    'jobs.employ': '근무 형태', 'jobs.employ.part': '알바·시간제', 'jobs.employ.full': '전일 근무',
     'jobs.hours': '근무 시간',
   },
   vi: {
@@ -19,6 +20,7 @@ export const messages: BlockMessages = {
     'jobs.visa': 'Visa (tư cách lưu trú)',
     'jobs.korean': 'Trình độ tiếng Hàn',
     'jobs.dorm': 'Ký túc xá',
+    'jobs.employ': 'Hình thức làm việc', 'jobs.employ.part': 'Làm thêm', 'jobs.employ.full': 'Toàn thời gian',
     'jobs.hours': 'Giờ làm việc',
   },
   en: {
@@ -29,6 +31,7 @@ export const messages: BlockMessages = {
     'jobs.visa': 'Visa (residence status)',
     'jobs.korean': 'Korean level',
     'jobs.dorm': 'Dormitory',
+    'jobs.employ': 'Work type', 'jobs.employ.part': 'Part-time', 'jobs.employ.full': 'Full-time',
     'jobs.hours': 'Working hours',
   },
 }

@@ -248,7 +248,7 @@ label { display:block; margin:8px 0; font-size:14px } label input,label select {
 .jd-head h2 { margin:0; font-size:20px; line-height:1.35 } .jd-co { margin:0; color:var(--muted); font-size:14px }
 .jd-pay { margin:2px 0 0; color:#d84315; font-size:18px } .jd-pay small { color:var(--muted); font-weight:400; font-size:12px }
 .jd-sum { list-style:none; padding:0; margin:8px 0 0; display:grid; grid-template-columns:1fr 1fr; gap:8px }
-.jd-sum li { display:grid; align-content:center; padding:10px; border-radius:10px; background:#f8f6f0 } .jd-sum i { grid-row:span 2; font-style:normal; font-size:20px } .jd-sum small { color:var(--muted); font-size:12px } .jd-sum b { font-size:14px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.jd-sum li { display:grid; align-content:center; padding:10px; border-radius:10px; background:#f8f6f0 } .jd-sum i { grid-row:span 2; font-style:normal; font-size:20px } .jd-sum small { color:var(--muted); font-size:12px } .jd-sum b { font-size:14px; line-height:1.35; overflow-wrap:anywhere }
 .jd-tabs { position:sticky; top:45px; z-index:4; display:grid; grid-template-columns:repeat(4,1fr); margin:14px -14px 0; background:var(--bg); border-bottom:1px solid var(--line) }
 .jd-tabs button { background:none; color:var(--ink); border:0; border-radius:0; padding:12px 0; font-size:14px; font-weight:600 } .jd-tabs button:hover { color:var(--primary) }
 .jd-h { font-size:17px; margin:22px 2px 8px; scroll-margin-top:100px; padding-left:10px; border-left:4px solid var(--primary); line-height:1.2 }
@@ -280,3 +280,8 @@ label { display:block; margin:8px 0; font-size:14px } label input,label select {
 /* 상세: 작성자용 모집 마감 관리 상자(모집조건 칸과 분리) — 대표 2026-12-20 */
 .jd-manage { margin:16px 0 0; padding:12px 14px } .jd-manage h4 { margin:0 0 8px; font-size:15px }
 .jd-manage p { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:0 } .jd-manage p > span { flex-basis:100% }
+/* 일자리 등록(묶음)·채용 관리 — 2026-12-21 */
+.pf-group { border:0; border-top:1px solid var(--line); margin:16px 0 0; padding:10px 0 0; min-width:0 } .pf-group legend { float:left; width:100%; font-weight:700; font-size:16px; padding:0 0 4px } .pf-group > label:first-of-type { clear:both }
+.pf-check { display:flex; align-items:center; gap:8px } .pf-check input[type=checkbox] { display:inline-block; width:18px; height:18px; margin:0 } .pf-submit { display:block; width:100%; margin-top:16px; padding:12px }
+@media (min-width:700px) { .pf-group { display:grid; grid-template-columns:1fr 1fr; column-gap:16px; align-items:start } .pf-group legend { grid-column:1 / -1 } .pf-group--wide { grid-template-columns:1fr } .pf-check { align-self:center; margin-top:28px } }
+.hr-card h3 a { color:var(--ink); text-decoration:none } .hr-card > p { display:flex; flex-wrap:wrap; align-items:center; gap:8px } .hr-card > p > span { flex-basis:100% }

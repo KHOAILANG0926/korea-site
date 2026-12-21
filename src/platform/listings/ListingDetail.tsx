@@ -24,7 +24,7 @@ function DetailMap({ c, title }: { c: Coord; title: string }) {
 /** 등록물 상세: 대화하기·관심·신고. 일자리·생활이 같은 화면을 쓴다. */
 export default function ListingDetail({ basePath, variant }: { basePath: string; variant?: 'job' }) {
   const { id = '' } = useParams(); const { t, language } = useI18n(); const repo = useRepo(); const nav = useNavigate(); const { me } = useSession(); const kindOf = useKindDef(); const imageOf = useListingImage(); const fav = useFavorites()
-  const [msg, setMsg] = useState(''); const rates = useRates()
+  const [msg, setMsg] = useState(''); const [applyOpen, setApplyOpen] = useState(false); const rates = useRates()
   // 목록의 '지원하기'(?apply=1)로 들어오면 지원 칸으로 내려가 바로 연다(알바몬처럼 목록에서 지원 시작).
   const [sp] = useSearchParams(); const wantApply = sp.get('apply') === '1'; const scrolled = useRef(false)
   const toApply = (el: HTMLDivElement | null) => { if (el && wantApply && !scrolled.current) { scrolled.current = true; el.scrollIntoView({ block: 'center' }) } }
@@ -62,6 +62,15 @@ export default function ListingDetail({ basePath, variant }: { basePath: string;
     const sum = [[t('jobd.pay'), kr(samePay(x.price))], [t('jobd.area'), area], [t('jobd.days'), kr(f['근무형태'] ?? '')], [t('jobs.hours'), hours.split('\n')[0]]].filter(([, v]) => v)
     // 상세요강: 위 칸에 이미 나온 줄은 빼고 담당 업무 등 나머지만
     const rest = descRest(x.desc, ['임금', '근무형태', '고용형태', '모집 직종', '사회보험', '모집 인원', '우대조건', '전형방법', '접수 마감일', ...(company ? ['회사명'] : []), ...(x.address ? ['근무지'] : []), ...(phone ? ['채용 담당자 전화번호'] : [])], showTr && tr ? tr.desc : undefined)
+    // 근무조건: 급여는 원문 글자 그대로(위 머리·요약은 화면 언어). 적힌 값이 하나도 없으면 묶음과 탭을 보이지 않는다
+    const cond = [row(t('jobd.pay'), x.price ? <>{samePay(x.price)}</> : f['임금'] ?? ''),
+      row(t('jobd.days'), f['근무형태'] ?? ''),
+      row(t('jobs.hours'), hours),
+      row(t('jobd.employ'), f['고용형태'] ?? fieldText('employ')),
+      row(t('jobd.job'), f['모집 직종'] ?? ''),
+      row(t('jobd.insurance'), f['사회보험'] ?? ''),
+      row(t('jobs.dorm'), fieldText('dorm'))].filter(Boolean)
+    const canApply = !!kind?.apply && !mine && !collected && !(x.expiresAt && x.expiresAt <= Date.now()) // 직접 등록 글만 간편 지원
     const go = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
     const contact = (
       <>
@@ -71,7 +80,8 @@ export default function ListingDetail({ basePath, variant }: { basePath: string;
         {(!mine || collected) && !kakao.openChat && kakao.id && <button className="btn jd-call" data-testid="detail-kakao-id" onClick={() => { void navigator.clipboard?.writeText(kakao.id).catch(() => undefined); setMsg(t('jobd.kakaoCopied', { id: kakao.id })) }}>{t('jobd.kakaoId')}</button>}
         {(!mine || collected) && mobile && <a className={`btn${kakao.openChat || kakao.id ? ' btn--ghost' : ' jd-call'}`} data-testid="detail-sms" href={smsLink(mobile, x.title)}>{t('jobd.sms')}</a>}
         {phone && (!mine || collected) && <a className={`btn${kakao.openChat || kakao.id || mobile ? ' btn--ghost' : ' jd-call'}`} data-testid="detail-call" href={`tel:${phone}`}>{t('jobd.call')} {phone}</a>}
-        {collected ? null : mine ? <span className="muted">{t('detail.mine')}</span> : <button className={`btn${phone ? ' btn--ghost' : ''}`} data-testid="detail-chat" onClick={() => act(() => openChat(repo, nav, x.ownerId, kind?.chatKind ?? 'trade', listingRef(x.id)))}>{t('detail.chat')}</button>}
+        {canApply && <button className="btn jd-call" data-testid="detail-apply" onClick={() => { setApplyOpen(true); go('jd-apply') }}>{t('jobd.apply')}</button>}
+        {collected ? null : mine ? <span className="muted">{t('detail.mine')}</span> : <button className={`btn${phone || canApply ? ' btn--ghost' : ''}`} data-testid="detail-chat" onClick={() => act(() => openChat(repo, nav, x.ownerId, kind?.chatKind ?? 'trade', listingRef(x.id)))}>{t('detail.chat')}</button>}
         <button className="btn btn--ghost jd-sq" data-testid="detail-fav" aria-label={t('nav.favorites')} onClick={() => act(() => fav.toggle(x.id))}>{fav.has(x.id) ? '♥' : '♡'}<span className="jd-sq-t"> {t('nav.favorites')}</span></button>
       </>
     )
@@ -88,21 +98,12 @@ export default function ListingDetail({ basePath, variant }: { basePath: string;
           <ul className="jd-sum" data-testid="detail-summary">{sum.map(([k, v]) => <li key={k}><small>{k}</small><b>{v}</b></li>)}</ul>
         </div>
         <nav className="jd-tabs" aria-label={t('jobd.desc')}>
-          {(['cond', 'recruit', 'place', 'desc'] as const).map((k) => <button type="button" key={k} onClick={() => go(`jd-${k}`)}>{t(`jobd.${k}`)}</button>)}
+          {(['cond', 'recruit', 'place', 'desc'] as const).filter((k) => k !== 'cond' || cond.length > 0).map((k) => <button type="button" key={k} onClick={() => go(`jd-${k}`)}>{t(`jobd.${k}`)}</button>)}
         </nav>
         <div className="jd-grid">
           <div className="jd-main">
-            <h3 className="jd-h" id="jd-cond">{t('jobd.cond')}</h3>
-            <dl className="jd-box jd-kv">
-              {/* 급여는 원문 글자 그대로(위 머리·요약은 화면 언어) */}
-              {row(t('jobd.pay'), x.price ? <>{samePay(x.price)}</> : f['임금'] ?? '')}
-              {row(t('jobd.days'), f['근무형태'] ?? '')}
-              {row(t('jobs.hours'), hours)}
-              {row(t('jobd.employ'), f['고용형태'] ?? '')}
-              {row(t('jobd.job'), f['모집 직종'] ?? '')}
-              {row(t('jobd.insurance'), f['사회보험'] ?? '')}
-              {row(t('jobs.dorm'), fieldText('dorm'))}
-            </dl>
+            {cond.length > 0 && <><h3 className="jd-h" id="jd-cond">{t('jobd.cond')}</h3>
+            <dl className="jd-box jd-kv">{cond}</dl></>}
             <h3 className="jd-h" id="jd-recruit">{t('jobd.recruit')}</h3>
             <dl className="jd-box jd-kv">
               {row(t('jobd.deadline'), kind?.apply ? <ExpiryLine listing={x} mine={false} testid="detail-expiry" onDone={setMsg} bare /> : '', 'detail-deadline')}
@@ -131,7 +132,7 @@ export default function ListingDetail({ basePath, variant }: { basePath: string;
                   : <p key={i} className="jd-doc-text">{b.lines.join('\n')}</p>)}
               <button className="link" data-testid="detail-translate" disabled={trBusy} onClick={() => void translate()}>{showTr ? t('listing.original') : t('listing.translate')}</button>
             </div>
-            {kind?.apply && <div id="jd-apply" ref={toApply}><ApplyBox listing={x} basePath={basePath} autoOpen={wantApply} /></div>}
+            {kind?.apply && <div id="jd-apply" ref={toApply}><ApplyBox key={String(applyOpen)} listing={x} basePath={basePath} autoOpen={wantApply || applyOpen} /></div>}
             {/* 모집 마감 관리(작성자만): 모집조건 칸 안이 아니라 따로 — 대표 2026-12-20 "구성이 뭐 이래" */}
             {mine && kind?.apply && <div className="jd-box jd-manage" data-testid="detail-manage-box"><h4>{t('jobd.manage')}</h4><ExpiryLine listing={x} mine testid="detail-manage" onDone={setMsg} /></div>}
             {!mine && <p className="jd-report"><button className="link" onClick={() => { const r = window.prompt(t('common.reportReason')); if (r) act(async () => { await repo.report('listing', x.id, r); setMsg(t('common.reported')) }) }}>{t('common.report')}</button></p>}

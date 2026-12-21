@@ -67,6 +67,7 @@ export function descBlocks(desc: string, title = ''): DescBlock[] {
  *  급여가 시급이라는 것만으로는 알바로 보지 않는다(전일제 시급 공고가 있음). */
 const PART_RE = /시간\s*\(?선택\)?\s*제|시간제|단시간|아르바이트|알바|파트\s?타임|part[- ]?time|làm\s+thêm|bán\s+thời\s+gian/i
 export function isPartTime(l: Pick<Listing, 'title' | 'desc' | 'attrs'>): boolean {
+  if (l.attrs?.employ === 'part' || l.attrs?.employ === 'full') return l.attrs.employ === 'part' // 직접 등록 글은 등록자가 고른 값
   const f = jobFacts(l.desc ?? ''); const ex = (l.attrs?.extracted ?? {}) as { job?: unknown }
   return PART_RE.test(f['고용형태'] ?? '') || PART_RE.test(`${l.title} ${typeof ex.job === 'string' ? ex.job : ''}`.normalize('NFC'))
 }
@@ -75,9 +76,14 @@ const CLOCK = '\\(?(오전|오후)?\\)?\\s*([01]?\\d|2[0-4])\\s*(?::\\s*([0-5]\\
 const CLOCK_RANGE = new RegExp(`${CLOCK}\\s*[~\\-–]\\s*${CLOCK}`)
 /** 근무시간: 원문의 '근무시간' 칸, 없으면 본문에 처음 나오는 시간 범위('13:00~16:00' '09시~18시'). 없으면 빈 글자(지어내지 않음). */
 export function workTime(desc: string): string {
-  const f = jobFacts(desc); const own = (f['근무시간'] ?? f['[근무 시간]'] ?? '').split('\n')[0]
-  const m = CLOCK_RANGE.exec(own || desc); if (!m) return own
-  if (own && m[0].trim() !== own.trim()) return own // 칸에 시간 말고 다른 글자도 있으면 그대로
+  const f = jobFacts(desc); const lines = (f['근무시간'] ?? f['[근무 시간]'] ?? '').split('\n').map((x) => x.trim()).filter(Boolean)
+  if (!lines.length) { const m = CLOCK_RANGE.exec(desc); return m ? clockText(m) : '' }
+  // 칸의 첫 줄에 시간 말고 다른 글자도 있으면 그대로. 2교대처럼 시간만 적힌 줄이 이어지면 모두 보인다
+  const only = (x: string) => { const m = CLOCK_RANGE.exec(x); return m && m[0].trim() === x ? clockText(m) : '' }
+  if (!only(lines[0])) return lines[0]
+  const end = lines.findIndex((x) => !only(x)); return lines.slice(0, end < 0 ? undefined : end).map(only).join(', ')
+}
+function clockText(m: RegExpExecArray): string {
   const hh = (ap: string | undefined, h: string) => String(ap === '오후' && +h < 12 ? +h + 12 : +h).padStart(2, '0'); const mm = (a?: string, b?: string) => (a ?? b ?? '0').padStart(2, '0')
   // '9시~6시'처럼 오전·오후 없이 끝이 더 이르면 저녁인지 새벽인지 알 수 없으므로 적힌 글자 그대로
   if (m[0].includes('시') && !m[1] && !m[5] && +m[6] <= +m[2]) return m[0].trim()
