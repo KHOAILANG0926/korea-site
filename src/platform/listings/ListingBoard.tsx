@@ -11,10 +11,11 @@ import { EligTags } from './EligTags'
 import { useFavorites } from './useFavorites'
 import { useKindDef, useListingImage } from '../blocks'
 import type { ListingKind } from '../data/types'
-import { isPartTime } from './jobInfo'
+import { companyOf, isPartTime, jobCategory, workDays, workTime } from './jobInfo'
+import { krText } from './krTerms'
 import { useI18n, type TextKey } from '../i18n'
 import { errorKey } from '../ui/errorText'
-import { WageText, useRates } from './WageText'
+import { RateSource, WageText, useRates } from './WageText'
 import { distanceLabel, requestPosition, sortByDistance, type Coord } from '../geo/geo'
 
 const ListingMap = lazyRetry(() => import('../geo/ListingMap'))
@@ -34,7 +35,7 @@ export default function ListingBoard({ kinds, basePath, titleKey, variant }: { k
   const loadMore = () => { const page = extra.page + 1; repo.listings({ kinds: kind ? [kind] : kinds, query: q, city: city || undefined, page }).then((rows) => setMore({ key: qkey, page, rows: [...extra.rows, ...rows], done: rows.length < LISTING_PAGE }), (e) => setMsg(t(errorKey(e)))) }
   const cities = [...new Set([...KR_REGIONS, ...all.map((l) => l.city).filter(Boolean)])]
   // 숫자 칸(급여 등)은 고르는 칸으로 거르지 않는다. 선택 칸은 화면 글자로 보인다.
-  const fields = (kinds.length === 1 ? (kindOf(kinds[0])?.fields ?? []) : []).filter((f) => f.type !== 'number')
+  const fields = (kinds.length === 1 ? (kindOf(kinds[0])?.fields ?? []) : []).filter((f) => f.type !== 'number' && f.key !== 'employ') // 근무 형태는 위 탭(전체/알바)이 거른다
   const optLabel = (f: (typeof fields)[number], o: string) => (f.type === 'select' ? t(`${f.labelKey}.${o}`) : o)
   const rates = useRates()
   const optsOf = (key: string) => [...new Set(all.map((l) => String(l.attrs[key] ?? '')).filter(Boolean))]
@@ -68,30 +69,33 @@ export default function ListingBoard({ kinds, basePath, titleKey, variant }: { k
       </div>
       <React.Suspense fallback={<div className="lb-map" />}><ListingMap items={list} focus={city} onPick={(id) => nav(`/${basePath}/${id}`)} /></React.Suspense>
       <div className="chips" data-testid="listing-chips">
-        <span className="chip chip-ic" aria-hidden="true">⚙</span>
         <select className={`chip${city ? ' on' : ''}`} value={city} onChange={(e) => setCity(e.target.value)} aria-label={t('listing.city')}>
-          <option value="">{t('listing.city')}</option>{cities.map((c) => <option key={c} value={c}>{c}</option>)}
+          <option value="">{t('listing.city')}</option>{cities.map((c) => <option key={c} value={c}>{krText(c, language)}</option>)}
         </select>
         {attrChips}
-        {'geolocation' in navigator && <button type="button" className={`chip${here ? ' on' : ''}`} data-testid="listing-nearby" onClick={nearby}>📍 {t('geo.nearby')}</button>}
+        {'geolocation' in navigator && <button type="button" className={`chip${here ? ' on' : ''}`} data-testid="listing-nearby" onClick={nearby}>{t('geo.nearby')}</button>}
       </div>
-      <div className="jb-count"><b data-testid="listing-count">{list.length} {t('listing.unit')}</b><span>{here ? t('geo.nearby') : t('listing.latest')} ▾</span></div>
+      {!items.loading && <div className="jb-count"><b data-testid="listing-count">{list.length} {t('listing.unit')}</b><span>{here ? t('geo.nearby') : t('listing.latest')}</span></div>}
       {msg && <p className="muted">{msg}</p>}
       {items.loading && <p className="muted">{t('common.loading')}</p>}
       {!items.loading && list.length === 0 && <p className="muted" data-testid="listing-empty">{t('common.none')}</p>}
+      {/* 카드(알바몬 순서): 회사 → 제목 → 채용 대상 → 지역·근무요일·시간 → 급여. 원문에 없는 값은 자리도 만들지 않는다 */}
       <ul className="jb-list">{list.map((l) => (
         <li key={l.id} className="jb-card" data-testid="listing">
           <button type="button" className="jb-star" aria-label="favorite" onClick={() => { fav.toggle(l.id).catch((e) => setMsg(t(errorKey(e)))) }}>{fav.has(l.id) ? '★' : '☆'}</button>
           <Link to={`/${basePath}/${l.id}`} className="jb-link" data-testid="listing-link">
-            <div className="jb-img">{imageOf(l) ? <img className={l.imageUrl ? undefined : 'cover'} src={imageOf(l)!} alt="" loading="lazy" /> : <span>{kindName(l.kind)}</span>}</div>
-            <span className="jb-co">{kindName(l.kind)} · {ago(l.createdAt, language)}</span>
+            <div className="jb-img">{imageOf(l) ? <img className={l.imageUrl ? undefined : 'cover'} src={imageOf(l)!} alt="" loading="lazy" /> : <span>{t(`jobcat.${jobCategory(l).id}` as TextKey)}</span>}</div>
+            <span className="jb-co" data-testid="listing-company">{companyOf(l) || kindName(l.kind)}</span>
             <b className="jb-title">{l.title}</b>
+            {isPartTime(l) && <span className="elig"><span className="elig-tag jb-part" data-testid="listing-part">{t('jobd.part')}</span></span>}
             <EligTags l={l} testid="listing-elig" />
-            <span className="jb-loc">{[l.city, l.km !== null ? distanceLabel(l.km) : ''].filter(Boolean).join(' · ') || '\u00a0'}</span>
+            <span className="jb-loc" data-testid="listing-cond">{[krText(l.city, language), l.km !== null ? distanceLabel(l.km) : '', krText(workDays(l.desc), language), String(l.attrs.hours ?? '') || workTime(l.desc)].filter(Boolean).join(' · ')}</span>
             <em className="jb-pay"><WageText l={l} rates={rates} fallback={l.price} text={kindOf(l.kind)?.fields?.some((f) => f.key === 'wage') ? l.price : undefined} /></em>
+            <small className="jb-ago">{ago(l.createdAt, language)}</small>
           </Link>
         </li>
       ))}</ul>
+      {list.length > 0 && rates.length > 0 && <p className="jb-rate"><RateSource /></p>}
       {canMore && <p><button type="button" className="btn btn--ghost" data-testid="listing-more" onClick={loadMore}>{t('home.more')}</button></p>}
     </section>
   )

@@ -42,14 +42,14 @@ export function ApplyBox({ listing, basePath, autoOpen = false }: { listing: Lis
   const [open, setOpen] = useState(autoOpen && !isExpired(listing)); const [text, setText] = useState(''); const [msg, setMsg] = useState(''); const [busy, setBusy] = useState(false)
   // 수집 공고(운영자 계정 이름)는 작성자에게도 외부 공고 안내 — 간편 지원·채용 관리 대상이 아님
   if ('source' in listing.attrs) return <p className="muted" data-testid="apply-external">{t('apply.external')}</p>
-  if (mine) { const n = (apps.data ?? []).filter((a) => a.status !== 'withdrawn').length; return <p><Link to={`/${basePath}/hiring`} data-testid="apply-count">👥 {t('apply.count', { n })} · {t('apply.hiring')}</Link></p> }
+  if (mine) { const n = (apps.data ?? []).filter((a) => a.status !== 'withdrawn').length; return <p><Link to={`/${basePath}/hiring`} data-testid="apply-count">{t('apply.count', { n })} · {t('apply.hiring')}</Link></p> }
   if (!me) return <p><button className="btn" data-testid="apply-open" onClick={() => nav('/auth')}>{t('apply.button')}</button> <span className="muted">{t('apply.signIn')}</span></p>
   const cur = (apps.data ?? [])[0]
   const act = async (fn: () => Promise<unknown>, done?: string) => { setBusy(true); setMsg(''); try { await fn(); if (done) setMsg(t(done)) } catch (e) { setMsg(t(errorKey(e))) } finally { setBusy(false) } }
   return (
     <div className="card" data-testid="apply-box">
       {cur && cur.status !== 'withdrawn' ? <p><Status a={cur} /> {(cur.status === 'submitted' || cur.status === 'viewed') && <button className="btn btn--ghost" disabled={busy} data-testid="apply-withdraw" onClick={() => void act(() => repo.setApplicationStatus(cur.id, 'withdrawn'))}>{t('apply.withdraw')}</button>} <Link to={`/${basePath}/applied`}>{t('apply.mine')}</Link></p>
-        : !open ? <button className="btn" data-testid="apply-open" disabled={isExpired(listing)} onClick={() => setOpen(true)}>📝 {t('apply.button')}</button>
+        : !open ? <button className="btn" data-testid="apply-open" disabled={isExpired(listing)} onClick={() => setOpen(true)}>{t('apply.button')}</button>
         : <>
           <label>{t('apply.note')}<textarea data-testid="apply-message" maxLength={1000} value={text} onChange={(e) => setText(e.target.value)} /></label>
           <div className="row"><button className="btn" disabled={busy} data-testid="apply-send" onClick={() => void act(async () => { await repo.apply(listing.id, text); setOpen(false); setText('') }, 'apply.done')}>{t('apply.send')}</button><button className="btn btn--ghost" onClick={() => setOpen(false)}>{t('apply.cancel')}</button></div>
@@ -89,7 +89,7 @@ export function HiringPage({ basePath, kinds }: { basePath: string; kinds: strin
     {msg && <p className="muted" data-testid="hiring-msg">{msg}</p>}
     {d && d.ls.length === 0 && !data.loading && <p className="muted">{t('common.none')}</p>}
     {(d?.ls ?? []).map((l) => { const apps = d!.apps.filter((a) => a.listingId === l.id && a.status !== 'withdrawn'); return (
-      <div className="card" key={l.id} data-testid="hiring-listing">
+      <div className="card hr-card" key={l.id} data-testid="hiring-listing">
         <h3><Link to={`/${basePath}/${l.id}`}>{l.title}</Link> <small className="muted">{t('apply.count', { n: apps.length })}</small></h3>
         <ExpiryLine listing={l} mine testid="hiring-expiry" onDone={setMsg} />
         <ul className="list">{apps.map((a) => { const p = d!.people.get(a.applicantId); return <li key={a.id} data-testid="applicant">

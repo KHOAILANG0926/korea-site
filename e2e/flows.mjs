@@ -29,6 +29,7 @@ try {
   ok('급여는 원래 급여로 표시(환율 없으면 환산 없음)', (await A.getByTestId('detail-wage').innerText().catch(() => '')).includes('10,030') && (await A.getByTestId('wage-vnd').count()) === 0)
   await A.getByTestId('detail-translate').click(); ok('시험 모드 번역 단추는 안내만', (await A.getByTestId('detail-msg').innerText().catch(() => '')).length > 0)
   ok('일자리 칸(비자)이 상세에 표시', (await A.getByTestId('detail-attr').allInnerTexts().catch(() => [])).some((x) => x.includes('E-9')))
+  await B.goto(jobUrl); await B.getByTestId('detail-apply').click(); ok('아래 지원하기 단추로 지원 글 칸 열림', await seen(B, 'apply-message'))
   await A.goto(base + '/me'); ok('등록 공고가 내 정보에 표시', await seen(A, 'my-listing'))
   // 생활 등록: 종류마다 그 종류의 칸만 나온다(방 → 보증금, 중고 → 물건 상태)
   await A.goto(base + '/living/new'); await A.getByTestId('post-kind').selectOption('room')

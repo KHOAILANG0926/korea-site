@@ -10,19 +10,20 @@ import LangCountry from '../../platform/ui/LangCountry'
 import { Icon } from '../../platform/ui/icons'
 import { useAsync, useSession } from '../../platform/data/provider'
 import { useI18n } from '../../platform/i18n'
+import { krText } from '../../platform/listings/krTerms'
 import { chipsOf, dropChip, intentSchema, isEmptyIntent, needsAi, searchByIntent, termsOf, type IntentChip, type IntentLang, type SearchIntent } from '../../platform/search/intent'
 
 const ASSET = DESIGN.mainBackdrop
 
 function JobCard({ l, fav, onFav, to }: { l: Listing; fav: boolean; onFav: () => void; to: string }) {
-  const img = useListingImage()(l)
+  const img = useListingImage()(l); const { language } = useI18n()
   return (
     <div className="jcard" data-testid="home-job">
       <Link to={to} className="jlink">
         <div className="jphoto" style={img ? { backgroundImage: `url(${img})` } : undefined}>{!img && Icon.briefcase({ size: 30 })}</div>
-        <b>{l.title}</b><small>{Icon.pin({ size: 12 })} {l.city || '—'}</small>
+        <b>{l.title}</b><small>{Icon.pin({ size: 12 })} {krText(l.city, language) || '—'}</small>
       </Link>
-      <div className="jfoot"><em>{l.price || ''}</em><button type="button" className={`heart${fav ? ' on' : ''}`} aria-pressed={fav} aria-label="favorite" data-testid="home-job-fav" onClick={onFav}>{Icon.heart({ size: 20 })}</button></div>
+      <div className="jfoot"><em>{krText(l.price || '', language)}</em><button type="button" className={`heart${fav ? ' on' : ''}`} aria-pressed={fav} aria-label="favorite" data-testid="home-job-fav" onClick={onFav}>{Icon.heart({ size: 20 })}</button></div>
     </div>
   )
 }
@@ -51,12 +52,12 @@ function PopularSection({ def }: { def: ReturnType<typeof popularsOf>[number] })
 }
 
 function RecCard({ pick }: { pick: PickDef }) {
-  const { t } = useI18n(); const pathOf = useListingPath()
+  const { t, language } = useI18n(); const pathOf = useListingPath()
   const item = useAsync((r) => r.listings({ kinds: [pick.kind] }), [pick.kind]).data?.[0]; const imageOf = useListingImage(); const img = item ? imageOf(item) : null
   return (
     <div className={`rcard rcard--${pick.tone}${img ? ' has-img' : ''}`} style={img ? { backgroundImage: `url(${img})` } : undefined} data-testid="home-rec">
       {!item && <Link to={pick.newTo} className="rnew" data-testid="home-rec-new">+ {t('home.firstPost')}</Link>}
-      <Link to={item ? pathOf(item) : pick.to} className="rlabel">{Icon[pick.icon]({ size: 26 })}<span><b>{item ? item.title : t(pick.labelKey)}</b><small>{item ? `${item.city} · ${item.price}` : t(pick.subKey)}</small></span></Link>
+      <Link to={item ? pathOf(item) : pick.to} className="rlabel">{Icon[pick.icon]({ size: 26 })}<span><b>{item ? item.title : t(pick.labelKey)}</b><small>{item ? `${krText(item.city, language)} · ${krText(item.price, language)}` : t(pick.subKey)}</small></span></Link>
     </div>
   )
 }
