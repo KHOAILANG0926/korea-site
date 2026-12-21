@@ -23,7 +23,7 @@ function JobCard({ l, fav, onFav, to }: { l: Listing; fav: boolean; onFav: () =>
         <div className="jphoto" style={img ? { backgroundImage: `url(${img})` } : undefined}>{!img && Icon.briefcase({ size: 30 })}</div>
         <b>{l.title}</b><small>{Icon.pin({ size: 12 })} {krText(l.city, language) || '—'}</small>
       </Link>
-      <div className="jfoot"><em>{krText(l.price || '', language)}</em><button type="button" className={`heart${fav ? ' on' : ''}`} aria-pressed={fav} aria-label="favorite" data-testid="home-job-fav" onClick={onFav}>{Icon.heart({ size: 20 })}</button></div>
+      <div className="jfoot"><em className={language === 'ko' ? undefined : 'jpay-s'}>{krText(l.price || '', language)}</em><button type="button" className={`heart${fav ? ' on' : ''}`} aria-pressed={fav} aria-label="favorite" data-testid="home-job-fav" onClick={onFav}>{Icon.heart({ size: 20 })}</button></div>
     </div>
   )
 }
