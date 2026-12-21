@@ -36,8 +36,8 @@ export default function ListingForm({ kinds, basePath }: { kinds: ListingKind[];
   const title = <label>{t('common.title')}<input data-testid="post-title" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} /></label>
   const desc = <label>{t('common.desc')}<textarea data-testid="post-desc" value={f.desc} onChange={(e) => setF({ ...f, desc: e.target.value })} /></label>
   const price = (k: string) => <label>{t(k as TextKey)}<input value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} /></label>
-  // 한국 일자리의 지역은 목록의 지역 고르기와 같은 이름으로 고른다(직접 쓰면 지역으로 걸러지지 않음)
-  const city = job && country === 'KR'
+  // 한국 등록물의 지역은 목록의 지역 고르기와 같은 이름으로 고른다(직접 쓰면 지역으로 걸러지지 않음)
+  const city = country === 'KR'
     ? <label>{t('common.city')}<select data-testid="post-city" value={f.city} onChange={(e) => setF({ ...f, city: e.target.value })}><option value="">-</option>{KR_REGIONS.map((c) => <option key={c} value={c}>{krText(c, language)}</option>)}</select></label>
     : <label>{t('common.city')}<input value={f.city} onChange={(e) => setF({ ...f, city: e.target.value })} /></label>
   const place = <><label>{t('geo.address')}<input data-testid="post-address" value={address} onChange={(e) => { setAddress(e.target.value); setCoord(null) }} /></label>
@@ -57,13 +57,17 @@ export default function ListingForm({ kinds, basePath }: { kinds: ListingKind[];
         <form className="card pf-form" onSubmit={(e) => { e.preventDefault(); void submit() }}>
           {kinds.length > 1 && <label>{t('post.kind')}<select value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value as ListingKind })} data-testid="post-kind">
             {kinds.map((k) => <option key={k} value={k}>{t(kindOf(k)?.labelKey ?? k)}</option>)}</select></label>}
-          {/* 일자리는 상세와 같은 순서(기본 → 근무조건 → 모집조건 → 근무지역 → 상세요강)로 묶고, 생활은 한 묶음 */}
+          {/* 일자리는 상세와 같은 순서(기본 → 근무조건 → 모집조건 → 근무지역 → 상세요강)로 묶고, 생활도 상세와 같은 순서(기본 정보 → 위치 → 설명) */}
           {job ? <>
             {title}{group('jobd.cond', <>{['wage', 'wageUnit', 'employ', 'hours', 'dorm'].map(attr)}{price('jobd.payNote')}</>)}
             {group('jobd.recruit', <>{['visa', 'korean'].map(attr)}{until_}</>)}
             {group('jobd.place', <>{city}{place}</>)}
             {group('jobd.desc', <>{desc}{image}</>, true)}
-          </> : <>{title}{desc}{price('common.price')}{city}{place}{kindOf(f.kind)?.fields?.map((x) => attr(x.key))}{kindOf(f.kind)?.apply && until_}{image}</>}
+          </> : <>
+            {title}{group('listing.info', <>{price('listing.price')}{kindOf(f.kind)?.fields?.map((x) => attr(x.key))}</>)}
+            {group('listing.place', <>{city}{place}</>)}
+            {group('listing.about', <>{desc}{image}</>, true)}
+          </>}
           <button className="btn pf-submit" data-testid="post-submit" disabled={busy}>{t('common.register')}</button>
         </form>
         {msg && <p className="muted">{msg}</p>}
