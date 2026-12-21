@@ -7,6 +7,7 @@ import { rankByEligibility, viewerOf } from '../../platform/listings/eligibility
 import type { Listing } from '../../platform/data/types'
 import { DESIGN } from '../../platform/theme/designAssets'
 import LangCountry from '../../platform/ui/LangCountry'
+import { useFitBar } from '../../platform/ui/useFitBar'
 import { Icon } from '../../platform/ui/icons'
 import { useAsync, useSession } from '../../platform/data/provider'
 import { useI18n } from '../../platform/i18n'
@@ -63,8 +64,9 @@ function RecCard({ pick }: { pick: PickDef }) {
 }
 
 export function Home() {
-  const { t, language } = useI18n(); const nav = useNavigate(); const { me } = useSession(); const blocks = useBlocks(); const [q, setQ] = useState(''); const [note, setNote] = useState('')
+  const { t, language, country } = useI18n(); const nav = useNavigate(); const { me } = useSession(); const blocks = useBlocks(); const [q, setQ] = useState(''); const [note, setNote] = useState('')
   const unread = useAsync(async (r) => (me ? (await r.notices()).filter((n) => !n.read).length : 0), [me?.id]).data ?? 0
+  const bar = useFitBar(language === 'vi' ? 2 : 0, [language, country, !!me])
   const go = (v: string) => { if (v.trim()) nav(`/search?q=${encodeURIComponent(v.trim())}`) }
   const voice = () => {
     const SR = (window as unknown as { SpeechRecognition?: new () => any; webkitSpeechRecognition?: new () => any }).SpeechRecognition ?? (window as unknown as { webkitSpeechRecognition?: new () => any }).webkitSpeechRecognition
@@ -81,7 +83,7 @@ export function Home() {
         <Link to="/plaza" className="plaza-hit" aria-label={t('nav.plaza')} data-testid="svc-plaza" />
         <div className="bubbles" aria-hidden="true">{(['b1', 'b2', 'b3'] as const).map((k, i) => <span key={k} className={`bubble bubble-${i + 1}`} data-testid="plaza-bubble">{t(`home.${k}`)}</span>)}</div>
         <div className="hero-top">
-          <div className={`hero-bar${language === 'vi' ? ' hero-bar--vi' : ''}`}>
+          <div className="hero-bar" ref={bar}>
             <LangCountry className="pills" />
             <div className="hero-right">
               <Link to="/notices" className="bell round" aria-label={t('nav.notices')}>{Icon.bell({ size: 22 })}{unread > 0 && <i className="dot" data-testid="unread-badge" />}</Link>

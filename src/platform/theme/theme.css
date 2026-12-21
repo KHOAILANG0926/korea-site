@@ -284,8 +284,9 @@ label { display:block; margin:8px 0; font-size:14px } label input,label select {
 .jb-first { color:var(--primary); font-weight:600; margin-left:6px } .jd-img img.contain { object-fit:contain }
 /* 메인 일자리 카드 급여: 베트남어·영어는 글자가 길어 작게 두 줄(한국어는 확정 디자인 그대로) */
 .jfoot em.jpay-s { font-size:12.5px; line-height:1.3; overflow-wrap:normal }
-/* 메인 위쪽 줄 베트남어: 글자가 길어 알림 종이 언어·로그인에 겹치던 것 — 배치·순서는 그대로, 간격과 글자만 줄임(대표 2026-12-21). 그래도 좁으면 나라 이름만 말줄임 */
-.hero-bar--vi { --f:clamp(9.5px,calc(var(--u)*.029),16px); gap:calc(var(--u)*.008) } .hero-bar--vi .pills.lang { gap:calc(var(--u)*.008) } .hero-bar--vi .hero-right { gap:calc(var(--u)*.008) }
-.hero-bar--vi .pill { min-width:4.6em; padding-left:.4em; font-size:var(--f) } .hero-bar--vi .lang-pill { flex-shrink:0 } .hero-bar--vi .pill select, .hero-bar--vi .login-pill, .hero-bar--vi .remit { font-size:var(--f) }
-.hero-bar--vi .pill-ic { margin-right:.15em; flex-shrink:0 } .hero-bar--vi .pill-ic svg { width:1.1em; height:1.1em } .hero-bar--vi .pill::after { width:.4em; height:.4em; margin:0 .45em 0 .1em }
-.hero-bar--vi .bell.round { width:calc(var(--u)*.056); min-width:0; flex-shrink:0 } .hero-bar--vi .login-pill, .hero-bar--vi .remit { padding:0 .5em } .hero-bar--vi .remit { gap:.15em } .hero-bar--vi .remit svg { width:1.2em; height:1.2em }
+/* 메인 위쪽 줄이 좁아 겹칠 때만(useFitBar가 data-tight를 붙임, 베트남어는 늘 2) — 배치·순서는 그대로. 1 = 간격만, 2 = 글자도. 그래도 좁으면 나라 이름만 말줄임(대표 2026-12-21) */
+.hero-bar[data-tight] { --f:clamp(12.5px,calc(var(--u)*.034),17px); gap:calc(var(--u)*.008) } .hero-bar[data-tight] .pills.lang, .hero-bar[data-tight] .hero-right { gap:calc(var(--u)*.008) }
+.hero-bar[data-tight] .pill { min-width:4.6em; padding-left:.4em; font-size:var(--f) } .hero-bar[data-tight] .lang-pill { flex-shrink:0 } .hero-bar[data-tight] .pill select { font-size:var(--f) }
+.hero-bar[data-tight] .pill-ic { margin-right:.15em; flex-shrink:0 } .hero-bar[data-tight] .pill-ic svg { width:1.1em; height:1.1em } .hero-bar[data-tight] .pill::after { width:.4em; height:.4em; margin:0 .45em 0 .1em }
+.hero-bar[data-tight] .bell.round { width:calc(var(--u)*.056); min-width:0; flex-shrink:0 } .hero-bar[data-tight] .login-pill, .hero-bar[data-tight] .remit { padding:0 .5em } .hero-bar[data-tight] .remit { gap:.15em } .hero-bar[data-tight] .remit svg { width:1.2em; height:1.2em }
+.hero-bar[data-tight="2"] { --f:clamp(9.5px,calc(var(--u)*.029),16px) } .hero-bar[data-tight="2"] .login-pill, .hero-bar[data-tight="2"] .remit { font-size:var(--f) }
