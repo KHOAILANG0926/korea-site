@@ -39,6 +39,8 @@ try {
   await B.getByTestId('listing-search').fill('kho seoul'); await B.waitForTimeout(300); ok('없는 낱말 조합은 못 찾음', (await B.getByTestId('listing').count()) === 0)
   // 일자리 칸으로 거르기: 등록된 값(E-9)이 선택지에 나오고, 고르면 그 공고만 남는다
   await B.getByTestId('listing-search').fill(''); await B.getByTestId('filter-visa').selectOption('E-9'); await B.waitForTimeout(300)
+  await B.getByTestId('listing-type-part').click(); ok('알바 탭: 알바가 아닌 공고는 빠짐', (await B.getByTestId('listing').count()) === 0)
+  await B.getByTestId('listing-type-all').click()
   ok('비자 칸으로 거르기', (await B.getByTestId('listing').count()) === 1 && (await B.getByTestId('listing').first().innerText()).includes('Kho hàng'))
   await B.getByTestId('filter-visa').selectOption(''); await B.waitForTimeout(200)
   // 메인: 실제 등록 공고가 '인기 일자리'에 보이고, 메뉴·광장 진입·하단 메뉴가 동작

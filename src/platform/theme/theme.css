@@ -154,6 +154,9 @@ label { display:block; margin:8px 0; font-size:14px } label input,label select {
 
 /* 일자리 목록: 알바몬 구조(제목줄·지도 기본·칩·건수·카드) */
 .jb-bar { display:flex; align-items:center; gap:4px } .jb-bar h2 { flex:1; margin:0; font-size:22px } .jb-ic { background:transparent; color:var(--ink); padding:6px; border:0; display:inline-flex }
+.jb-tabs { display:flex; margin:4px 0 10px; border-bottom:1px solid var(--line) }
+.jb-tabs button { flex:1; background:none; color:var(--muted); border:0; border-bottom:3px solid transparent; border-radius:0; padding:10px 4px; font-size:15px; font-weight:600 }
+.jb-tabs button.on { color:var(--ink); border-bottom-color:#ff5a1f } .jb-tabs small { font-weight:400; color:var(--muted); margin-left:2px }
 .lb-map { height:300px; border-radius:14px; overflow:hidden; margin:10px 0; background:#e8efe6 }
 @media (min-width:900px) { .lb-map { height:360px } }
 /* 목록 지도 표시(대표 2026-12-20): 공고 = Google 빨강 핀(JOBI 핀과 같은 모양), 가까운 핀은 핀 안 숫자로 묶음. */

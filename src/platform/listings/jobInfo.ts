@@ -63,12 +63,12 @@ export function descBlocks(desc: string, title = ''): DescBlock[] {
   return out
 }
 
-/** 알바(시간제) 공고인지: 원문 고용형태가 시간(선택)제·시간제·단시간이거나, 제목·직무에 알바·아르바이트·파트타임이 적힌 글.
+/** 알바(시간제) 공고인지: 원문 고용형태가 시간(선택)제·시간제·단시간이거나, 제목·직무에 알바·아르바이트·파트타임·làm thêm·bán thời gian이 적힌 글.
  *  급여가 시급이라는 것만으로는 알바로 보지 않는다(전일제 시급 공고가 있음). */
-const PART_RE = /시간\s*\(?선택\)?\s*제|시간제|단시간|아르바이트|알바|파트\s?타임|part[- ]?time/i
+const PART_RE = /시간\s*\(?선택\)?\s*제|시간제|단시간|아르바이트|알바|파트\s?타임|part[- ]?time|làm\s+thêm|bán\s+thời\s+gian/i
 export function isPartTime(l: Pick<Listing, 'title' | 'desc' | 'attrs'>): boolean {
   const f = jobFacts(l.desc ?? ''); const ex = (l.attrs?.extracted ?? {}) as { job?: unknown }
-  return PART_RE.test(f['고용형태'] ?? '') || PART_RE.test(`${l.title} ${typeof ex.job === 'string' ? ex.job : ''}`)
+  return PART_RE.test(f['고용형태'] ?? '') || PART_RE.test(`${l.title} ${typeof ex.job === 'string' ? ex.job : ''}`.normalize('NFC'))
 }
 /** 근무시간: 원문의 '근무시간' 칸, 없으면 본문에 처음 나오는 '13:00~16:00' 꼴 시간 범위. 없으면 빈 글자(지어내지 않음). */
 export function workTime(desc: string): string {

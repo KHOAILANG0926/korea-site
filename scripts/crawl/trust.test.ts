@@ -10,6 +10,8 @@ describe('허위 의심 문구', () => {
     expect(suspectReasons('Đặt cọc 2 triệu trước khi đi làm')).toEqual(['suspect_fee'])
     expect(suspectReasons('통장 대여만 하면 월 300')).toEqual(['suspect_account'])
     expect(suspectReasons('고객 현금 수거 후 전달 업무, 일당 30만')).toEqual(['suspect_cash'])
+    expect(suspectReasons('Quán hát chị tuyển nữ - 20-39t')).toEqual(['suspect_adult'])
+    expect(suspectReasons('Quán phở cần tuyển nhân viên chạy bàn')).toEqual([])
     expect(suspectReasons('지원 시 신분증 사진 보내주세요')).toEqual(['suspect_identity'])
   })
   it('보통 공고 문구는 잡지 않는다(4대보험·수수료 없음·보증금 있는 숙소 안내 아님)', () => {

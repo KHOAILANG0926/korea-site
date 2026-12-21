@@ -1,5 +1,12 @@
 # WORK_LOG (최근 10개만, 장기 이력은 git)
 
+## 2026-12-21 일자리: 알바·시간제 탭 + 베트남어 구인 글 판독
+- 요청: 대표 "한국 사이트 일자리 진행", "이 방은 일자리만 우선 기능을 완료하는 장소". 대상은 대부분 알바(대표 2026-12-20), 탭은 #137 데모에서 "적용"(2026-12-18) 받았으나 #137이 master와 충돌해 빠져 있던 것.
+- 변경: 목록에 '전체 일자리 / 알바·시간제' 탭(지도·건수·목록 함께, `?type=part`). 등록 입구 판독기가 베트남어 급여(원문 글자 그대로)·번지 있는 한글 주소·번호 붙은 줄('4. 주소:')을 읽음. 유흥 접객 문구는 숨김 이유 `suspect_adult`.
+- 지운 것/합친 것: 없음 — 기존 `isPartTime`·`readPost`·`SUSPECT`를 고침.
+- 검증: tsc·vitest 540·경계·build. 2026-11 Facebook 조사 구인 글 68건 대조: 연락처 38, 급여 16, 번지 주소 4, 회사 이름 0 → 지금 공개 기준(회사·급여·번지 좌표 모두)으로는 공개 0건.
+- 남은 문제: 커뮤니티 알바 글 공개 기준과 Facebook 수집 시작은 대표 결정.
+
 ## 2026-12-20 일반 일자리 삭제·고용24 외국인 채용 공고만
 - 요청: 대표 "한국에 있는 베트남 사람들한테 올려야 되는데 구분 없이 올리면 어떡하냐" → "외국인 채용 표시 있는 거 빼고 다 삭제해".
 - 변경: 수집 입구에서 공공 공고(고용24)는 채용 대상 조건 없음·한국 국적 필요면 제외. migration으로 조건 없는 수집 일자리 삭제(조회 322건, 남김 28건).
@@ -67,33 +74,3 @@
 - 지운 것/합친 것: 없음 — 새 보내기 스크립트를 만들지 않고 기존 `send.mjs`를 그대로 씀.
 - 검증: vitest(항목 파일 변환 제외 0건, 워크플로 열쇠 범위 시험)·typecheck·build. 운영 입구 무열쇠 응답 401(서버 설정 완료 확인). 실제 등록은 병합 뒤 실행.
 - 남은 문제: INGEST_TOKEN이 Vercel Sensitive 변수면 워크플로가 값을 못 읽는다(실행해 봐야 확인).
-
-## 2026-12-12 — 검증 뒤 승인 게이트 재판정 (그룹 #41)
-- 요청: PR #56·#57에서 독립 검증이 통과했는데 게이트 상태가 `독립 검증 결과 없음`에 머문 결함 수정.
-- 원인 [직접 확인 — 실행 기록 30건 대조]: 게이트가 GITHUB_TOKEN으로 시작한 claude-task 실행은 끝나도 workflow_run을 깨우지 않는다(봇이 시작한 실행 뒤 게이트 0번, 사람 토큰이 시작한 실행 4번은 1~2초 안에 게이트 실행).
-- 변경: `claude-task.yml`에 `review-gate` 잡(검증 실행이 끝나면 결과와 상관없이 approval-gate를 workflow_dispatch로 한 번 부름, 권한 actions: write 하나, 저장소 받지 않음). 시험 `workflow-secrets.test.ts`.
-- 지운 것/합친 것: 없음 — 기존 workflow_run 연결은 사람 토큰이 시작한 실행에서 동작하므로 그대로 둠.
-- 독립 검증 지적 반영: 게이트를 부르는 잡이 같은 실행 안에 있어 실행 전체는 아직 진행 중으로 보임 → 결과 없이 끝난 경우 게이트가 계속 기다림. `approval-gate.mjs` `settleReviewRun`: 검증·게시 잡이 둘 다 끝났으면 끝난 실행으로 센다(시험: 단위 4·실행 2).
-- 검증: vitest·typecheck·build 통과. 실제 동작은 병합 뒤 다음 승인 대상 PR에서 확인.
-- 남은 문제: 없음.
-
-## 2026-12-12 — 봇 병합 뒤 DB 적용 자동 시작 (그룹 #41)
-- 요청: 첫 관리자 지정 PR #56 진행 중 발견 — 병합됐는데 migrations-apply가 시작되지 않음.
-- 원인: approval-gate가 GITHUB_TOKEN으로 병합하면 push 트리거가 돌지 않는다. 배포(vercel-deploy)만 직접 부르고 DB 적용은 부르지 않았다.
-- 변경: `scripts/approval-gate.mjs` — 병합 뒤 부를 워크플로를 `postMergeWorkflows` 한 곳에서 정함(배포는 항상, migrations-apply는 그 워크플로 push 경로의 파일이 바뀐 PR만). 시작 실패는 사유를 남기고 나머지를 계속.
-- 지운 것/합친 것: 배포 호출 한 줄을 같은 반복문으로 합침.
-- 검증: 단위 시험(경로 목록을 워크플로 paths와 대조)·실행 시험(가짜 GitHub API로 병합 → 호출 기록) 추가, vitest 288·typecheck·build 통과. PR #56은 수동 실행으로 적용 완료(48960072462).
-- 남은 문제: 없음(병합 뒤 다음 migration PR에서 실제 동작 확인).
-
-## 2026-12-12 — 첫 관리자 지정 migration (그룹 #41)
-- 요청: 대표가 지정한 계정(Google 로그인) 프로필을 관리자로 올리는 PR.
-- 변경: `20261216000000_first_admin.sql`(그 프로필 1개만 role=admin + admin_actions 기록 1줄, 프로필 없으면 전체 취소), 운영 확인 SQL에 '관리자 1명 이상' 추가, PGlite 시험 추가.
-- 지운 것/합친 것: 새 운영 확인 파일을 만들지 않고 `member_admin_production_check.sql`·`member_admin.pglite.test.mjs`에 합침.
-- 검증: typecheck·경계·vitest 283·test:db·build 통과(로컬). 운영 적용은 병합 뒤 migrations-apply.
-- 남은 문제: 병합 뒤 ingest-setup(owner_id)·실제 공고 1건 등록 검증.
-
-## 2026-12-07 기본 플랫폼 뼈대
-- 요청: B01~B10 시험 앱 위에 블록 구조·공통 시스템·실제 DB 연결 구조 완성.
-- 변경: platform/blocks 분리, Repo 추상화(Local/Supabase), 핵심 스키마·RLS 마이그레이션, 경계 검사, e2e flows, migrations-apply·배포 env 연결.
-- 검증: typecheck·경계·vitest 21·test:db·build·e2e 11+13 통과(시험 모드). 실제 Supabase·배포·다기기는 미확인.
-- 남은 문제: 전용 Supabase 프로젝트·Secrets·Google OAuth 대표 조치 필요.
