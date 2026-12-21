@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { openChat } from '../chat/openChat'
 import { useAsync, useRepo, useSession } from '../data/provider'
@@ -30,12 +30,18 @@ export default function ListingDetail({ basePath, variant }: { basePath: string;
   const toApply = (el: HTMLDivElement | null) => { if (el && wantApply && !scrolled.current) { scrolled.current = true; el.scrollIntoView({ block: 'center' }) } }
   const [tr, setTr] = useState<{ title: string; desc: string } | null>(null); const [showTr, setShowTr] = useState(false); const [trBusy, setTrBusy] = useState(false)
   const l = useAsync((r) => r.listing(id), [id]); const owner = useAsync(async (r) => (l.data ? r.member(l.data.ownerId) : null), [l.data?.ownerId], { needsLogin: true }) // 회원 정보는 로그인한 사람만 읽을 수 있다(비회원이면 묻지 않음 — '권한이 없습니다' 알림 방지)
+  const turn = useRef(0) // 번역을 기다리는 사이 공고·언어가 바뀌면 늦게 온 결과를 버린다
   const runTranslate = async (lid: string) => {
     if (!repo.translateListing) { setMsg(t('common.translateOff')); return }
-    setTrBusy(true); setMsg('')
-    try { setTr(await repo.translateListing(lid, language)); setShowTr(true) }
-    catch (e) { const m = String((e as Error)?.message ?? ''); setMsg(t(m.endsWith('budget_exhausted') ? 'common.translatePaused' : (e as { code?: string })?.code === 'unsupported' ? 'common.translateOff' : errorKey(e))) } finally { setTrBusy(false) }
+    const my = ++turn.current; setTrBusy(true); setMsg('')
+    try { const r = await repo.translateListing(lid, language); if (my === turn.current) { setTr(r); setShowTr(true) } }
+    catch (e) { if (my !== turn.current) return; const m = String((e as Error)?.message ?? ''); setMsg(t(m.endsWith('budget_exhausted') ? 'common.translatePaused' : (e as { code?: string })?.code === 'unsupported' ? 'common.translateOff' : errorKey(e))) } finally { if (my === turn.current) setTrBusy(false) }
   }
+  // 일자리 상세는 열 때 제목·담당 업무를 내 표시 언어로 자동 번역한다(대표 2026-12-21). 같은 글은 저장된 번역을 다시 쓰고, 월 예산을 넘거나 실패하면 원문을 그대로 보인다.
+  useEffect(() => {
+    turn.current++; setTr(null); setShowTr(false); setTrBusy(false); const d = l.data
+    if (variant === 'job' && d && language !== 'ko' && repo.translateListing && /[가-힣]/.test(`${d.title}\n${d.desc}`)) void runTranslate(d.id)
+  }, [l.data?.id, language]) // eslint-disable-line react-hooks/exhaustive-deps
   if (l.loading) return <p className="muted">{t('common.loading')}</p>
   if (!l.data) return <p className="muted" data-testid="not-found">{t('common.notFound')}</p>
   const x = l.data; const kind = kindOf(x.kind); const mine = me?.id === x.ownerId; const collected = 'source' in x.attrs
