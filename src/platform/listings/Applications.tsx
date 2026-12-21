@@ -6,6 +6,7 @@ import { openChat } from '../chat/openChat'
 import { useAsync, useRepo, useSession } from '../data/provider'
 import { isExpired, type Application, type Listing, type RecruitPeriod } from '../data/types'
 import { useI18n } from '../i18n'
+import { useJobTitles } from './useJobTitles'
 import Gate from '../ui/Gate'
 import { errorKey } from '../ui/errorText'
 import { listingRef } from './ref'
@@ -63,10 +64,11 @@ export function ApplyBox({ listing, basePath, autoOpen = false }: { listing: Lis
 export function AppliedPage({ basePath }: { basePath: string }) {
   const { t, language } = useI18n(); const repo = useRepo(); const nav = useNavigate()
   const data = useAsync(async (r) => { const apps = await r.myApplications(); const ls = await Promise.all(apps.map((a) => r.listing(a.listingId).catch(() => null))); return apps.map((a, i) => ({ a, l: ls[i] })) }, [], { needsLogin: true })
+  const tx = useJobTitles((data.data ?? []).flatMap(({ l }) => (l ? [l] : [])))
   return <Gate><section><h2>{t('apply.mine')}</h2>
     {(data.data ?? []).length === 0 && !data.loading && <p className="muted">{t('common.none')}</p>}
     <ul className="list">{(data.data ?? []).map(({ a, l }) => <li key={a.id} data-testid="applied">
-      <span>{l ? <Link to={`/${basePath}/${l.id}`}>{l.title}</Link> : t('apply.noListing')} <small className="muted">{day(a.createdAt, language)}</small><br /><Status a={a} /></span>
+      <span>{l ? <Link to={`/${basePath}/${l.id}`}>{tx(l.title)}</Link> : t('apply.noListing')} <small className="muted">{day(a.createdAt, language)}</small><br /><Status a={a} /></span>
       <span>{(a.status === 'submitted' || a.status === 'viewed') && <button className="btn btn--ghost" onClick={() => void repo.setApplicationStatus(a.id, 'withdrawn')}>{t('apply.withdraw')}</button>}
         <button className="btn btn--ghost" onClick={() => void openChat(repo, nav, a.ownerId, 'job', listingRef(a.listingId))}>{t('apply.chat')}</button></span>
     </li>)}</ul></section></Gate>

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useJobTitles } from '../../platform/listings/useJobTitles'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAsync, useRepo, useSession } from '../../platform/data/provider'
 import { COUNTRIES, LANGS, languageName, regionName, useI18n } from '../../platform/i18n'
@@ -62,9 +63,9 @@ function MePhone({ stored, country }: { stored?: string; country: string }) {
 }
 
 export function Favorites() {
-  const { t } = useI18n(); const repo = useRepo(); const pathOf = useListingPath(); const items = useAsync((r) => r.favoriteListings(), [], { needsLogin: true })
+  const { t } = useI18n(); const repo = useRepo(); const pathOf = useListingPath(); const items = useAsync((r) => r.favoriteListings(), [], { needsLogin: true }); const tx = useJobTitles(items.data ?? [])
   return <Gate><section><h2>{t('favorites.title')}</h2>{(items.data ?? []).length === 0 && !items.loading && <p className="muted">{t('common.none')}</p>}
-    <ul className="list">{(items.data ?? []).map((l) => <li key={l.id} data-testid="favorite"><Link to={pathOf(l)}>{l.title}</Link><button onClick={() => void repo.toggleFavorite(listingRef(l.id))}>♥</button></li>)}</ul></section></Gate>
+    <ul className="list">{(items.data ?? []).map((l) => <li key={l.id} data-testid="favorite"><Link to={pathOf(l)}>{tx(l.title)}</Link><button onClick={() => void repo.toggleFavorite(listingRef(l.id))}>♥</button></li>)}</ul></section></Gate>
 }
 
 export function Notices() {

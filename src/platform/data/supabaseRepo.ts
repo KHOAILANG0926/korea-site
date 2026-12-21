@@ -389,6 +389,13 @@ export function createSupabaseRepo(rawUrl: string, rawKey: string): Repo {
       if (out) return out
       throw new RepoError('unknown')
     },
+    async translateListingTitles(ids, to) {
+      const { data } = await sb.auth.getSession(); const token = data.session?.access_token // 비회원도(토큰은 있을 때만)
+      const r = await fetch('/api/listing-texts', { method: 'POST', headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify({ ids, to }) }).catch(() => null)
+      if (r?.status === 429) throw new RepoError('rate_limited')
+      const j = r?.ok ? await r.json().catch(() => null) : null
+      return j && typeof j.texts === 'object' && j.texts ? Object.fromEntries(Object.entries(j.texts as Record<string, unknown>).filter((e): e is [string, string] => typeof e[1] === 'string')) : {}
+    },
     async searchIntent(q, schema) {
       const { data } = await sb.auth.getSession(); const token = data.session?.access_token // 비회원도 쓴다(토큰은 있을 때만 보냄)
       const out = await pollWhileBusy(async () => { // 같은 검색어를 누가 묻는 중(409)이면 AI를 다시 부르지 않고 저장 결과를 기다린다

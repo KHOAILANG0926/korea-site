@@ -32,7 +32,7 @@ export function listingService(def: ListingServiceDef): BlockDef {
       const ks = o?.kinds?.length ? ids.filter((i) => o.kinds!.includes(i)) : ids; const city = (o?.city ?? []).map(fold); const attrs = Object.entries(o?.attrs ?? {})
       return (await repo.listings({ kinds: ks, query: q }))
         .filter((l) => (!city.length || city.some((c) => fold(l.city ?? '').includes(c))) && attrs.every(([k, v]) => String(l.attrs?.[k] ?? '') === v))
-        .map((l) => ({ id: l.id, title: l.title, subtitle: l.city, to: `/${def.path}/${l.id}` }))
+        .map((l) => ({ id: l.id, title: l.title, subtitle: l.city, to: `/${def.path}/${l.id}`, kind: l.kind }))
     },
     routes: [
       { path: '', element: <Board kinds={ids} basePath={def.path} titleKey={titleKey} variant={variant} /> },
