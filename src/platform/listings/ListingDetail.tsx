@@ -6,7 +6,8 @@ import { useKindDef, useListingImage } from '../blocks'
 import { useFavorites } from './useFavorites'
 import { listingRef } from './ref'
 import { directionsUrl, mapEmbedUrl, validCoord, type Coord } from '../geo/geo'
-import { companyOf, descBlocks, jobCategory, jobFacts, kakaoOf, mobileOf, phoneOf, isPartTime, smsLink, translatedFacts, workTime } from './jobInfo'
+import { krText } from './krTerms'
+import { companyOf, descBlocks, descRest, jobCategory, jobFacts, kakaoOf, mobileOf, phoneOf, isPartTime, smsLink, translatedFacts, workTime } from './jobInfo'
 import { useI18n } from '../i18n'
 import { errorKey } from '../ui/errorText'
 import { WageText, useRates, samePay } from './WageText'
@@ -50,37 +51,41 @@ export default function ListingDetail({ basePath, variant }: { basePath: string;
     // 값이 없는 줄은 빼고 지어내지 않는다(요약 칸은 '—').
     const f0 = jobFacts(x.desc); const f = showTr && tr ? { ...f0, ...translatedFacts(x.desc, tr.desc) } : f0 // 번역을 보는 중이면 표의 값도 번역(줄이 맞을 때만, 아니면 원문)
     const cat = jobCategory(x); const company = companyOf(x) || f0['회사명'] || ''; const phone = phoneOf(x); const kakao = kakaoOf(x.desc); const mobile = mobileOf(phone)
-    const row = (label: string, v: React.ReactNode, testid = 'detail-attr') => (v === '' || v == null ? null : <div className="jd-row" data-testid={testid} key={label}><dt>{label}</dt><dd>{v}</dd></div>)
+    const kr = (v: string) => krText(v, language) // 공고에 늘 같은 글자로 나오는 말은 화면 언어로
+    const row = (label: string, v: React.ReactNode, testid = 'detail-attr') => (v === '' || v == null ? null : <div className="jd-row" data-testid={testid} key={label}><dt>{label}</dt><dd>{typeof v === 'string' ? kr(v) : v}</dd></div>)
     const pt = validCoord(x.lat, x.lng) ? { lat: x.lat as number, lng: x.lng as number } : null
     const hours = fieldText('hours') || workTime(x.desc); const part = isPartTime(x)
     const days = x.expiresAt ? Math.ceil((x.expiresAt - Date.now()) / 86400000) : null
     const dday = days !== null ? (days < 0 ? '' : days === 0 ? 'D-day' : `D-${days}`) : x.alwaysOpen ? t('expiry.always') : ''
-    const area = (x.address.match(/^\S+\s+\S+/)?.[0] ?? x.city) || '—'
-    const sum = [['💰', t('jobd.pay'), samePay(x.price) || '—'], ['📍', t('jobd.area'), area], ['📅', t('jobd.days'), f['근무형태'] || '—'], ['⏰', t('jobs.hours'), hours.split('\n')[0] || '—']]
+    const area = x.address.match(/^\S+\s+\S+/)?.[0] ?? kr(x.city)
+    // 요약 칸: 원문에 있는 값만(빈 칸을 '—'로 두지 않음)
+    const sum = [[t('jobd.pay'), kr(samePay(x.price))], [t('jobd.area'), area], [t('jobd.days'), kr(f['근무형태'] ?? '')], [t('jobs.hours'), hours.split('\n')[0]]].filter(([, v]) => v)
+    // 상세요강: 위 칸에 이미 나온 줄은 빼고 담당 업무 등 나머지만
+    const rest = descRest(x.desc, ['임금', '근무형태', '고용형태', '모집 직종', '사회보험', '모집 인원', '우대조건', '전형방법', '접수 마감일', ...(company ? ['회사명'] : []), ...(x.address ? ['근무지'] : []), ...(phone ? ['채용 담당자 전화번호'] : [])], showTr && tr ? tr.desc : undefined)
     const go = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
     const contact = (
       <>
         {/* 수집 공고: 등록자는 운영자 계정이라 '내 글'·대화하기(운영자에게 감)를 보이지 않고 공고 연락처만 */}
         {/* 연락 순서(대표 2026-12-20): 카톡 → 문자(휴대폰만, 한국어 문장 미리 채움) → 전화. 첫 버튼만 강조 */}
-        {(!mine || collected) && kakao.openChat && <a className="btn jd-call" data-testid="detail-kakao" href={kakao.openChat} target="_blank" rel="noopener noreferrer">💬 {t('jobd.kakao')}</a>}
-        {(!mine || collected) && !kakao.openChat && kakao.id && <button className="btn jd-call" data-testid="detail-kakao-id" onClick={() => { void navigator.clipboard?.writeText(kakao.id).catch(() => undefined); setMsg(t('jobd.kakaoCopied', { id: kakao.id })) }}>💬 {t('jobd.kakaoId')}</button>}
-        {(!mine || collected) && mobile && <a className={`btn${kakao.openChat || kakao.id ? ' btn--ghost' : ' jd-call'}`} data-testid="detail-sms" href={smsLink(mobile, x.title)}>✉️ {t('jobd.sms')}</a>}
-        {phone && (!mine || collected) && <a className={`btn${kakao.openChat || kakao.id || mobile ? ' btn--ghost' : ' jd-call'}`} data-testid="detail-call" href={`tel:${phone}`}>📞 {t('jobd.call')} {phone}</a>}
-        {collected ? null : mine ? <span className="muted">{t('detail.mine')}</span> : <button className={`btn${phone ? ' btn--ghost' : ''}`} data-testid="detail-chat" onClick={() => act(() => openChat(repo, nav, x.ownerId, kind?.chatKind ?? 'trade', listingRef(x.id)))}>💬 {t('detail.chat')}</button>}
-        <button className="btn btn--ghost jd-sq" data-testid="detail-fav" aria-label="favorite" onClick={() => act(() => fav.toggle(x.id))}>{fav.has(x.id) ? '♥' : '♡'}</button>
+        {(!mine || collected) && kakao.openChat && <a className="btn jd-call" data-testid="detail-kakao" href={kakao.openChat} target="_blank" rel="noopener noreferrer">{t('jobd.kakao')}</a>}
+        {(!mine || collected) && !kakao.openChat && kakao.id && <button className="btn jd-call" data-testid="detail-kakao-id" onClick={() => { void navigator.clipboard?.writeText(kakao.id).catch(() => undefined); setMsg(t('jobd.kakaoCopied', { id: kakao.id })) }}>{t('jobd.kakaoId')}</button>}
+        {(!mine || collected) && mobile && <a className={`btn${kakao.openChat || kakao.id ? ' btn--ghost' : ' jd-call'}`} data-testid="detail-sms" href={smsLink(mobile, x.title)}>{t('jobd.sms')}</a>}
+        {phone && (!mine || collected) && <a className={`btn${kakao.openChat || kakao.id || mobile ? ' btn--ghost' : ' jd-call'}`} data-testid="detail-call" href={`tel:${phone}`}>{t('jobd.call')} {phone}</a>}
+        {collected ? null : mine ? <span className="muted">{t('detail.mine')}</span> : <button className={`btn${phone ? ' btn--ghost' : ''}`} data-testid="detail-chat" onClick={() => act(() => openChat(repo, nav, x.ownerId, kind?.chatKind ?? 'trade', listingRef(x.id)))}>{t('detail.chat')}</button>}
+        <button className="btn btn--ghost jd-sq" data-testid="detail-fav" aria-label={t('nav.favorites')} onClick={() => act(() => fav.toggle(x.id))}>{fav.has(x.id) ? '♥' : '♡'}<span className="jd-sq-t"> {t('nav.favorites')}</span></button>
       </>
     )
     return (
       <section className="jd" data-testid="listing-detail">
         <Link className="jd-back" to={`/${basePath}`}>← {t('common.back')}</Link>
         <div className="jd-head">
-          <div className="jd-img">{imageOf(x) ? <img src={imageOf(x)!} alt="" data-testid="detail-photo" /> : <span className="jd-cat"><i aria-hidden="true">{cat.icon}</i>{t(`jobcat.${cat.id}`)}</span>}</div>
+          <div className="jd-img">{imageOf(x) ? <img src={imageOf(x)!} alt="" data-testid="detail-photo" /> : <span className="jd-cat">{t(`jobcat.${cat.id}`)}</span>}</div>
           <div className="jd-chips"><span className="jd-chip">{t(`jobcat.${cat.id}`)}</span>{part && <span className="jd-chip jd-chip--part" data-testid="detail-part">{t('jobd.part')}</span>}{dday && <span className="jd-chip jd-chip--dday" data-testid="detail-dday">{dday}</span>}</div>
           <h2 data-testid="detail-title">{title}</h2>
           {company && <p className="jd-co" data-testid="detail-company">{company}</p>}
           <p className="jd-pay" data-testid="detail-wage"><WageText l={x} rates={rates} detail text={x.price} fallback={x.price} /></p>
           <EligTags l={x} visa={!kind?.fields?.some((y) => y.key === 'visa')} testid="detail-elig" />
-          <ul className="jd-sum" data-testid="detail-summary">{sum.map(([i, k, v]) => <li key={k}><i aria-hidden="true">{i}</i><small>{k}</small><b>{v}</b></li>)}</ul>
+          <ul className="jd-sum" data-testid="detail-summary">{sum.map(([k, v]) => <li key={k}><small>{k}</small><b>{v}</b></li>)}</ul>
         </div>
         <nav className="jd-tabs" aria-label={t('jobd.desc')}>
           {(['cond', 'recruit', 'place', 'desc'] as const).map((k) => <button type="button" key={k} onClick={() => go(`jd-${k}`)}>{t(`jobd.${k}`)}</button>)}
@@ -89,7 +94,8 @@ export default function ListingDetail({ basePath, variant }: { basePath: string;
           <div className="jd-main">
             <h3 className="jd-h" id="jd-cond">{t('jobd.cond')}</h3>
             <dl className="jd-box jd-kv">
-              {row(t('jobd.pay'), x.price || f['임금'] || '')}
+              {/* 급여는 원문 글자 그대로(위 머리·요약은 화면 언어) */}
+              {row(t('jobd.pay'), x.price ? <>{samePay(x.price)}</> : f['임금'] ?? '')}
               {row(t('jobd.days'), f['근무형태'] ?? '')}
               {row(t('jobs.hours'), hours)}
               {row(t('jobd.employ'), f['고용형태'] ?? '')}
@@ -108,17 +114,17 @@ export default function ListingDetail({ basePath, variant }: { basePath: string;
             </dl>
             <h3 className="jd-h" id="jd-place">{t('jobd.place')}</h3>
             <div className="jd-box">
-              {x.address && <p className="jd-addr" data-testid="detail-address">📍 {x.address}</p>}
+              {x.address && <p className="jd-addr" data-testid="detail-address">{x.address}</p>}
               {x.address && f['근무지'] && f['근무지'] !== f0['근무지'] && <p className="jd-addr-tr muted" data-testid="detail-address-tr">{f['근무지']}</p>}
               {pt && <>
                 <DetailMap c={pt} title={x.address || x.title} />
-                <a className="btn jd-dir" data-testid="detail-directions" href={directionsUrl(pt)} target="_blank" rel="noopener noreferrer">🧭 {t('jobd.directions')}</a>
+                <a className="btn jd-dir" data-testid="detail-directions" href={directionsUrl(pt)} target="_blank" rel="noopener noreferrer">{t('jobd.directions')}</a>
               </>}
               {!pt && <p className="muted">{t('jobd.noPin')}</p>}
             </div>
             <h3 className="jd-h" id="jd-desc">{t('jobd.desc')}</h3>
             <div className="jd-box jd-doc" data-testid="detail-desc">
-              {descBlocks(desc, title).map((b, i) => b.type === 'kv'
+              {descBlocks(rest, title).map((b, i) => b.type === 'kv'
                 ? <dl key={i} className="jd-kv jd-doc-kv">{b.rows.map(([k, v], j) => <div className="jd-row" key={j}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
                 : b.type === 'group'
                   ? <div key={i} className="jd-doc-group"><h4>{b.title}</h4><ul>{b.items.map((it, j) => <li key={j}>{it}</li>)}</ul></div>

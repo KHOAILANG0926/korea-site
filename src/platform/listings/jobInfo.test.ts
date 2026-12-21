@@ -40,6 +40,16 @@ describe('상세요강 묶음', () => {
   })
 })
 
+describe('상세요강 중복 줄 빼기', () => {
+  const o = '제목\n회사명: 성원\n[직무내용]\n- 포장\n고용허가제: 외국인 채용 예정'
+  it('위에 보인 항목만 빼고 나머지는 그대로', async () => {
+    const { descRest } = await import('./jobInfo')
+    expect(descRest(o, ['회사명', '임금'])).toBe('제목\n[직무내용]\n- 포장\n고용허가제: 외국인 채용 예정')
+    expect(descRest(o, ['회사명'], 'Tiêu đề\nCông ty: Seongwon\n[Công việc]\n- Đóng gói\nEPS: có')).toBe('Tiêu đề\n[Công việc]\n- Đóng gói\nEPS: có')
+    expect(descRest(o, ['회사명'], 'Tiêu đề\nCông ty: Seongwon')).toBe('Tiêu đề\nCông ty: Seongwon')
+  })
+})
+
 describe('알바(시간제)·근무시간', () => {
   const L = (title: string, desc: string) => ({ title, desc, attrs: {} })
   it('고용형태 시간(선택)제·제목의 알바는 알바, 시급만으로는 알바가 아님', async () => {
@@ -55,6 +65,10 @@ describe('알바(시간제)·근무시간', () => {
     expect(workTime('근무시간: 09:00~18:00\n▣근무시간: (13:00~16:00)')).toBe('09:00~18:00')
     expect(workTime('* 4등급\n* 9:30-12:30 주3회')).toBe('09:30~12:30')
     expect(workTime('주간 근무')).toBe('')
+    expect(workTime('09시~18시 근무, 4대보험')).toBe('09:00~18:00')
+    expect(workTime('[근무 시간]\n(오전) 8시 00분 ~ (오후) 5시 00분')).toBe('08:00~17:00')
+    expect(workTime('9시~6시 근무')).toBe('9시~6시')
+    expect(workTime('하루 3시간 ~ 4시간')).toBe('')
     expect(workDays('근무형태: 주 5일 근무')).toBe('주 5일')
   })
 })
