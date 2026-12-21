@@ -11,6 +11,7 @@ import { EligTags } from './EligTags'
 import { useFavorites } from './useFavorites'
 import { useKindDef, useListingImage } from '../blocks'
 import type { ListingKind } from '../data/types'
+import { isPartTime } from './jobInfo'
 import { useI18n, type TextKey } from '../i18n'
 import { errorKey } from '../ui/errorText'
 import { WageText, useRates } from './WageText'
@@ -48,6 +49,10 @@ export default function ListingBoard({ kinds, basePath, titleKey, variant }: { k
   // 기본 순서 = 최신순 위에 채용 대상 조건 차등(베트남인 채용 > 내 비자 맞음 > 외국인 가능 > 일반 > 한국 국적 필요). 빼는 공고 없음. '내 주변'을 고르면 거리순이 먼저.
   const { me } = useSession(); const viewer = viewerOf(me)
   const shown = here ? sortByDistance(inCity, here) : rankByEligibility(inCity, viewer).map((l) => ({ ...l, km: null as number | null }))
+  // 일자리 탭(전체 / 알바·시간제): 지도·건수·목록이 같은 줄(list)을 쓴다. 주소 ?type=part로 바로 열 수 있다.
+  const [part, setPart] = useState(sp.get('type') === 'part')
+  const parts = variant === 'job' ? shown.filter(isPartTime) : []
+  const list = variant === 'job' && part ? parts : shown
   const nearby = () => { if (here) { setHere(null); return } requestPosition(navigator.geolocation, (c) => { setMsg(''); setHere(c) }, () => setMsg(t('geo.denied'))) }
   if (variant === 'job') return (
     <section className="jb">
@@ -57,7 +62,11 @@ export default function ListingBoard({ kinds, basePath, titleKey, variant }: { k
       </div>
       {searching && <input className="lb-search" data-testid="listing-search" autoFocus placeholder={t('home.search')} value={q} onChange={(e) => setQ(e.target.value)} />}
       {!searching && <input className="sr-only" data-testid="listing-search" value={q} onChange={(e) => setQ(e.target.value)} />}
-      <React.Suspense fallback={<div className="lb-map" />}><ListingMap items={shown} focus={city} onPick={(id) => nav(`/${basePath}/${id}`)} /></React.Suspense>
+      <div className="jb-tabs" role="tablist" data-testid="listing-type">
+        <button type="button" role="tab" aria-selected={!part} className={part ? '' : 'on'} data-testid="listing-type-all" onClick={() => setPart(false)}>{t('jobd.all')} <small>{shown.length}</small></button>
+        <button type="button" role="tab" aria-selected={part} className={part ? 'on' : ''} data-testid="listing-type-part" onClick={() => setPart(true)}>{t('jobd.part')} <small>{parts.length}</small></button>
+      </div>
+      <React.Suspense fallback={<div className="lb-map" />}><ListingMap items={list} focus={city} onPick={(id) => nav(`/${basePath}/${id}`)} /></React.Suspense>
       <div className="chips" data-testid="listing-chips">
         <span className="chip chip-ic" aria-hidden="true">⚙</span>
         <select className={`chip${city ? ' on' : ''}`} value={city} onChange={(e) => setCity(e.target.value)} aria-label={t('listing.city')}>
@@ -66,11 +75,11 @@ export default function ListingBoard({ kinds, basePath, titleKey, variant }: { k
         {attrChips}
         {'geolocation' in navigator && <button type="button" className={`chip${here ? ' on' : ''}`} data-testid="listing-nearby" onClick={nearby}>📍 {t('geo.nearby')}</button>}
       </div>
-      <div className="jb-count"><b data-testid="listing-count">{shown.length} {t('listing.unit')}</b><span>{here ? t('geo.nearby') : t('listing.latest')} ▾</span></div>
+      <div className="jb-count"><b data-testid="listing-count">{list.length} {t('listing.unit')}</b><span>{here ? t('geo.nearby') : t('listing.latest')} ▾</span></div>
       {msg && <p className="muted">{msg}</p>}
       {items.loading && <p className="muted">{t('common.loading')}</p>}
-      {!items.loading && shown.length === 0 && <p className="muted" data-testid="listing-empty">{t('common.none')}</p>}
-      <ul className="jb-list">{shown.map((l) => (
+      {!items.loading && list.length === 0 && <p className="muted" data-testid="listing-empty">{t('common.none')}</p>}
+      <ul className="jb-list">{list.map((l) => (
         <li key={l.id} className="jb-card" data-testid="listing">
           <button type="button" className="jb-star" aria-label="favorite" onClick={() => { fav.toggle(l.id).catch((e) => setMsg(t(errorKey(e)))) }}>{fav.has(l.id) ? '★' : '☆'}</button>
           <Link to={`/${basePath}/${l.id}`} className="jb-link" data-testid="listing-link">

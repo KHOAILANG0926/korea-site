@@ -23,7 +23,7 @@
 `ingest-setup` 워크플로를 한 번 실행한다(입력 `owner_id` = 관리자 프로필 id) → 재배포. Vercel 운영 변수 `INGEST_TOKEN`(배포 열쇠로 만든 값 — 사람이 알 필요 없음)·`INGEST_OWNER_ID`가 들어간다. `SUPABASE_SERVICE_ROLE_KEY`는 이미 있음. 노트북에서 직접 보내려면 대표가 Vercel의 `INGEST_TOKEN`을 원하는 값으로 바꾸면 되지만, 그러면 `ingest-send`는 401이 된다(둘 중 하나만).
 
 ## 등록 상태
-수집 글은 입구에서 한 번에 처리한다: ① 판독(`api/_lib/read.js`: 회사·주소·급여, 수집기가 넘긴 값이 우선, 못 읽으면 비움) ② 위치 확인(`api/_lib/geocode.js`, 회원 화면 `api/geocode.js`와 공용: 카카오 주소 검색 → 못 찾으면 Google, 건물·번지 수준만) ③ 공개 판정: 회사·급여·연락처가 있고 주소가 좌표로 확인된 글만 **공개**, 아니면 **숨김**+이유(`attrs.review`: no_company·no_price·no_address·location_not_found 등). 숨긴 글은 관리자 화면 복구로만 공개한다. 판독은 규칙 기반이라 한국어 글머리표(`회사명:`·`근무지:`·`월급`)만 읽는다(AI 판독은 후속, 키·비용 결정 필요).
+수집 글은 입구에서 한 번에 처리한다: ① 판독(`api/_lib/read.js`: 회사·주소·급여, 수집기가 넘긴 값이 우선, 못 읽으면 비움) ② 위치 확인(`api/_lib/geocode.js`, 회원 화면 `api/geocode.js`와 공용: 카카오 주소 검색 → 못 찾으면 Google, 건물·번지 수준만) ③ 공개 판정: 회사·급여·연락처가 있고 주소가 좌표로 확인된 글만 **공개**, 아니면 **숨김**+이유(`attrs.review`: no_company·no_price·no_address·location_not_found 등). 숨긴 글은 관리자 화면 복구로만 공개한다. 판독은 규칙 기반이라 한국어 글머리표(`회사명:`·`근무지:`·`월급`)와 베트남어 급여(`Lương 12k`, 적힌 글자 그대로)·`Địa chỉ` 줄의 번지 있는 한글 주소만 읽는다(AI 판독은 후속, 키·비용 결정 필요).
 
 ## 수집원·원문·지원 방식 (2026-12-14, 작업 그룹 #120)
 - 수집원 목록 `api/_lib/sources.js` 한 곳: 출처 이름 → 이름표·종류(official 공공 기관 / community 커뮤니티)·지원 방식. 지금 목록 = work24(고용24, official)·facebook(community). 새 출처는 여기 한 줄 더하는 PR로만 늘린다. 목록에 없는 출처의 글은 버리지 않고 숨김+`unknown_source`.

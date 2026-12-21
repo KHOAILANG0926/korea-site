@@ -10,8 +10,10 @@ const SUSPECT = [
   ['suspect_cash', /(현금|돈)[^\n]{0,6}(수거|전달|인출|받아\s*전달)|thu\s*tiền\s*mặt|chuyển\s*tiền\s*mặt/i],
   // 신분증·인증서·비밀번호를 먼저 보내라고 함
   ['suspect_identity', /(신분증|공인\s*인증서|OTP|비밀번호|여권)[^\n]{0,10}(보내|전송|사진|맡기)|(gửi|chụp)[^\n]{0,10}(căn\s*cước|hộ\s*chiếu|mật\s*khẩu)/i],
+  // 유흥 접객(노래방 도우미 등, 외국인 여성 대상 — 불법 접객): 커뮤니티 그룹에 실제로 올라오는 문구
+  ['suspect_adult', /quán\s*hát[^\n]{0,30}tuyển|tuyển[^\n]{0,30}quán\s*hát|노래방\s*도우미|유흥\s*(?:접객|업소)/iu],
 ]
-export function suspectReasons(text) { const t = String(text ?? ''); return SUSPECT.filter(([, re]) => re.test(t)).map(([k]) => k) }
+export function suspectReasons(text) { const t = String(text ?? '').normalize('NFC'); return SUSPECT.filter(([, re]) => re.test(t)).map(([k]) => k) }
 
 /** 사업자등록번호(000-00-00000)를 원문에서 읽고 검증 숫자가 맞는지 본다. 없으면 '', 형식은 맞는데 검증 숫자가 틀리면 'invalid'. */
 const BIZ = /사업자\s*(?:등록)?\s*번호\s*[:：]?\s*(\d{3})[\s-]?(\d{2})[\s-]?(\d{5})/

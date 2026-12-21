@@ -46,6 +46,8 @@ describe('알바(시간제)·근무시간', () => {
     const { isPartTime } = await import('./jobInfo')
     expect(isPartTime(L('재가요양보호사', '고용형태: 기간의 정함이 없는 근로계약(시간(선택)제)'))).toBe(true)
     expect(isPartTime(L('주말 카페 알바', '고용형태: 기간의 정함이 없는 근로계약'))).toBe(true)
+    expect(isPartTime(L('Quán phở tuyển nhân viên làm thêm', ''))).toBe(true)
+    expect(isPartTime(L('Quán thịt nướng cần tuyển 홀', 'có thể đk làm thêm'))).toBe(false) // 본문의 '시간제 취업 허가' 안내는 알바 표시가 아님
     expect(isPartTime(L('생산직', '임금: 시급 10,320원 이상\n고용형태: 기간의 정함이 없는 근로계약'))).toBe(false)
   })
   it('근무시간: 근무시간 칸 → 본문 첫 시간 범위, 없으면 빈 글자 / 근무 요일', async () => {
