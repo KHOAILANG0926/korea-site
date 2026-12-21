@@ -148,31 +148,45 @@ export default function ListingDetail({ basePath, variant }: { basePath: string;
       </section>
     )
   }
+  // 생활(방·중고·상점) 상세: 일자리와 같은 모양(머리 → 기본 정보 → 위치 → 설명, 폰 아래·PC 오른쪽 연락 상자). 적힌 값만 보인다
+  const label = (k: string) => t(k).replace(/\s*\(.*\)/, '')
+  const info = [[t('listing.price'), x.price], [t('common.city'), krText(x.city, language)], ...(kind?.fields ?? []).filter((f) => !WAGE_KEYS.includes(f.key)).map((f) => [label(f.labelKey), fieldText(f.key)])].filter(([, v]) => v)
+  const pt = validCoord(x.lat, x.lng) ? { lat: x.lat as number, lng: x.lng as number } : null
   return (
-    <section data-testid="listing-detail">
-      <Link to={`/${basePath}`}>← {t('common.back')}</Link>
-      {imageOf(x) && <img className={`ld-photo${x.imageUrl ? '' : ' cover'}`} src={imageOf(x)!} alt="" data-testid="detail-photo" />}
-      <h2 data-testid="detail-title">{title}</h2>
-      <p className="muted">{t(kind?.labelKey ?? x.kind)} · {x.city}{x.price ? ` · ${x.price}` : ''}</p>
-      <p><EligTags l={x} visa={!kind?.fields?.some((f) => f.key === 'visa')} testid="detail-elig" /></p>
-      {kind?.fields?.some((f) => f.key === 'wage') && <p data-testid="detail-wage"><WageText l={x} rates={rates} detail text={x.price} /></p>}
-      {kind?.fields?.filter((f) => !WAGE_KEYS.includes(f.key)).map((f) => (x.attrs[f.key] ?? '') !== '' && <p key={f.key} data-testid="detail-attr"><b>{t(f.labelKey)}</b> {f.type === 'select' ? t(`${f.labelKey}.${String(x.attrs[f.key])}`) : String(x.attrs[f.key])}</p>)}
-      {x.address && <p data-testid="detail-address">📍 {x.address}</p>}
-      {validCoord(x.lat, x.lng) && <>
-        <DetailMap c={{ lat: x.lat as number, lng: x.lng as number }} title={x.address || x.title} />
-        <p><a data-testid="detail-directions" href={directionsUrl({ lat: x.lat as number, lng: x.lng as number })} target="_blank" rel="noopener noreferrer">🧭 {t('geo.directions')}</a></p>
-      </>}
-      <p style={{ whiteSpace: 'pre-wrap' }} data-testid="detail-desc">{desc}</p>
-      <p><button className="link" data-testid="detail-translate" disabled={trBusy} onClick={() => void translate()}>{showTr ? t('listing.original') : t('listing.translate')}</button></p>
-      {kind?.apply && <ExpiryLine listing={x} mine={mine} testid="detail-expiry" onDone={setMsg} />}
-      {kind?.apply && <ApplyBox listing={x} basePath={basePath} />}
-      {!collected && <p className="muted">{owner.data?.nickname}</p>}
-      <div className="row">
-        {mine ? <span className="muted">{t('detail.mine')}</span> : <button data-testid="detail-chat" onClick={() => act(() => openChat(repo, nav, x.ownerId, kind?.chatKind ?? 'trade', listingRef(x.id)))}>💬 {t('detail.chat')}</button>}
-        <button data-testid="detail-fav" onClick={() => act(() => fav.toggle(x.id))}>{fav.has(x.id) ? '♥' : '♡'}</button>
-        {!mine && <button onClick={() => { const r = window.prompt(t('common.reportReason')); if (r) act(async () => { await repo.report('listing', x.id, r); setMsg(t('common.reported')) }) }}>{t('common.report')}</button>}
+    <section className="jd" data-testid="listing-detail">
+      <Link className="jd-back" to={`/${basePath}`}>← {t('common.back')}</Link>
+      <div className="jd-head">
+        <div className="jd-img">{imageOf(x) ? <img className="contain" src={imageOf(x)!} alt="" data-testid="detail-photo" /> : <span className="jd-cat">{t(kind?.labelKey ?? x.kind)}</span>}</div>
+        <div className="jd-chips"><span className="jd-chip">{t(kind?.labelKey ?? x.kind)}</span></div>
+        <h2 data-testid="detail-title">{title}</h2>
+        {x.price && <p className="jd-pay" data-testid="detail-wage"><b>{x.price}</b></p>}
+        <EligTags l={x} testid="detail-elig" />
       </div>
-      {msg && <p className="muted" data-testid="detail-msg">{msg}</p>}
+      <div className="jd-grid">
+        <div className="jd-main">
+          {info.length > 0 && <><h3 className="jd-h">{t('listing.info')}</h3>
+            <dl className="jd-box jd-kv">{info.map(([k, v]) => <div className="jd-row" data-testid="detail-attr" key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl></>}
+          {(x.address || pt) && <><h3 className="jd-h">{t('listing.place')}</h3>
+            <div className="jd-box">
+              {x.address && <p className="jd-addr" data-testid="detail-address">{x.address}</p>}
+              {pt ? <><DetailMap c={pt} title={x.address || x.title} /><a className="btn jd-dir" data-testid="detail-directions" href={directionsUrl(pt)} target="_blank" rel="noopener noreferrer">{t('geo.directions')}</a></> : <p className="muted">{t('jobd.noPin')}</p>}
+            </div></>}
+          <h3 className="jd-h">{t('common.desc')}</h3>
+          <div className="jd-box jd-doc" data-testid="detail-desc">
+            {desc && <p className="jd-doc-text">{desc}</p>}
+            <button className="link" data-testid="detail-translate" disabled={trBusy} onClick={() => void translate()}>{showTr ? t('listing.original') : t('listing.translate')}</button>
+          </div>
+          {!mine && <p className="jd-report"><button className="link" onClick={() => { const r = window.prompt(t('common.reportReason')); if (r) act(async () => { await repo.report('listing', x.id, r); setMsg(t('common.reported')) }) }}>{t('common.report')}</button></p>}
+          {msg && <p className="muted" data-testid="detail-msg">{msg}</p>}
+        </div>
+        <aside className="jd-aside">
+          {owner.data?.nickname && !collected && <b className="jd-aside-co">{owner.data.nickname}</b>}
+          <div className="jd-actions">
+            {mine ? <span className="muted">{t('detail.mine')}</span> : !collected && <button className="btn jd-call" data-testid="detail-chat" onClick={() => act(() => openChat(repo, nav, x.ownerId, kind?.chatKind ?? 'trade', listingRef(x.id)))}>{t('detail.chat')}</button>}
+            <button className="btn btn--ghost jd-sq" data-testid="detail-fav" aria-label={t('nav.favorites')} onClick={() => act(() => fav.toggle(x.id))}>{fav.has(x.id) ? '♥' : '♡'}<span className="jd-sq-t"> {t('nav.favorites')}</span></button>
+          </div>
+        </aside>
+      </div>
     </section>
   )
 }

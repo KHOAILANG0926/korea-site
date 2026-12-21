@@ -55,7 +55,11 @@ export default function ListingBoard({ kinds, basePath, titleKey, variant }: { k
   const parts = variant === 'job' ? shown.filter(isPartTime) : []
   const list = variant === 'job' && part ? parts : shown
   const nearby = () => { if (here) { setHere(null); return } requestPosition(navigator.geolocation, (c) => { setMsg(''); setHere(c) }, () => setMsg(t('geo.denied'))) }
-  if (variant === 'job') return (
+  const job = variant === 'job'
+  // 종류 칸(보증금·물건 상태 등) 짧게: 이름표의 괄호 설명은 빼고 '보증금 500만원'처럼
+  const facts = (l: Listing) => (kindOf(l.kind)?.fields ?? []).filter((f) => f.type !== 'number' && l.attrs[f.key]).map((f) => `${t(f.labelKey as TextKey).replace(/\s*\(.*\)/, '')} ${optLabel(f, String(l.attrs[f.key]))}`)
+  // 일자리·생활이 같은 모양을 쓴다. 다른 것: 탭(전체·알바 / 종류), 지도(일자리만), 카드 줄 내용
+  return (
     <section className="jb">
       <div className="jb-bar"><h2>{t(titleKey)}</h2>
         <button type="button" className="jb-ic" aria-label={t('home.search')} onClick={() => setSearching((v) => !v)}>{Icon.search({ size: 24 })}</button>
@@ -63,11 +67,13 @@ export default function ListingBoard({ kinds, basePath, titleKey, variant }: { k
       </div>
       {searching && <input className="lb-search" data-testid="listing-search" autoFocus placeholder={t('home.search')} value={q} onChange={(e) => setQ(e.target.value)} />}
       {!searching && <input className="sr-only" data-testid="listing-search" value={q} onChange={(e) => setQ(e.target.value)} />}
-      <div className="jb-tabs" role="tablist" data-testid="listing-type">
+      {job ? <div className="jb-tabs" role="tablist" data-testid="listing-type">
         <button type="button" role="tab" aria-selected={!part} className={part ? '' : 'on'} data-testid="listing-type-all" onClick={() => setPart(false)}>{t('jobd.all')} <small>{shown.length}</small></button>
         <button type="button" role="tab" aria-selected={part} className={part ? 'on' : ''} data-testid="listing-type-part" onClick={() => setPart(true)}>{t('jobd.part')} <small>{parts.length}</small></button>
-      </div>
-      <React.Suspense fallback={<div className="lb-map" />}><ListingMap items={list} focus={city} onPick={(id) => nav(`/${basePath}/${id}`)} /></React.Suspense>
+      </div> : kinds.length > 1 && <div className="jb-tabs" role="tablist" data-testid="listing-kinds">
+        {(['', ...kinds] as const).map((k) => <button key={k} type="button" role="tab" aria-selected={kind === k} className={kind === k ? 'on' : ''} data-testid={`listing-kind-${k || 'all'}`} onClick={() => setKind(k)}>{k ? kindName(k) : t('common.all')}</button>)}
+      </div>}
+      {job && <React.Suspense fallback={<div className="lb-map" />}><ListingMap items={list} focus={city} onPick={(id) => nav(`/${basePath}/${id}`)} /></React.Suspense>}
       <div className="chips" data-testid="listing-chips">
         <select className={`chip${city ? ' on' : ''}`} value={city} onChange={(e) => setCity(e.target.value)} aria-label={t('listing.city')}>
           <option value="">{t('listing.city')}</option>{cities.map((c) => <option key={c} value={c}>{krText(c, language)}</option>)}
@@ -78,56 +84,24 @@ export default function ListingBoard({ kinds, basePath, titleKey, variant }: { k
       {!items.loading && <div className="jb-count"><b data-testid="listing-count">{list.length} {t('listing.unit')}</b><span>{here ? t('geo.nearby') : t('listing.latest')}</span></div>}
       {msg && <p className="muted">{msg}</p>}
       {items.loading && <p className="muted">{t('common.loading')}</p>}
-      {!items.loading && list.length === 0 && <p className="muted" data-testid="listing-empty">{t('common.none')}</p>}
+      {!items.loading && list.length === 0 && <p className="muted" data-testid="listing-empty">{t('common.none')}{!job && <> <Link className="jb-first" to={`/${basePath}/new`}>{t('listing.new')}</Link></>}</p>}
       {/* 카드(알바몬 순서): 회사 → 제목 → 채용 대상 → 지역·근무요일·시간 → 급여. 원문에 없는 값은 자리도 만들지 않는다 */}
       <ul className="jb-list">{list.map((l) => (
         <li key={l.id} className="jb-card" data-testid="listing">
           <button type="button" className="jb-star" aria-label="favorite" onClick={() => { fav.toggle(l.id).catch((e) => setMsg(t(errorKey(e)))) }}>{fav.has(l.id) ? '★' : '☆'}</button>
           <Link to={`/${basePath}/${l.id}`} className="jb-link" data-testid="listing-link">
-            <div className="jb-img">{imageOf(l) ? <img className={l.imageUrl ? undefined : 'cover'} src={imageOf(l)!} alt="" loading="lazy" /> : <span>{t(`jobcat.${jobCategory(l).id}` as TextKey)}</span>}</div>
-            <span className="jb-co" data-testid="listing-company">{companyOf(l) || kindName(l.kind)}</span>
+            <div className="jb-img">{imageOf(l) ? <img className={l.imageUrl ? undefined : 'cover'} src={imageOf(l)!} alt="" loading="lazy" /> : <span>{job ? t(`jobcat.${jobCategory(l).id}` as TextKey) : kindName(l.kind)}</span>}</div>
+            <span className="jb-co" data-testid="listing-company">{(job && companyOf(l)) || kindName(l.kind)}</span>
             <b className="jb-title">{l.title}</b>
-            {isPartTime(l) && <span className="elig"><span className="elig-tag jb-part" data-testid="listing-part">{t('jobd.part')}</span></span>}
+            {job && isPartTime(l) && <span className="elig"><span className="elig-tag jb-part" data-testid="listing-part">{t('jobd.part')}</span></span>}
             <EligTags l={l} testid="listing-elig" />
-            <span className="jb-loc" data-testid="listing-cond">{[krText(l.city, language), l.km !== null ? distanceLabel(l.km) : '', krText(workDays(l.desc), language), String(l.attrs.hours ?? '') || workTime(l.desc)].filter(Boolean).join(' · ')}</span>
+            <span className="jb-loc" data-testid="listing-cond">{[krText(l.city, language), l.km !== null ? distanceLabel(l.km) : '', ...(job ? [krText(workDays(l.desc), language), String(l.attrs.hours ?? '') || workTime(l.desc)] : facts(l))].filter(Boolean).join(' · ')}</span>
             <em className="jb-pay"><WageText l={l} rates={rates} fallback={l.price} text={kindOf(l.kind)?.fields?.some((f) => f.key === 'wage') ? l.price : undefined} /></em>
             <small className="jb-ago">{ago(l.createdAt, language)}</small>
           </Link>
         </li>
       ))}</ul>
-      {list.length > 0 && rates.length > 0 && <p className="jb-rate"><RateSource /></p>}
-      {canMore && <p><button type="button" className="btn btn--ghost" data-testid="listing-more" onClick={loadMore}>{t('home.more')}</button></p>}
-    </section>
-  )
-  return (
-    <section>
-      <div className="lb-head"><h2>{t(titleKey)}</h2><Link className="btn" to={`/${basePath}/new`} data-testid="listing-new">＋ {t('listing.new')}</Link></div>
-      <input className="lb-search" data-testid="listing-search" placeholder={t('home.search')} value={q} onChange={(e) => setQ(e.target.value)} />
-      <div className="chips" data-testid="listing-chips">
-        {kinds.length > 1 && <>
-          <button type="button" className={`chip${kind === '' ? ' on' : ''}`} onClick={() => setKind('')}>{t('common.all')}</button>
-          {kinds.map((k) => <button key={k} type="button" className={`chip${kind === k ? ' on' : ''}`} onClick={() => setKind(k)}>{kindName(k)}</button>)}
-        </>}
-        <select className={`chip${city ? ' on' : ''}`} value={city} onChange={(e) => setCity(e.target.value)} aria-label={t('listing.city')}>
-          <option value="">{t('listing.city')}</option>{cities.map((c) => <option key={c} value={c}>{c}</option>)}
-        </select>
-        {'geolocation' in navigator && <button type="button" className={`chip${here ? ' on' : ''}`} data-testid="listing-nearby" onClick={nearby}>📍 {t('geo.nearby')}</button>}
-      </div>
-      {!items.loading && <p className="lb-count" data-testid="listing-count">{shown.length} {t('listing.unit')}</p>}
-      {msg && <p className="muted">{msg}</p>}
-      {items.loading && <p className="muted">{t('common.loading')}</p>}
-      {!items.loading && shown.length === 0 && <p className="muted" data-testid="listing-empty">{t('common.none')}</p>}
-      <ul className="cards">{shown.map((l) => (
-        <li key={l.id} className="card lcard" data-testid="listing">
-          {imageOf(l) && <img className="thumb" src={imageOf(l)!} alt="" loading="lazy" />}
-          <Link className="lt" to={`/${basePath}/${l.id}`} data-testid="listing-link"><b>{l.title}</b></Link>
-          <EligTags l={l} testid="listing-elig" />
-          <small className="lm">{[kindName(l.kind), l.city, l.km !== null ? distanceLabel(l.km) : ''].filter(Boolean).join(' · ')}</small>
-          {l.desc && <p className="muted">{l.desc.slice(0, 120)}</p>}
-          <p className="lp">{l.price}</p>
-          <button type="button" className="lfav" aria-label="favorite" onClick={() => { fav.toggle(l.id).catch((e) => setMsg(t(errorKey(e)))) }}>{fav.has(l.id) ? '♥' : '♡'}</button>
-        </li>
-      ))}</ul>
+      {job && list.length > 0 && rates.length > 0 && <p className="jb-rate"><RateSource /></p>}
       {canMore && <p><button type="button" className="btn btn--ghost" data-testid="listing-more" onClick={loadMore}>{t('home.more')}</button></p>}
     </section>
   )
