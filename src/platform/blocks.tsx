@@ -7,7 +7,8 @@ import type { Listing } from './data/types'
 import type { Lang, MsgKey } from './i18n'
 import type { IconName } from './ui/icons'
 
-export interface SearchHit { id: string; title: string; subtitle?: string; to: string }
+/** kind: 등록물이면 종류(일자리 제목은 화면이 자기 언어로 바꿔 보인다) */
+export interface SearchHit { id: string; title: string; subtitle?: string; to: string; kind?: string }
 /** 통합 검색의 추가 조건(메인 AI 검색이 알아낸 조건 — src/platform/search/intent.ts). 등록물 서비스만 쓰고, 다른 서비스는 무시한다. */
 export interface SearchOpts { kinds?: string[]; city?: string[]; attrs?: Record<string, string> }
 export interface BlockRoute { path: string; element: ReactNode }

@@ -9,6 +9,7 @@ import { KR_REGIONS } from './regions'
 import { rankByEligibility, viewerOf } from './eligibility'
 import { EligTags } from './EligTags'
 import { useFavorites } from './useFavorites'
+import { useJobTitles } from './useJobTitles'
 import { useKindDef, useListingImage } from '../blocks'
 import type { ListingKind } from '../data/types'
 import { companyOf, isPartTime, jobCategory, workDays, workTime } from './jobInfo'
@@ -54,6 +55,7 @@ export default function ListingBoard({ kinds, basePath, titleKey, variant }: { k
   const [part, setPart] = useState(sp.get('type') === 'part')
   const parts = variant === 'job' ? shown.filter(isPartTime) : []
   const list = variant === 'job' && part ? parts : shown
+  const tx = useJobTitles(list) // 일자리 제목을 화면 언어로
   const nearby = () => { if (here) { setHere(null); return } requestPosition(navigator.geolocation, (c) => { setMsg(''); setHere(c) }, () => setMsg(t('geo.denied'))) }
   const job = variant === 'job'
   // 종류 칸(보증금·물건 상태 등) 짧게: 이름표의 괄호 설명은 빼고 '보증금 500만원'처럼
@@ -73,7 +75,7 @@ export default function ListingBoard({ kinds, basePath, titleKey, variant }: { k
       </div> : kinds.length > 1 && <div className="jb-tabs" role="tablist" data-testid="listing-kinds">
         {(['', ...kinds] as const).map((k) => <button key={k} type="button" role="tab" aria-selected={kind === k} className={kind === k ? 'on' : ''} data-testid={`listing-kind-${k || 'all'}`} onClick={() => setKind(k)}>{k ? kindName(k) : t('common.all')}</button>)}
       </div>}
-      {job && <React.Suspense fallback={<div className="lb-map" />}><ListingMap items={list} focus={city} onPick={(id) => nav(`/${basePath}/${id}`)} /></React.Suspense>}
+      {job && <React.Suspense fallback={<div className="lb-map" />}><ListingMap items={list.map((l) => ({ ...l, title: tx(l.title) }))} focus={city} onPick={(id) => nav(`/${basePath}/${id}`)} /></React.Suspense>}
       <div className="chips" data-testid="listing-chips">
         <select className={`chip${city ? ' on' : ''}`} value={city} onChange={(e) => setCity(e.target.value)} aria-label={t('listing.city')}>
           <option value="">{t('listing.city')}</option>{cities.map((c) => <option key={c} value={c}>{krText(c, language)}</option>)}
@@ -92,7 +94,7 @@ export default function ListingBoard({ kinds, basePath, titleKey, variant }: { k
           <Link to={`/${basePath}/${l.id}`} className="jb-link" data-testid="listing-link">
             <div className="jb-img">{imageOf(l) ? <img className={l.imageUrl ? undefined : 'cover'} src={imageOf(l)!} alt="" loading="lazy" /> : <span>{job ? t(`jobcat.${jobCategory(l).id}` as TextKey) : kindName(l.kind)}</span>}</div>
             <span className="jb-co" data-testid="listing-company">{(job && companyOf(l)) || kindName(l.kind)}</span>
-            <b className="jb-title">{l.title}</b>
+            <b className="jb-title">{tx(l.title)}</b>
             {job && isPartTime(l) && <span className="elig"><span className="elig-tag jb-part" data-testid="listing-part">{t('jobd.part')}</span></span>}
             <EligTags l={l} testid="listing-elig" />
             <span className="jb-loc" data-testid="listing-cond">{[krText(l.city, language), l.km !== null ? distanceLabel(l.km) : '', ...(job ? [krText(workDays(l.desc), language), String(l.attrs.hours ?? '') || workTime(l.desc)] : facts(l))].filter(Boolean).join(' · ')}</span>

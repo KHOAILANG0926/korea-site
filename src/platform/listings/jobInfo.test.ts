@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { companyOf, jobCategory, jobFacts, kakaoOf, mobileOf, smsLink, translatedFacts, workTime } from './jobInfo'
+import { descRest, companyOf, jobCategory, jobFacts, kakaoOf, mobileOf, smsLink, translatedFacts, workTime } from './jobInfo'
 
 const job = (title: string, job = '') => ({ title, attrs: { extracted: { job } } })
 describe('직무 종류(대표 그림 칸)', () => {
@@ -43,7 +43,6 @@ describe('상세요강 묶음', () => {
 describe('상세요강 중복 줄 빼기', () => {
   const o = '제목\n회사명: 성원\n[직무내용]\n- 포장\n고용허가제: 외국인 채용 예정'
   it('위에 보인 항목만 빼고 나머지는 그대로', async () => {
-    const { descRest } = await import('./jobInfo')
     expect(descRest(o, ['회사명', '임금'])).toBe('제목\n[직무내용]\n- 포장\n고용허가제: 외국인 채용 예정')
     expect(descRest(o, ['회사명'], 'Tiêu đề\nCông ty: Seongwon\n[Công việc]\n- Đóng gói\nEPS: có')).toBe('Tiêu đề\n[Công việc]\n- Đóng gói\nEPS: có')
     expect(descRest(o, ['회사명'], 'Tiêu đề\nCông ty: Seongwon')).toBe('Tiêu đề\nCông ty: Seongwon')
@@ -107,4 +106,9 @@ describe('카톡·문자 연락(대표 2026-12-20)', () => {
     expect(mobileOf('010-1234-5678')).toBe('01012345678')
     expect(decodeURIComponent(smsLink('01012345678', '생산직 모집'))).toContain('「생산직 모집」')
   })
+})
+
+it('상세요강: 원문 첫 줄이 제목이면 번역문에서도 첫 줄을 뺀다', () => {
+  expect(descRest('용접원 모집\n임금: 월급\n일해요', ['임금'], 'Tuyển thợ hàn\nLương: tháng\nLàm việc', '용접원 모집')).toBe('Làm việc')
+  expect(descRest('다른 줄\n일해요', [], 'Dòng khác\nLàm việc', '용접원 모집')).toBe('Dòng khác\nLàm việc')
 })

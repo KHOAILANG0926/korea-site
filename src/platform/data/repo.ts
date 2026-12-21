@@ -145,6 +145,8 @@ export interface TranslateRepo {
   translate?(text: string, to: string, messageId?: string): Promise<string>
   /** 등록물 제목·설명 번역(서버가 DB의 글을 읽어 번역하고, 같은 글은 저장된 번역을 다시 쓴다) */
   translateListing?(listingId: string, to: string): Promise<{ title: string; desc: string }>
+  /** 목록·메인 카드의 공고 제목 묶음 번역: { 원문: 번역 }. 번역이 없는 글은 빠진다(화면은 원문). 한 번에 최대 30건. */
+  translateListingTitles?(ids: string[], to: string): Promise<Record<string, string>>
   /** 메인 AI 검색: 검색어를 찾을 조건으로 바꾼다(서버 연결 모드에서만. 한도·장애면 RepoError — 화면은 기본 검색만 보인다) */
   searchIntent?(q: string, schema: IntentSchemaKind[]): Promise<SearchIntent>
 }

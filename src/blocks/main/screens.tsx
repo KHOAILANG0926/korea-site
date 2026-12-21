@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { picksOf, popularsOf, postEntriesOf, shortcutsOf, searchAll, useBlocks, useListingImage, useListingPath, type PickDef } from '../../platform/blocks'
 import ErrorBoundary from '../../platform/ui/ErrorBoundary'
 import { useFavorites } from '../../platform/listings/useFavorites'
+import { useJobTitles } from '../../platform/listings/useJobTitles'
 import { rankByEligibility, viewerOf } from '../../platform/listings/eligibility'
 import type { Listing } from '../../platform/data/types'
 import { DESIGN } from '../../platform/theme/designAssets'
@@ -16,13 +17,13 @@ import { chipsOf, dropChip, intentSchema, isEmptyIntent, needsAi, searchByIntent
 
 const ASSET = DESIGN.mainBackdrop
 
-function JobCard({ l, fav, onFav, to }: { l: Listing; fav: boolean; onFav: () => void; to: string }) {
+function JobCard({ l, title, fav, onFav, to }: { l: Listing; title: string; fav: boolean; onFav: () => void; to: string }) {
   const img = useListingImage()(l); const { language } = useI18n()
   return (
     <div className="jcard" data-testid="home-job">
       <Link to={to} className="jlink">
         <div className="jphoto" style={img ? { backgroundImage: `url(${img})` } : undefined}>{!img && Icon.briefcase({ size: 30 })}</div>
-        <b>{l.title}</b><small>{Icon.pin({ size: 12 })} {krText(l.city, language) || '—'}</small>
+        <b>{title}</b><small>{Icon.pin({ size: 12 })} {krText(l.city, language) || '—'}</small>
       </Link>
       <div className="jfoot"><em className={language === 'ko' ? undefined : 'jpay-s'}>{krText(l.price || '', language)}</em><button type="button" className={`heart${fav ? ' on' : ''}`} aria-pressed={fav} aria-label="favorite" data-testid="home-job-fav" onClick={onFav}>{Icon.heart({ size: 20 })}</button></div>
     </div>
@@ -34,12 +35,12 @@ function PopularSection({ def }: { def: ReturnType<typeof popularsOf>[number] })
   const { t } = useI18n(); const fav = useFavorites(); const pathOf = useListingPath(); const { me } = useSession()
   const jobs = useAsync((r) => r.listings({ kinds: def.kinds }), [def.kinds.join()])
   // 목록 화면과 같은 차등(채용 대상 조건)으로 앞 3개를 고른다
-  const list = rankByEligibility(jobs.data ?? [], viewerOf(me)).slice(0, 3); const none = list.length === 0 && !jobs.loading
+  const list = rankByEligibility(jobs.data ?? [], viewerOf(me)).slice(0, 3); const none = list.length === 0 && !jobs.loading; const tx = useJobTitles(list)
   return (
     <>
       <div className="sec-h"><h2>{t(def.titleKey)}</h2><Link to={def.moreTo}>{t('home.more')} {Icon.chevron({ size: 14 })}</Link></div>
       <div className="jrow" data-testid={none ? 'home-jobs-empty' : undefined}>
-        {list.map((l) => <JobCard key={l.id} l={l} to={pathOf(l)} fav={fav.has(l.id)} onFav={() => { void fav.toggle(l.id).catch(() => undefined) }} />)}
+        {list.map((l) => <JobCard key={l.id} l={l} title={tx(l.title)} to={pathOf(l)} fav={fav.has(l.id)} onFav={() => { void fav.toggle(l.id).catch(() => undefined) }} />)}
         {Array.from({ length: 3 - list.length }, (_, i) => (
           <Link key={`slot${i}`} to={def.newTo} className="jcard jslot" aria-label={t('home.firstPost')}>
             <div className="jphoto">{Icon.briefcase({ size: 30 })}</div>
@@ -135,6 +136,7 @@ export function Search() {
   const useSmart = !!intent && !isEmptyIntent(intent) && !!smart.data && (smart.data.sections.length > 0 || baseHits === 0)
   const res = useSmart ? smart.data! : base.data
   const sections = res?.sections ?? []
+  const tx = useJobTitles(sections.flatMap((s) => s.hits).flatMap((h) => (h.kind ? [{ id: h.id, title: h.title, kind: h.kind }] : [])))
   const loading = base.loading || (ai.loading && baseHits === 0) || (!!intent && smart.loading && baseHits === 0)
   const label = (c: IntentChip) => (c.type === 'kind' ? t(blocks.flatMap((b) => b.kinds ?? []).find((k) => k.id === c.value)?.labelKey ?? c.value) : c.type === 'attr' ? t(`${blocks.flatMap((b) => b.kinds ?? []).flatMap((k) => k.fields ?? []).find((f) => f.key === c.key)?.labelKey ?? c.key}.${c.value}`) : c.value)
   const more = (b: (typeof sections)[number]['block']) => { if (!b.kinds?.length) return null; const term = intent ? (intent.terms[language as IntentLang] || termsOf(intent)[0] || '') : q; const kind = intent?.kinds.find((k) => b.kinds!.some((x) => x.id === k)); const s = new URLSearchParams(); if (term) s.set('q', term); if (kind && b.kinds.length > 1) s.set('kind', kind); return `/${b.path}${s.toString() ? `?${s}` : ''}` }
@@ -148,7 +150,7 @@ export function Search() {
       {ai.data?.paused && <p className="muted" data-testid="search-ai-paused">{t('search.aiPaused')}</p>}
       {!loading && sections.length === 0 && <p className="muted" data-testid="search-empty">{t('search.empty')}</p>}
       {(res?.failed.length ?? 0) > 0 && <p className="muted" data-testid="search-partial">{t('search.partial')}</p>}
-      {sections.map(({ block, hits }) => { const to = useSmart ? more(block) : null; return <div key={block.id}><h3>{block.icon} {t(block.labelKey)}{to && <Link className="more" to={to} data-testid="search-more"> {t('home.more')} {Icon.chevron({ size: 14 })}</Link>}</h3><ul className="list">{hits.map((h) => <li key={block.id + h.id}><Link to={h.to} data-testid="search-hit">{h.title}</Link><small>{h.subtitle}</small></li>)}</ul></div> })}
+      {sections.map(({ block, hits }) => { const to = useSmart ? more(block) : null; return <div key={block.id}><h3>{block.icon} {t(block.labelKey)}{to && <Link className="more" to={to} data-testid="search-more"> {t('home.more')} {Icon.chevron({ size: 14 })}</Link>}</h3><ul className="list">{hits.map((h) => <li key={block.id + h.id}><Link to={h.to} data-testid="search-hit">{h.kind === 'job' ? tx(h.title) : h.title}</Link><small>{h.subtitle}</small></li>)}</ul></div> })}
     </section>
   )
 }

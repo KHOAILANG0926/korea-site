@@ -67,7 +67,7 @@ export default function ListingDetail({ basePath, variant }: { basePath: string;
     // 요약 칸: 원문에 있는 값만(빈 칸을 '—'로 두지 않음)
     const sum = [[t('jobd.pay'), kr(samePay(x.price))], [t('jobd.area'), area], [t('jobd.days'), kr(f['근무형태'] ?? '')], [t('jobs.hours'), hours.split('\n')[0]]].filter(([, v]) => v)
     // 상세요강: 위 칸에 이미 나온 줄은 빼고 담당 업무 등 나머지만
-    const rest = descRest(x.desc, ['임금', '근무형태', '고용형태', '모집 직종', '사회보험', '모집 인원', '우대조건', '전형방법', '접수 마감일', ...(company ? ['회사명'] : []), ...(x.address ? ['근무지'] : []), ...(phone ? ['채용 담당자 전화번호'] : [])], showTr && tr ? tr.desc : undefined)
+    const rest = descRest(x.desc, ['임금', '근무형태', '고용형태', '모집 직종', '사회보험', '모집 인원', '우대조건', '전형방법', '접수 마감일', ...(company ? ['회사명'] : []), ...(x.address ? ['근무지'] : []), ...(phone ? ['채용 담당자 전화번호'] : [])], showTr && tr ? tr.desc : undefined, x.title)
     // 근무조건: 급여는 원문 글자 그대로(위 머리·요약은 화면 언어). 적힌 값이 하나도 없으면 묶음과 탭을 보이지 않는다
     const cond = [row(t('jobd.pay'), x.price ? <>{samePay(x.price)}</> : f['임금'] ?? ''),
       row(t('jobd.days'), f['근무형태'] ?? ''),
