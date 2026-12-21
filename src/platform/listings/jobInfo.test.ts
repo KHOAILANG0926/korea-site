@@ -108,3 +108,8 @@ describe('카톡·문자 연락(대표 2026-12-20)', () => {
     expect(decodeURIComponent(smsLink('01012345678', '생산직 모집'))).toContain('「생산직 모집」')
   })
 })
+
+it('상세요강: 원문 첫 줄이 제목이면 번역문에서도 첫 줄을 뺀다', () => {
+  expect(descRest('용접원 모집\n임금: 월급\n일해요', ['임금'], 'Tuyển thợ hàn\nLương: tháng\nLàm việc', '용접원 모집')).toBe('Làm việc')
+  expect(descRest('다른 줄\n일해요', [], 'Dòng khác\nLàm việc', '용접원 모집')).toBe('Dòng khác\nLàm việc')
+})

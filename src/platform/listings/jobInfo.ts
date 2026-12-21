@@ -107,11 +107,11 @@ export function translatedFacts(orig: string, tr: string): Record<string, string
   return out
 }
 
-/** 위 칸(근무조건·모집조건 등)에 이미 보인 '항목: 값' 줄을 상세요강에서 뺀 글. 번역문은 원문과 줄이 하나씩 맞을 때 같은 자리의 줄을 빼고, 안 맞으면 그대로 둔다. */
-export function descRest(orig: string, shown: string[], tr?: string): string {
+/** 위 칸(근무조건·모집조건 등)에 이미 보인 '항목: 값' 줄을 상세요강에서 뺀 글. 번역문은 원문과 줄이 하나씩 맞을 때 같은 자리의 줄을 빼고, 안 맞으면 그대로 둔다. title: 원문 첫 줄이 제목과 같으면 번역문에서도 그 줄을 뺀다(번역 글자가 제목과 조금 달라 두 번 보이던 것). */
+export function descRest(orig: string, shown: string[], tr?: string, title = ''): string {
   const split = (x: string) => x.split(/\r?\n/).map((y) => y.trim()).filter(Boolean); const a = split(orig); const b = tr === undefined ? a : split(tr)
   if (a.length !== b.length) return tr ?? orig
-  return b.filter((_, i) => { const m = a[i].match(KV); return !(m && shown.includes(m[1].trim())) }).join('\n')
+  return b.filter((_, i) => { const m = a[i].match(KV); return !(m && shown.includes(m[1].trim())) && !(i === 0 && a[0] === title.trim()) }).join('\n')
 }
 
 /** 카톡 연락처(대표 2026-12-20 "한국말이 서툴면 전화는 어려우니 카톡 보내기"): 원문의 오픈채팅 링크 또는 카톡 ID. 없으면 빈 값(지어내지 않음).
