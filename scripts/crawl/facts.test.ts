@@ -47,6 +47,6 @@ describe('위치 찾기: 번지 → 가게 이름 → 역 근처', () => {
   })
   it('열쇠 없음·검색 장애는 못 찾음과 구분(다음에 다시)', async () => {
     kakao(() => 429); const go = (key: string) => locateJob({ address: '', lot: false, station: '논현역', shop: '', sido: '서울' } as any, { locate: none, key, cache: cache() } as any)
-    expect(await go('')).toEqual({ error: 'unavailable' }); expect(await go('k')).toMatchObject({ error: 'upstream_failed', status: 429 })
+    expect(await go('')).toEqual({ error: 'unavailable' }); expect(await go('k')).toMatchObject({ error: 'upstream_failed', status: 'kakao:429' })
   })
 })

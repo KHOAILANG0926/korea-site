@@ -7,11 +7,14 @@ const norm = (s) => String(s ?? '').normalize('NFC').toLowerCase().replace(/[^\p
 const pt = (d) => ({ lat: Number(d.y), lng: Number(d.x) })
 const inSido = (d, sido) => String(d.address_name ?? '').startsWith(sido) || String(d.road_address_name ?? '').startsWith(sido)
 
+/** 같은 401이라도 '허용 IP가 아님'은 열쇠가 틀린 것과 고칠 곳이 달라 구분한다. 응답 글은 남기지 않는다. */
+const ipBlocked = async (r) => (r?.status === 401 && /ip mismatched/i.test(await r.text().catch(() => '')) ? ':ip' : '')
+
 /** 카카오 장소 검색. { docs } 또는 { error }. */
 async function search(query, key, extra = '') {
   if (!key) return { error: 'unavailable' }
   const r = await fetch(`https://dapi.kakao.com/v2/local/search/keyword.json?size=15&query=${encodeURIComponent(query)}${extra}`, { signal: AbortSignal.timeout(8000), headers: { Authorization: `KakaoAK ${key}` } }).catch(() => null)
-  if (!r?.ok) return { error: 'upstream_failed', status: r?.status ?? 'network' }
+  if (!r?.ok) return { error: 'upstream_failed', status: `kakao:${r?.status ?? 'network'}${await ipBlocked(r)}` }
   const j = await r.json().catch(() => null)
   return { docs: (Array.isArray(j?.documents) ? j.documents : []).filter((d) => Number.isFinite(Number(d.x)) && Number.isFinite(Number(d.y))) }
 }
