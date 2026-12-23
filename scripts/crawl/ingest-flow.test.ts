@@ -72,7 +72,7 @@ describe('수집 → 등록 → 공개 → 마감', () => {
   })
   it('허위 의심·목록에 없는 출처는 숨김+이유(지우지 않음), 신뢰도 low', async () => {
     const text = '회사명: 가나다산업\n근무지: 인천 남동구 남동대로 123\n월급 300만원\n교육비 20만원 선입금 후 출근\n문의 010-1234-5678'
-    const r = await send([{ source: 'facebook', source_id: 's1', text }, { source: 'newsite', source_id: 'n1', text: text.replace('교육비 20만원 선입금 후 출근', '4대보험').replace('가나다산업', '라마바물류').replace('010-1234-5678', '010-9876-5432') }])
+    const r = await send([{ source: 'facebook', source_id: 's1', text, job: '생산', region: '인천' }, { source: 'newsite', source_id: 'n1', text: text.replace('교육비 20만원 선입금 후 출근', '4대보험').replace('가나다산업', '라마바물류').replace('010-1234-5678', '010-9876-5432') }])
     expect(r.body).toMatchObject({ inserted: 2, published: 0 })
     expect(rows[0].attrs.review).toEqual(['suspect_fee']); expect(rows[0].attrs.trust.level).toBe('low')
     expect(rows[1].attrs.review).toEqual(['unknown_source']); expect(rows[1].attrs.source_type).toBe('unknown')
@@ -80,7 +80,7 @@ describe('수집 → 등록 → 공개 → 마감', () => {
   })
 
   it('위치를 찾은 공고와 못 찾은 공고를 한 묶음에 보내도 모두 등록(칸 구성이 같음 — 2026-12-14 운영 502 재발 방지)', async () => {
-    const r = await send([{ ...work24, deadline: '2099-12-26' }, { source: 'facebook', source_id: 'nf1', text: '회사명: 다라마식품\n근무지: 어딘가 모르는 곳 1\n월급 250만원\n문의 010-2222-3333' }])
+    const r = await send([{ ...work24, deadline: '2099-12-26' }, { ...work24, source_id: 'nf1', title: '위치 모름', company: '다라마식품', address: '서울 중구 모호로 9', region: '서울' }])
     expect(r.body).toMatchObject({ inserted: 2, published: 1 }); expect(rows[1].lat).toBeNull(); expect(rows[1].attrs.review).toContain('location_not_found')
   })
   it('같은 사업장(같은 주소 글자)은 지도 검색 한 번: 같은 묶음 안에서도, 다음 수집에서도 확인된 좌표를 다시 씀', async () => {
@@ -123,11 +123,32 @@ describe('수집 → 등록 → 공개 → 마감', () => {
   })
   it('카카오가 못 찾거나 도로·동네까지만 맞으면 Google로, 둘 다 못 찾으면 숨김(대략 위치로 대신하지 않음, DB에 쌓지 않음)', async () => {
     vi.stubEnv('KAKAO_REST_KEY', 'kk')
-    const t = (id: string, addr: string) => ({ source: 'facebook', source_id: id, text: `회사명: 가나다산업\n근무지: ${addr}\n월급 300만원\n문의 010-1234-56${id.slice(-2)}` })
+    const t = (id: string, addr: string) => ({ source: 'work24', source_id: id, text: `회사명: 가나다산업\n외국인 채용 가능\n근무지: ${addr}\n월급 300만원\n문의 010-1234-56${id.slice(-2)}` })
     const r = await send([t('g-11', '인천 남동구 남동대로 123'), t('g-12', '서울 중구 모호로 9'), t('g-13', '어딘가 모르는 곳 1')])
     expect(r.body.located).toMatchObject({ searched: 3, kakao: 0, google: 1 }); expect(places.kakao).toBe(3); expect(places.calls).toBe(3)
     expect(rows.find((x) => x.address?.includes('모호로')).attrs.review).toContain('location_not_found')
     expect(points.map((p) => p.source)).toEqual(['google'])
   })
 
+})
+
+// 커뮤니티 일자리(Facebook 베트남인 그룹, 대표 2026-12-23): 하는 일 + 지역 + 전화번호면 공개, 없는 값은 비워 둠, 의심 글은 숨김
+describe('Facebook 일자리 공개 기준', () => {
+  const fb = { source: 'facebook', source_id: 'j1', title: 'Phục vụ quán ăn – 효창공원역', job: '홀서빙', region: '서울', address: '효창공원역', contact: '010-1234-5678', text: 'Quán ở 효창공원역 cần tuyển 1 bạn 홀 알바\nLiên hệ 010-1234-5678' }
+  it('회사·급여가 없어도 공개하고 지어내지 않음, 역 이름은 지도 검색을 하지 않고 핀 없음', async () => {
+    const r = await send([fb]); expect(r.body).toMatchObject({ inserted: 1, published: 1 }); expect(places.calls).toBe(0)
+    expect(visible()).toHaveLength(1); expect(rows[0]).toMatchObject({ price: '', lat: null, lng: null, city: '서울', address: '효창공원역' }); expect(rows[0].attrs).not.toHaveProperty('company')
+  })
+  it('번지까지 적힌 주소만 위치를 찾고, 못 찾으면 핀 없이 공개', async () => {
+    const r = await send([{ ...fb, address: '인천 남동구 남동대로 123', region: '인천' }, { ...fb, source_id: 'j2', address: '서울 중구 모호로 9' }])
+    expect(r.body).toMatchObject({ published: 2 }); expect(rows[0].lat).toBe(35.1); expect(rows[1].lat).toBeNull()
+  })
+  it('하는 일·지역·전화번호 중 하나라도 없으면 숨김+이유', async () => {
+    await send([{ ...fb, job: '' }, { ...fb, source_id: 'j2', region: '' }, { ...fb, source_id: 'j3', contact: 'zalo: abc', text: 'Quán ở 효창공원역 cần tuyển 1 bạn 홀 알바' }])
+    expect(rows.map((x) => x.attrs.review)).toEqual([['no_job'], ['no_address'], ['no_phone']]); expect(visible()).toHaveLength(0)
+  })
+  it('마사지·세금 신고 안 함·대리 출석 글은 숨김', async () => {
+    await send(['Tiệm massage tuyển nữ', 'không đklt, không khai thuế', 'tìm bạn điểm danh hộ'].map((x, i) => ({ ...fb, source_id: `b${i}`, text: `${fb.text}\n${x}` })))
+    expect(rows.map((x) => x.attrs.review)).toEqual([['suspect_adult'], ['suspect_unreported'], ['suspect_proxy']]); expect(visible()).toHaveLength(0)
+  })
 })

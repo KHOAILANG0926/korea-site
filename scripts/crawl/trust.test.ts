@@ -14,6 +14,11 @@ describe('허위 의심 문구', () => {
     expect(suspectReasons('Quán phở cần tuyển nhân viên chạy bàn')).toEqual([])
     expect(suspectReasons('지원 시 신분증 사진 보내주세요')).toEqual(['suspect_identity'])
   })
+  it('신고 없이 일하는 자리·마사지·대리 출석을 잡고, 신고하는 자리·청소·식당은 잡지 않는다', () => {
+    expect(suspectReasons('không đklt, không khai thuế')).toEqual(['suspect_unreported']); expect(suspectReasons('lương 11k k khai thuế')).toEqual(['suspect_unreported']); expect(suspectReasons('không cần visa')).toEqual(['suspect_unreported'])
+    expect(suspectReasons('Tiệm mát xa ở Daegu')).toEqual(['suspect_adult']); expect(suspectReasons('Cần bạn điểm danh hộ')).toEqual(['suspect_proxy'])
+    for (const ok of ['Du học sinh bắt buộc đăng ký làm thêm', 'lương 12.000w -3.3% thuế', 'ĐKLT được, Topik 3', 'Tìm bạn làm thay từ ngày 2/2', '세금신고 필수']) expect(suspectReasons(ok)).toEqual([])
+  })
   it('보통 공고 문구는 잡지 않는다(4대보험·수수료 없음·보증금 있는 숙소 안내 아님)', () => {
     expect(suspectReasons('4대보험, 기숙사 제공, 식사 2식\n월급 250만원\n문의 010-1234-5678')).toEqual([])
     expect(suspectReasons('소개 수수료 없음, 직접 채용')).toEqual([])

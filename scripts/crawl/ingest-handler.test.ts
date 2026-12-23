@@ -23,7 +23,7 @@ describe('POST /api/ingest 전체 흐름', () => {
     }))
     const a = res(); await handler(req([item]) as any, a as any)
     expect(a.code).toBe(200); expect(a.body.inserted).toBe(1)
-    expect(stored[0].hidden).toBe(true); expect(stored[0].attrs.review).toEqual(['no_price', 'no_address']); expect(stored[0].owner_id).toBe('owner-1'); expect(stored[0].attrs.extracted.company).toBe('가나다산업')
+    expect(stored[0].hidden).toBe(true); expect(stored[0].attrs.review).toEqual(['no_job']); expect(stored[0].owner_id).toBe('owner-1'); expect(stored[0].attrs.extracted.company).toBe('가나다산업')
     const b = res(); await handler(req([item]) as any, b as any)
     expect(b.body.inserted).toBe(0); expect(b.body.skipped.already_registered).toBe(1); expect(stored.length).toBe(1)
     // 원문에 마감일이 없으면 마감일을 만들지 않는다(재수집해도 그대로)
@@ -44,8 +44,8 @@ describe('POST /api/ingest 전체 흐름', () => {
       if (init?.method === 'POST') { stored.push(...JSON.parse(init.body)); return { ok: true } }
       return { ok: true, json: async () => [] }
     }))
-    const text = (addr: string) => `회사명: 가나다산업\n근무지: ${addr}\n월급 250만원\n문의 010-1234-5678`
-    const r = res(); await handler(req([{ source: 'facebook', source_id: 'a', text: text('인천 남동구 남동대로 123') }, { source: 'facebook', source_id: 'b', text: text('인천 어딘가') }]) as any, r as any)
+    const text = (addr: string) => `회사명: 가나다산업\n외국인 채용 가능\n근무지: ${addr}\n월급 250만원\n문의 010-1234-5678`
+    const r = res(); await handler(req([{ source: 'work24', source_id: 'a', text: text('인천 남동구 남동대로 123') }, { source: 'work24', source_id: 'b', text: text('인천 어딘가') }]) as any, r as any)
     expect(r.body).toMatchObject({ inserted: 2, published: 1, hidden: 1, hidden_reasons: { location_not_found: 1 } }) // 숨김 이유별 건수(실행 요약)
     expect(stored[0].hidden).toBe(false); expect(stored[0].lat).toBe(37.4); expect(stored[0].price).toBe('월급 250만원'); expect(stored[0].attrs.extracted.company).toBe('가나다산업')
     expect(stored[1].hidden).toBe(true); expect(stored[1].lat).toBeNull() // 좌표 없음 = null(칸은 항상 있음 — 묶음 등록 칸 구성 통일); expect(stored[1].attrs.review).toEqual(['location_not_found'])
