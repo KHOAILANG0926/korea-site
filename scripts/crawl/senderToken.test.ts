@@ -31,9 +31,9 @@ describe('GitHub 신분증', () => {
     for (const t of bad) expect(await senderSource(t)).toBe('')
     expect((await post({ items: [item] }, bad[0])).code).toBe(401)
   })
-  it('facebook 새 일자리 등록만 되고 다른 출처·마감 처리·번호 확인·위치 다시 찾기는 403', async () => {
+  it('facebook 일자리 등록·마감만 되고 다른 출처(마감 포함)·번호 확인·위치 다시 찾기는 403', async () => {
     expect((await post({ items: [item] })).body).toMatchObject({ inserted: 1, published: 1 }); expect(stored).toHaveLength(1)
-    for (const body of [{ items: [{ ...item, source: 'work24' }] }, { items: [{ ...item, status: 'closed' }] }, { items: [{ ...item, kind: 'room' }] }, { check: { source: 'facebook', ids: ['a'] } }, { retry: { limit: 1 } }]) expect((await post(body)).code).toBe(403)
+    for (const body of [{ items: [{ ...item, source: 'work24' }] }, { items: [{ source: 'work24', source_id: 'a', status: 'closed' }] }, { items: [{ ...item, status: 'open' }] }, { items: [{ ...item, kind: 'room' }] }, { check: { source: 'facebook', ids: ['a'] } }, { retry: { limit: 1 } }]) expect((await post(body)).code).toBe(403)
     expect(stored).toHaveLength(1)
   })
 })

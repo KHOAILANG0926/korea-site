@@ -9,6 +9,7 @@ import { sourceDef } from './_lib/sources.js'
 import { assessTrust } from './_lib/trust.js'
 import { senderSource } from './_lib/senderToken.js'
 import { hasLot } from './_lib/read.js'
+import { locateJob } from './_lib/place.js'
 
 const MAX_ITEMS = 50, MAX_CHECK = 200
 const same = (a, b) => { const x = Buffer.from(a); const y = Buffer.from(b); return x.length === y.length && timingSafeEqual(x, y) }
@@ -19,9 +20,9 @@ export default async function handler(req, res) {
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY; const url = process.env.VITE_SUPABASE_URL
   if (!token || !owner || !key || !url) return res.status(503).json({ error: 'unavailable' })
   const given = /^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1] ?? ''
-  const only = given && !same(given, token) ? await senderSource(given) : '' // 수집 열쇠가 아니면 GitHub 신분증(정해진 워크플로)만 — 그 출처의 새 글 등록만 된다
+  const only = given && !same(given, token) ? await senderSource(given) : '' // 수집 열쇠가 아니면 GitHub 신분증(정해진 워크플로)만 — 그 출처의 일자리 등록·같은 글 다시 보내기(칸 갱신)·마감만 된다
   if (!given || (!same(given, token) && !only)) return res.status(401).json({ error: 'unauthorized' })
-  if (only && (req.body?.retry !== undefined || req.body?.check !== undefined || (Array.isArray(req.body?.items) && req.body.items.some((x) => x?.source !== only || x?.status !== undefined || (x?.kind ?? 'job') !== 'job')))) return res.status(403).json({ error: 'forbidden' })
+  if (only && (req.body?.retry !== undefined || req.body?.check !== undefined || (Array.isArray(req.body?.items) && req.body.items.some((x) => x?.source !== only || (x?.status !== undefined && x.status !== 'closed') || (x?.kind ?? 'job') !== 'job')))) return res.status(403).json({ error: 'forbidden' })
   const H = { apikey: key, Authorization: `Bearer ${key}`, 'content-type': 'application/json' }
   // 찾는 순서(대표 2026-12-14 "우리 주소 데이터베이스를 따로 관리"): ① 같은 묶음의 같은 사업장은 한 번만 ② 우리 주소 DB(address_points) ③ 카카오 주소 검색 ④ Google 장소 검색.
   // ③·④에서 찾은 좌표는 우리 주소 DB에 쌓아 다음부터 검색하지 않는다(기한 없이 재사용 — 베트남 JOBI 데이터 축적·재사용 원칙과 같음, 대표 2026-11-27).
@@ -130,6 +131,35 @@ export default async function handler(req, res) {
     const p = await fetch(`${url}/rest/v1/listings?attrs-%3E%3Esource_key=eq.${r.attrs.source_key}&owner_id=eq.${encodeURIComponent(owner)}&${where}`, { method: 'PATCH', headers: { ...H, Prefer: 'return=representation' }, body: JSON.stringify(body) }).catch(() => null)
     if (p?.ok) renewed += ((await p.json().catch(() => [])) ?? []).length
   }
+  // 커뮤니티 일자리 위치(place.js): 번지 → 가게 이름 → 역 근처. 지금 확인 못 한 글(열쇠 없음·검색 장애)은 pending으로 알려 수집기가 다음 실행에 다시 보낸다.
+  const cache = { get: stored, set: (k, address, g) => save(k, address, g) }
+  const pending = []
+  const placeJob = async (r) => {
+    const lot = hasLot(r.address); const f = r.attrs.facts
+    const g = await locateJob({ address: r.address, lot, station: f?.station, shop: f?.shop, sido: r.city }, { locate: (a) => locate(a, siteKey(a)), key: keys.kakaoKey, cache })
+    if (g.error) { if (g.error !== 'not_found' && f) pending.push(r.attrs.source_id); return }
+    const { lat, lng, by, near, found_address } = g
+    r.lat = lat; r.lng = lng; Object.assign(r.attrs, { geo: g.from === 'db' ? 'reused' : 'search', geo_src: by }, near ? { near } : {}, found_address ? { found_address } : {})
+  }
+  // 이미 등록된 커뮤니티 일자리를 정해진 칸으로 다시 보내면(다시 읽음·다시 올린 글) 그 글의 내용·칸·위치를 새 글로 맞춘다. 칸은 그 원문에서 나온 값이라 원문도 함께 바꾼다.
+  // 숨김·숨긴 이유·신뢰도·처음 수집 시각은 그대로. 관리자가 휴지통에 넣었거나 제목·급여·주소를 고친 글, 읽은 뒤 바뀐 글(updated_at)은 건드리지 않는다.
+  let refreshed = 0
+  const REREAD = ['facts', 'employ', 'near', 'found_address', 'company', 'eligibility', 'period_text'] // 새 글에 없으면 지우는 칸
+  for (const r of rows.filter((x) => x.attrs.facts && haveKey.has(x.attrs.source_key))) {
+    const q = await fetch(`${url}/rest/v1/listings?select=id,lat,title,price,address,attrs,updated_at&attrs-%3E%3Esource_key=eq.${r.attrs.source_key}&owner_id=eq.${encodeURIComponent(owner)}&limit=1`, { headers: H }).catch(() => null)
+    const x = q?.ok ? (await q.json().catch(() => []))?.[0] : null
+    if (!x) { pending.push(r.attrs.source_id); continue }
+    const was = x.attrs ?? {}; const same = ['title', 'price', 'address'].every((k) => was.extracted?.[k] === undefined || (x[k] ?? '') === was.extracted[k])
+    if (was.trashed || !same) continue
+    await placeJob(r)
+    const attrs = { ...Object.fromEntries(Object.entries(was).filter(([k]) => !REREAD.includes(k))), ...r.attrs, collected_at: was.collected_at ?? r.attrs.collected_at }
+    const body = { title: r.title, description: r.description, price: r.price, address: r.address, city: r.city, attrs }
+    if (r.lat != null) Object.assign(body, { lat: r.lat, lng: r.lng })
+    else for (const k of ['near', 'found_address']) if (was[k]) attrs[k] = was[k] // 이번에 못 찾았으면 있던 좌표와 그 표시는 그대로
+    const p = await fetch(`${url}/rest/v1/listings?id=eq.${x.id}&owner_id=eq.${encodeURIComponent(owner)}&updated_at=eq.${encodeURIComponent(x.updated_at)}`, { method: 'PATCH', headers: { ...H, Prefer: 'return=representation' }, body: JSON.stringify(body) }).catch(() => null)
+    const done = p?.ok ? await p.json().catch(() => null) : null
+    if (Array.isArray(done) && done.length) refreshed++; else pending.push(r.attrs.source_id)
+  }
   // 위치 확인 → 공개 판정: 회사·연락처(이미 필수)·급여를 읽었고 주소가 건물·번지 수준 좌표로 확인된 글만 공개(커뮤니티 일자리는 아래 기준), 나머지는 숨김으로 두고 이유를 남긴다(대략 위치로 대신하지 않음).
   let published = 0, searched = 0, reused = 0, kakao = 0, google = 0
   const upstream = {} // 지도 검색 장애 응답 번호별 건수(예: google:429)
@@ -138,7 +168,7 @@ export default async function handler(req, res) {
     const why = []
     const src = sourceDef(r.attrs.source)
     // 커뮤니티 일자리(Facebook 베트남인 그룹, 대표 2026-12-23): 하는 일 + 지역 + 전화번호가 있으면 공개. 회사·급여는 없으면 비워 두고(지어내지 않음),
-    // 번지까지 적힌 주소만 위치를 찾으며 못 찾으면 핀 없이 공개한다(대략 위치로 대신하지 않음). 공공 기관 공고 기준은 그대로.
+    // 위치는 placeJob(번지·가게 이름은 정확한 핀, 역 이름만 있으면 '역 근처' 표시)으로 찾으며 못 찾으면 핀 없이 공개한다. 공공 기관 공고 기준은 그대로.
     const community = src?.type === 'community' && r.kind === 'job'
     if (community) {
       if (!r.attrs.extracted.job) why.push('no_job')
@@ -149,17 +179,18 @@ export default async function handler(req, res) {
       if (!r.price) why.push('no_price')
       if (!r.address) why.push('no_address')
     }
-    if (r.address && (!community || hasLot(r.address))) {
+    if (community) await placeJob(r)
+    else if (r.address) {
       const key = siteKey(r.address); if (key) r.attrs.site_key = key
       const first = !memo.has(key ?? `@${r.address}`); const g = await locate(r.address, key)
       if (first && g.from === 'search') { searched++; if (g.by === 'kakao') kakao++; if (g.by === 'google') google++ } else reused++
       if (first && g.status) upstream[g.status] = (upstream[g.status] ?? 0) + 1
-      if (g.error) { if (!community) why.push(`location_${g.error}`) }
+      if (g.error) why.push(`location_${g.error}`)
       else { r.lat = g.lat; r.lng = g.lng; r.attrs.geo = first && g.from === 'search' ? 'search' : 'reused'; r.attrs.geo_src = g.by } // geo_src = 좌표의 최초 출처(재사용해도 그대로)
     }
     // 수집원 목록에 없는 출처·허위 의심 문구는 숨김(이유를 남겨 관리자가 확인), 신뢰도는 확인된 사실만 기록
     if (!src) why.push('unknown_source')
-    const trust = assessTrust({ source: src, company: r.attrs.extracted.company, located: r.lat != null, contact: r.attrs.extracted.contact, text: r.description, deadline: !!r.expires_at })
+    const trust = assessTrust({ source: src, company: r.attrs.extracted.company, located: r.lat != null && !r.attrs.near, contact: r.attrs.extracted.contact, text: r.description, deadline: !!r.expires_at })
     why.push(...trust.suspect)
     r.attrs.trust = { level: trust.level, signals: trust.signals, ...(trust.biz_number ? { biz_number: trust.biz_number } : {}) }
     r.attrs.review = why
@@ -173,5 +204,5 @@ export default async function handler(req, res) {
     if (!ins?.ok) return res.status(502).json({ error: 'insert_failed' })
     inserted = fresh.length
   }
-  return res.status(200).json({ received: items.length, inserted, published, hidden: inserted - published, renewed, closed: closedNow, changed, skipped, hidden_reasons: reasons, located: { searched, reused, kakao, google, ...(Object.keys(upstream).length ? { upstream } : {}) } })
+  return res.status(200).json({ received: items.length, inserted, published, hidden: inserted - published, renewed, refreshed, pending: [...new Set(pending)], closed: closedNow, changed, skipped, hidden_reasons: reasons, located: { searched, reused, kakao, google, ...(Object.keys(upstream).length ? { upstream } : {}) } })
 }

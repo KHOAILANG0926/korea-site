@@ -1,9 +1,10 @@
 // 수집 데이터 → 등록물(listings) 변환. 모든 출처(페이스북·공공 API 등)가 같은 모양으로 들어와 한 곳에서 판정한다.
-// 들어오는 항목: { source, source_id, text, title?, kind?, company?, region?, price?, job?(모집 직종), contact?, country?, deadline?(YYYY-MM-DD), status?('closed' = 출처에서 마감·삭제됨) }
+// 들어오는 항목: { source, source_id, text, title?, kind?, company?, region?, price?, job?(모집 직종), facts?(커뮤니티 일자리의 정해진 칸 — facts.js), contact?, country?, deadline?(YYYY-MM-DD), status?('closed' = 출처에서 마감·삭제됨) }
 // 원문 주소(URL)는 받지도 저장하지도 않는다(사용자에게 경쟁 사이트 연결 금지). 내부 확인·갱신용으로 출처 이름과 글 번호(링크 아님)는 attrs에 보존한다.
 import { createHash } from 'node:crypto'
 import { readPost } from './read.js'
 import { applyWay, sourceDef } from './sources.js'
+import { cleanFacts, isPart, payText } from './facts.js'
 import { readEligibility } from '../../src/platform/listings/eligibilityRead.mjs' // 화면과 같은 판독 규칙(한 곳)
 
 const KINDS = ['job', 'room', 'used', 'shop']
@@ -77,10 +78,11 @@ export function normalizeItem(raw) {
   const read = readPost(text)
   const company = String(raw.company ?? '').trim().slice(0, 80) || read.company
   const address = String(raw.address ?? '').trim().slice(0, 200) || read.address
-  const priceText = String(raw.price ?? '').trim().slice(0, 60) || read.price
+  const facts = kind === 'job' && sourceDef(source)?.type === 'community' ? cleanFacts(raw.facts) : null // 정해진 칸(있으면 급여 글도 이 칸으로 — 원문 표기 '11k'는 상세의 원문에 그대로)
+  const priceText = facts ? payText(facts.pay) : String(raw.price ?? '').trim().slice(0, 60) || read.price
   const regionText = String(raw.region ?? '').trim().slice(0, 60)
   const jobText = String(raw.job ?? '').trim().slice(0, 80) || read.job
-  const deadline = readDeadline(raw, text)
+  const deadline = readDeadline(facts?.end ? { deadline: facts.end } : raw, text) // 기간이 적힌 단기 자리는 끝나는 날까지만 게시
   const periodText = deadline ? '' : readPeriodText(text)
   const elig = readEligibility(text) // 원문에 적힌 국적·외국인·비자 조건만(없으면 일반 공고) — 노출 순서·표시에 쓴다
   if (deadline && Date.parse(deadline) <= Date.now()) return { skip: 'expired' } // 이미 마감된 공고는 등록하지 않는다
@@ -99,7 +101,7 @@ export function normalizeItem(raw) {
       country: String(raw.country ?? 'KR').trim().slice(0, 2).toUpperCase(),
       // 수집 당시 원문(description)과 추출 결과(extracted)를 따로 남긴다 — 나중에 판독 오류가 났을 때 어느 단계인지 가릴 수 있게.
       // 수집원 종류·지원 방식(sources.js 목록), 원문 지문(raw_hash — 다시 수집됐을 때 원문이 바뀌었는지 가림)
-      attrs: { source, source_id: sourceId, source_key: sourceKey(source, sourceId), source_type: sourceDef(source)?.type ?? 'unknown', apply: applyWay(contact, text), raw_hash: createHash('sha256').update(text).digest('hex').slice(0, 32), collected_at: new Date().toISOString(), content_key: contentKey(title, `${contact}\n${text}`, company, regionText || address), extracted: { title, company, region: regionText, address, price: priceText, job: jobText, contact: contact.slice(0, 60) }, ...(company ? { company } : {}), ...(periodText ? { period_text: periodText } : {}), ...(elig ? { eligibility: elig } : {}), ...(elig?.visas.length ? { visa: elig.visas.join(', ') } : {}) },
+      attrs: { source, source_id: sourceId, source_key: sourceKey(source, sourceId), source_type: sourceDef(source)?.type ?? 'unknown', apply: applyWay(contact, text), raw_hash: createHash('sha256').update(text).digest('hex').slice(0, 32), collected_at: new Date().toISOString(), content_key: contentKey(title, `${contact}\n${text}`, company, regionText || address), extracted: { title, company, region: regionText, address, price: priceText, job: jobText, contact: contact.slice(0, 60) }, ...(company ? { company } : {}), ...(facts ? { facts, ...(isPart(facts, text) ? { employ: 'part' } : {}) } : {}), ...(periodText ? { period_text: periodText } : {}), ...(elig ? { eligibility: elig } : {}), ...(elig?.visas.length ? { visa: elig.visas.join(', ') } : {}) },
     },
   }
 }

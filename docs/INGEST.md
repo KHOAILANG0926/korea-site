@@ -20,7 +20,7 @@
 `scripts/crawl/items/<이름>.json`(위 항목 모양의 배열)을 master에 넣고 `ingest-send` 워크플로를 수동 실행(입력 `name` = 파일 이름)한다. 수집 열쇠는 `ingest-setup`이 배포 열쇠로 만든 값(`scripts/ops/ingest-token.mjs`)이라 워크플로가 같은 값을 다시 만들어 같은 `send.mjs`로 보낸다(Vercel Sensitive 변수는 값을 읽을 수 없어 이 방식, 값은 출력하지 않음). 401이면 `ingest-setup` 실행 → 재배포가 먼저다. 결과 한 줄은 실행 요약에 남는다.
 
 ## 보내기(jobi-app의 한국 Facebook 수집 — 열쇠를 나눠 갖지 않음, 2026-12-23)
-Facebook 읽기는 한국용 로그인이 있는 서버(jobi-app 실행기)에서만 되므로 `korea-fb-research` 워크플로가 직접 보낸다. 새 비밀값을 만들지 않고 GitHub가 실행마다 서명해 주는 신분증(OIDC)을 `api/_lib/senderToken.js`가 GitHub 공개 키로 확인한다: 그 저장소·master·그 워크플로만, `facebook` 새 일자리 등록만 된다(번호 확인·마감 처리·위치 다시 찾기는 403). 일자리가 아닌 글은 이 사이트로 보내지 않고 jobi-app 비공개 표에 모아만 둔다.
+Facebook 읽기는 한국용 로그인이 있는 서버(jobi-app 실행기)에서만 되므로 `korea-fb-research` 워크플로가 직접 보낸다. 새 비밀값을 만들지 않고 GitHub가 실행마다 서명해 주는 신분증(OIDC)을 `api/_lib/senderToken.js`가 GitHub 공개 키로 확인한다: 그 저장소·master·그 워크플로만, `facebook` 일자리 등록·다시 보내기·마감만 된다(다른 출처·번호 확인·위치 다시 찾기는 403). 일자리가 아닌 글은 이 사이트로 보내지 않고 jobi-app 비공개 표에 모아만 둔다.
 
 ## 대표님 설정(1회)
 `ingest-setup` 워크플로를 한 번 실행한다(입력 `owner_id` = 관리자 프로필 id) → 재배포. Vercel 운영 변수 `INGEST_TOKEN`(배포 열쇠로 만든 값 — 사람이 알 필요 없음)·`INGEST_OWNER_ID`가 들어간다. `SUPABASE_SERVICE_ROLE_KEY`는 이미 있음. 노트북에서 직접 보내려면 대표가 Vercel의 `INGEST_TOKEN`을 원하는 값으로 바꾸면 되지만, 그러면 `ingest-send`는 401이 된다(둘 중 하나만).
@@ -70,3 +70,10 @@ Facebook 읽기는 한국용 로그인이 있는 서버(jobi-app 실행기)에�
 - 위치 확인 순서(대표 2026-12-14 "베트남처럼 우리 주소 DB를 따로 관리"): ① 같은 묶음의 같은 사업장은 한 번만 ② 우리 주소 DB(`address_points` — 열쇠는 같은 건물 `attrs.site_key`(`api/_lib/siteKey.js`) 또는 `@`+주소 글자) ③ 카카오 주소 검색(`KAKAO_REST_KEY`, 도로명·지번 번지까지 맞은 결과만) ④ Google(`GOOGLE_PLACES_API_KEY`) ⑤ 못 찾으면 숨김. ③·④로 찾은 좌표는 주소 DB에 쌓아 **기한 없이** 다시 쓴다(베트남 JOBI 데이터 축적·재사용 원칙과 같음 — 예전 30일 제한은 없앰). 출처 보존(대표 2026-12-14): 주소 DB의 `source`는 좌표를 처음 준 곳(kakao·google)만, `found_at`·`history`(찾음·옮김 이력)를 남기고, 공고에는 `attrs.geo_src`(재사용해도 최초 출처 그대로) — 우리 DB로 옮겨도 자체 확보 자료로 분류하지 않는다. 처음 채우기는 이미 확인된 수집 공고 좌표(migration, 출처 google·이력 '옮김'). 다른 건물·비슷한 주소는 합치지 않는다. 공고에 `attrs.geo`(search/reused), 응답 `located`(searched·reused·kakao·google).
 - 수집 계획·비용: `docs/ops/work24-collection-plan.md`.
 - 위치 다시 찾기(`scripts/crawl/retry.mjs`, 워크플로 `mode=recheck`의 마지막 단계, 2026-12-14): 지도 검색 장애(`location_upstream_failed`)로 숨긴 등록자 글만 골라(좌표 없음·숨김) 같은 순서(주소 DB → 카카오 → Google)로 다시 찾는다. 찾으면 좌표를 넣고 그 이유만 지워 남은 이유가 없으면 공개, 못 찾음이면 이유를 `location_not_found`로 바꾸고, 또 장애면 그대로. 한 번에 50건, 진척이 없으면 멈춘다. 실행 요약에 장애 응답 번호(예: `google:429`)를 남긴다.
+
+## 커뮤니티 일자리의 정해진 칸·위치 (대표 2026-12-23 시안 + "카카오로 진행")
+- 칸(`facts`): 수집기(jobi-app `korea_fb_survey.job_facts`)가 원문 근거와 숫자를 대조해 보낸 값을 `api/_lib/facts.js`가 모양·범위만 다시 확인해 `attrs.facts`에 담는다(직종·역·가게·급여·요일·시간·기간·인원·성별·한국어·경력·상세 줄 번호). 틀린 칸만 버리고 화면은 '미기재'. 급여 글은 고용24와 같은 모양(`시급 11,000원`). 화면 글자는 `src/platform/listings/factsView.ts` 한 곳(목록·상세·메인·검색 제목).
+- 기간이 적힌 단기 자리는 끝나는 날이 마감일이다(지나면 목록에서 빠짐).
+- 위치(`api/_lib/place.js`): ① 번지 주소 → 핀 ② 가게 이름(역 1.5km 안에 그 이름이 딱 한 곳) → 핀 ③ 역 이름만 → 역 위치를 '역 근처'(`attrs.near`, 파란 점선 원 + 안내)로. 동네·도시만 적힌 글은 지도에 찍지 않는다. ②③은 `KAKAO_REST_KEY`가 있어야 하고, 지금 확인하지 못한 글은 응답 `pending`으로 알려 수집기가 다음 실행에 다시 보낸다. 역 위치는 `address_points`(`@역|시도|역이름`)에 쌓아 다시 묻지 않는다.
+- 이미 올라간 글: 같은 번호로 칸을 붙여 다시 보내면 그 글의 내용·칸·위치를 맞춘다(`refreshed`). 숨김은 그대로이고, 휴지통에 있거나 관리자가 제목·급여·주소를 고친 글은 건드리지 않는다. Facebook 신분증으로도 `status: 'closed'`(자기 출처 글 마감 — 겹친 글·거를 글)를 보낼 수 있다.
+- 지도 화면: 카카오(`VITE_KAKAO_JS_KEY`, 브라우저에 보이는 공개 값 — 카카오에 등록한 도메인에서만 동작, Vercel에서 Sensitive 끔). 열쇠가 없거나 못 불러오면 목록은 OpenStreetMap, 상세는 Google 지도로 대신한다.
