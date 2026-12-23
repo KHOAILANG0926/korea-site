@@ -134,10 +134,12 @@ export default async function handler(req, res) {
   // 커뮤니티 일자리 위치(place.js): 번지 → 가게 이름 → 역 근처. 지금 확인 못 한 글(열쇠 없음·검색 장애)은 pending으로 알려 수집기가 다음 실행에 다시 보낸다.
   const cache = { get: stored, set: (k, address, g) => save(k, address, g) }
   const pending = []
+  const upstream = {} // 지도 검색 장애 이유별 건수(예: google:429, kakao:401, 열쇠 없음은 unavailable) — 보류된 글의 원인을 수집 기록에서 바로 보게
+  const failed = (g) => { const k = g.status ?? g.error; upstream[k] = (upstream[k] ?? 0) + 1 }
   const placeJob = async (r) => {
     const lot = hasLot(r.address); const f = r.attrs.facts
     const g = await locateJob({ address: r.address, lot, station: f?.station, shop: f?.shop, sido: r.city }, { locate: (a) => locate(a, siteKey(a)), key: keys.kakaoKey, cache })
-    if (g.error) { if (g.error !== 'not_found' && f) pending.push(r.attrs.source_id); return }
+    if (g.error) { if (g.error !== 'not_found' && f) { pending.push(r.attrs.source_id); failed(g) } return }
     const { lat, lng, by, near, found_address } = g
     r.lat = lat; r.lng = lng; Object.assign(r.attrs, { geo: g.from === 'db' ? 'reused' : 'search', geo_src: by }, near ? { near } : {}, found_address ? { found_address } : {})
   }
@@ -162,7 +164,6 @@ export default async function handler(req, res) {
   }
   // 위치 확인 → 공개 판정: 회사·연락처(이미 필수)·급여를 읽었고 주소가 건물·번지 수준 좌표로 확인된 글만 공개(커뮤니티 일자리는 아래 기준), 나머지는 숨김으로 두고 이유를 남긴다(대략 위치로 대신하지 않음).
   let published = 0, searched = 0, reused = 0, kakao = 0, google = 0
-  const upstream = {} // 지도 검색 장애 응답 번호별 건수(예: google:429)
   const reasons = {} // 숨김 이유별 건수(단계 수집 검증 — 위치 못 찾음·지도 검색 장애·급여 없음 등을 실행 요약에서 가른다)
   for (const r of fresh) {
     const why = []
