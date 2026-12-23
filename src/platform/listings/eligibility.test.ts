@@ -59,6 +59,12 @@ describe('노출 순서 차등(빼지 않고 순서만)', () => {
     const v = viewerOf({ nationality: 'KR', seeker: null })
     expect(eligibilityScore(items[1], v)).toBe(0); expect(ids(v)).toEqual(['베트남', '베트남어', '외국인', '고용허가', '일반', '한국국적', 'F4', '일반2'])
   })
+  it('베트남인 모임(Facebook 그룹) 구인 글은 베트남인 채용과 같은 앞자리, 그 안에서는 원래 순서. 표시는 붙이지 않는다', () => {
+    const fb = (id: string, text: string) => { const l = L(id, text); return { ...l, attrs: { ...l.attrs, source_type: 'community' } } }
+    const all = [L('고용24', '고용허가제: 고용허가제 대상 외국인 채용 예정'), fb('그룹1', 'tuyển phụ bếp'), L('베트남', '베트남인 채용'), fb('그룹2', '외국인 채용 가능'), fb('그룹한국국적', '한국 국적자만'), L('일반', '생산직')]
+    const got = rankByEligibility(all, viewerOf(null)).map((x) => x.id)
+    expect(got).toEqual(['그룹2', '그룹1', '베트남', '고용24', '일반', '그룹한국국적']); expect(eligibilityTags(all[1])).toEqual([])
+  })
   it('표시: 원문에 적힌 조건만', () => {
     expect(eligibilityTags(items[0])).toEqual([]); expect(eligibilityTags(items[5]).map((x) => x.key)).toEqual(['elig.eps']); expect(eligibilityTags(items[3]).map((x) => x.key)).toEqual(['elig.langVi'])
     expect(eligibilityTags(items[6])).toEqual([{ key: 'elig.visa', d: 'F-4' }]); expect(eligibilityTags(items[1]).map((x) => x.key)).toEqual(['elig.koreanOnly'])
