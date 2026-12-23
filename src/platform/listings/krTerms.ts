@@ -8,6 +8,7 @@ const TERMS: Record<string, Pair> = {
   '기간의 정함이 없는 근로계약': ['Hợp đồng không xác định thời hạn', 'Permanent contract'], '기간의 정함이 있는 근로계약': ['Hợp đồng có thời hạn', 'Fixed-term contract'],
   '기간의 정함이 없는 근로계약(시간(선택)제)': ['Bán thời gian, không xác định thời hạn', 'Part-time, permanent'], '기간의 정함이 있는 근로계약(시간(선택)제)': ['Bán thời gian, có thời hạn', 'Part-time, fixed-term'],
   국민연금: ['Hưu trí', 'National pension'], 고용보험: ['Bảo hiểm thất nghiệp', 'Employment insurance'], 산재보험: ['Bảo hiểm tai nạn lao động', 'Industrial accident insurance'], 건강보험: ['Bảo hiểm y tế', 'Health insurance'],
+  '급여 협의': ['Lương thỏa thuận', 'Negotiable'], 최저임금: ['Lương cơ bản (tối thiểu)', 'Minimum wage'],
   서류: ['Hồ sơ', 'Documents'], 면접: ['Phỏng vấn', 'Interview'], 채용시까지: ['Đến khi tuyển đủ', 'Until filled'], 차량소지자: ['Có xe riêng', 'Own vehicle'], 운전면허증: ['Có bằng lái xe', "Driver's license"],
 }
 const UNIT: Record<string, Pair> = { 시급: ['Lương giờ', 'Hourly'], 일급: ['Lương ngày', 'Daily'], 일당: ['Lương ngày', 'Daily'], 월급: ['Lương tháng', 'Monthly'], 연봉: ['Lương năm', 'Yearly'] }

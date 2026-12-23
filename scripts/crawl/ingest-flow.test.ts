@@ -20,6 +20,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn(async (u: string, init?: any) => {
     const url = decodeURIComponent(u)
     if (url.includes('places.googleapis.com')) { places.calls++; const q = JSON.parse(init.body).textQuery; return { ok: true, json: async () => ({ places: q.includes('미음국제4로') || q.includes('남동대로') ? [{ location: { latitude: 35.1, longitude: 128.8 }, formattedAddress: q, types: ['establishment'] }] : [] }) } }
+    if (url.includes('keyword.json')) { places.kakao++; return { ok: true, json: async () => ({ documents: url.includes('query=논현역') ? [{ place_name: '논현역 7호선', address_name: '서울 강남구 논현동', x: '127.02', y: '37.51' }] : [] }) } }
     if (url.includes('dapi.kakao.com')) { places.kakao++; expect(init.headers.Authorization).toBe('KakaoAK kk'); const q = /query=([^&]+)/.exec(url)![1]; expect(q).not.toMatch(/[,(]/); return { ok: true, json: async () => ({ documents: q.includes('미음국제4로') ? [{ address_type: 'ROAD_ADDR', x: '128.81', y: '35.11', address_name: q, road_address: { address_name: q } }] : q.includes('모호로') ? [{ address_type: 'ROAD', x: '127', y: '37', address_name: q }] : [] }) } }
     if (url.includes('/address_points')) {
       if (init?.method === 'POST') { const b = JSON.parse(init.body); expect(url).toContain('on_conflict=key'); if (!points.some((p) => p.key === b.key)) points.push(b); return { ok: true } }
@@ -31,12 +32,17 @@ beforeEach(() => {
       if (body.some((o: object) => keys(o) !== keys(body[0]))) return { ok: false, status: 400 }
       rows.push(...body); return { ok: true }
     }
+    if (init?.method === 'PATCH' && url.includes('id=eq.') && url.includes('updated_at=eq.')) {
+      const id = /[?&]id=eq\.([^&]+)/.exec(url)![1]; const at = /updated_at=eq\.([^&]+)/.exec(url)![1]; const hit = rows.filter((r) => r.id === id && r.updated_at === at)
+      hit.forEach((r) => Object.assign(r, JSON.parse(init.body))); return { ok: true, json: async () => hit }
+    }
     if (init?.method === 'PATCH') {
       const k = /source_key=eq\.(\w+)/.exec(url)![1]; const body = JSON.parse(init.body)
       const neq = /expires_at\.neq\.([^),]+)/.exec(url)?.[1]; const gt = /expires_at\.gt\.([^),]+)/.exec(url)?.[1]
       const hit = rows.filter((r) => r.attrs.source_key === k && r.owner_id === 'owner-1' && (neq ? r.expires_at !== neq : gt ? !r.expires_at || r.expires_at > gt : true))
       hit.forEach((r) => Object.assign(r, body)); return { ok: true, json: async () => hit }
     }
+    if (url.includes('select=id,lat')) { const k = /source_key=eq\.(\w+)/.exec(url)![1]; return { ok: true, json: async () => rows.filter((r) => r.attrs.source_key === k).map((r) => structuredClone(r)) } }
     const field = /attrs->>(\w+)=in\.\(([^)]*)\)/.exec(url)!; const vals = field[2].split(',')
     return { ok: true, json: async () => rows.filter((r) => vals.includes(r.attrs[field[1]])).map((r) => ({ attrs: r.attrs })) }
   }))
@@ -146,6 +152,20 @@ describe('Facebook 일자리 공개 기준', () => {
   it('하는 일·지역·전화번호 중 하나라도 없으면 숨김+이유', async () => {
     await send([{ ...fb, job: '' }, { ...fb, source_id: 'j2', region: '' }, { ...fb, source_id: 'j3', contact: 'zalo: abc', text: 'Quán ở 효창공원역 cần tuyển 1 bạn 홀 알바' }])
     expect(rows.map((x) => x.attrs.review)).toEqual([['no_job'], ['no_address'], ['no_phone']]); expect(visible()).toHaveLength(0)
+  })
+  it('정해진 칸: 역 근처 표시(near)·급여 모양·끝나는 날, 신뢰도는 위치 확인으로 세지 않음', async () => {
+    vi.stubEnv('KAKAO_REST_KEY', 'kk'); const facts = { kind: '홀서빙', station: '논현역', pay: { unit: 'hour', min: 11000 }, days: [1, 4], end: '2099-01-02' }
+    const r = await send([{ ...fb, address: '논현역', price: 'lương 11k', facts }]); expect(r.body).toMatchObject({ inserted: 1, published: 1, pending: [] })
+    expect(rows[0]).toMatchObject({ price: '시급 11,000원', lat: 37.51, lng: 127.02 }); expect(rows[0].expires_at).toContain('2099-01-02'); expect(rows[0].attrs).toMatchObject({ near: '논현역', employ: 'part', facts: { days: [1, 4] } }); expect(rows[0].attrs.trust.signals).not.toContain('address_located')
+  })
+  it('이미 올라간 글을 칸과 함께 다시 보내면 내용·칸·위치를 맞추고 숨김은 그대로, 휴지통·관리자가 고친 글은 건드리지 않음', async () => {
+    await send([fb, { ...fb, source_id: 'j2', contact: '010-9999-0000' }]); expect(rows).toHaveLength(2)
+    rows.forEach((x, i) => Object.assign(x, { id: `id${i}`, updated_at: '2026-12-23T00:00:00+00:00' })); rows[0].hidden = true; rows[1].attrs.trashed = { at: 'x' }; 
+    const facts = { kind: '주방 보조', station: '논현역', pay: { unit: 'hour', min: 12000 } }; const again = (id: string) => ({ ...fb, source_id: id, title: 'Phụ bếp, rửa bát – 논현역', address: '논현역', text: '다시 읽은 다른 글 010-1234-5678', facts })
+    const off = await send([again('j1')]); expect(off.body).toMatchObject({ refreshed: 1, inserted: 0, pending: ['j1'] }) // 카카오 열쇠 없음 → 칸은 고치고 위치는 다음에
+    vi.stubEnv('KAKAO_REST_KEY', 'kk'); const r = await send([again('j1'), again('j2')]); expect(r.body).toMatchObject({ refreshed: 1, inserted: 0, pending: [] })
+    expect(rows[0]).toMatchObject({ title: 'Phụ bếp, rửa bát – 논현역', price: '시급 12,000원', lat: 37.51, hidden: true }); expect(rows[0].description).toContain('다시 읽은'); expect(rows[0].attrs).toMatchObject({ near: '논현역', facts: { kind: '주방 보조' }, source: 'facebook' }); expect(rows[1].title).toBe(fb.title)
+    rows[0].title = '관리자가 고친 제목'; expect((await send([again('j1')])).body.refreshed).toBe(0); expect(rows[0].title).toBe('관리자가 고친 제목')
   })
   it('마사지·세금 신고 안 함·대리 출석 글은 숨김', async () => {
     await send(['Tiệm massage tuyển nữ', 'không đklt, không khai thuế', 'tìm bạn điểm danh hộ'].map((x, i) => ({ ...fb, source_id: `b${i}`, text: `${fb.text}\n${x}` })))
