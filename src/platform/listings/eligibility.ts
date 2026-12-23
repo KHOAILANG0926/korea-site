@@ -12,13 +12,14 @@ export const eligibilityOf = (l: Pick<Listing, 'attrs'>): Eligibility | null => 
 export interface Viewer { nationality: string; visas: string[] }
 export const viewerOf = (me: Pick<Member, 'nationality' | 'seeker'> | null | undefined): Viewer => ({ nationality: (me?.nationality ?? '').toUpperCase(), visas: readVisas(`비자 ${me?.seeker?.visa ?? ''}`) })
 
-/** 점수가 클수록 앞. 베트남인 채용 명시 > 베트남어 능력 요구 > 내 비자와 맞는 조건 > 외국인 가능 > 미기재(일반) > 한국 국적 필요(한국 국적자에게는 일반과 같음).
+/** 점수가 클수록 앞. 베트남인 채용 명시 = 베트남인 모임(Facebook 그룹) 구인 글(대표 2026-12-23 '위로') > 베트남어 능력 요구 > 내 비자와 맞는 조건 > 외국인 가능 > 미기재(일반) > 한국 국적 필요(한국 국적자에게는 일반과 같음).
  *  베트남어 능력은 국적 조건이 아니라 따로 센다(베트남어 사용 구직자에게 맞는 공고). */
 export function eligibilityScore(l: Pick<Listing, 'attrs'>, v: Viewer): number {
-  const e = eligibilityOf(l); if (!e) return 0
+  const e = eligibilityOf(l); const community = l.attrs?.source_type === 'community'
+  if (!e) return community ? 8 : 0
   if (e.level === 'korean_only') return v.nationality === 'KR' ? 0 : -1
   const visaMatch = v.visas.some((x) => e.visas.includes(x) || (e.eps && (x === 'E-9' || x === 'H-2')))
-  return (e.level === 'vietnamese' ? 8 : 0) + (e.lang_vi ? 4 : 0) + (visaMatch ? 2 : 0) + (e.level === 'foreigner' ? 1 : 0)
+  return (e.level === 'vietnamese' || community ? 8 : 0) + (e.lang_vi ? 4 : 0) + (visaMatch ? 2 : 0) + (e.level === 'foreigner' ? 1 : 0)
 }
 
 /** 같은 점수 안에서는 원래 순서(최신순)를 지킨다. */
