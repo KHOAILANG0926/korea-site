@@ -99,7 +99,7 @@ export default function ListingDetail({ basePath, variant }: { basePath: string;
           <div className="jd-chips"><span className="jd-chip">{t(`jobcat.${cat.id}`)}</span>{part && <span className="jd-chip jd-chip--part" data-testid="detail-part">{t('jobd.part')}</span>}{dday && <span className="jd-chip jd-chip--dday" data-testid="detail-dday">{dday}</span>}</div>
           <h2 data-testid="detail-title">{title}</h2>
           {company && <p className="jd-co" data-testid="detail-company">{company}</p>}
-          <p className="jd-pay" data-testid="detail-wage"><WageText l={x} rates={rates} detail text={x.price} fallback={x.price} /></p>
+          <p className="jd-pay" data-testid="detail-wage"><WageText l={x} rates={rates} detail text={x.price} fallback={x.price || t('wage.none')} /></p>
           <EligTags l={x} visa={!kind?.fields?.some((y) => y.key === 'visa')} testid="detail-elig" />
           <ul className="jd-sum" data-testid="detail-summary">{sum.map(([k, v]) => <li key={k}><small>{k}</small><b>{v}</b></li>)}</ul>
         </div>

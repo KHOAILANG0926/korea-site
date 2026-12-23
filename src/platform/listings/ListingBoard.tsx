@@ -98,7 +98,7 @@ export default function ListingBoard({ kinds, basePath, titleKey, variant }: { k
             {job && isPartTime(l) && <span className="elig"><span className="elig-tag jb-part" data-testid="listing-part">{t('jobd.part')}</span></span>}
             <EligTags l={l} testid="listing-elig" />
             <span className="jb-loc" data-testid="listing-cond">{[krText(l.city, language), l.km !== null ? distanceLabel(l.km) : '', ...(job ? [krText(workDays(l.desc), language), String(l.attrs.hours ?? '') || workTime(l.desc)] : facts(l))].filter(Boolean).join(' · ')}</span>
-            <em className="jb-pay"><WageText l={l} rates={rates} fallback={l.price} text={kindOf(l.kind)?.fields?.some((f) => f.key === 'wage') ? l.price : undefined} /></em>
+            <em className="jb-pay"><WageText l={l} rates={rates} fallback={l.price || (job ? t('wage.none' as TextKey) : '')} text={kindOf(l.kind)?.fields?.some((f) => f.key === 'wage') ? l.price : undefined} /></em>
             <small className="jb-ago">{ago(l.createdAt, language)}</small>
           </Link>
         </li>

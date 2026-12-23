@@ -19,11 +19,14 @@
 ## 실행(GitHub Actions — 열쇠를 아는 사람이 없어도 됨)
 `scripts/crawl/items/<이름>.json`(위 항목 모양의 배열)을 master에 넣고 `ingest-send` 워크플로를 수동 실행(입력 `name` = 파일 이름)한다. 수집 열쇠는 `ingest-setup`이 배포 열쇠로 만든 값(`scripts/ops/ingest-token.mjs`)이라 워크플로가 같은 값을 다시 만들어 같은 `send.mjs`로 보낸다(Vercel Sensitive 변수는 값을 읽을 수 없어 이 방식, 값은 출력하지 않음). 401이면 `ingest-setup` 실행 → 재배포가 먼저다. 결과 한 줄은 실행 요약에 남는다.
 
+## 보내기(jobi-app의 한국 Facebook 수집 — 열쇠를 나눠 갖지 않음, 2026-12-23)
+Facebook 읽기는 한국용 로그인이 있는 서버(jobi-app 실행기)에서만 되므로 `korea-fb-research` 워크플로가 직접 보낸다. 새 비밀값을 만들지 않고 GitHub가 실행마다 서명해 주는 신분증(OIDC)을 `api/_lib/senderToken.js`가 GitHub 공개 키로 확인한다: 그 저장소·master·그 워크플로만, `facebook` 새 일자리 등록만 된다(번호 확인·마감 처리·위치 다시 찾기는 403). 일자리가 아닌 글은 이 사이트로 보내지 않고 jobi-app 비공개 표에 모아만 둔다.
+
 ## 대표님 설정(1회)
 `ingest-setup` 워크플로를 한 번 실행한다(입력 `owner_id` = 관리자 프로필 id) → 재배포. Vercel 운영 변수 `INGEST_TOKEN`(배포 열쇠로 만든 값 — 사람이 알 필요 없음)·`INGEST_OWNER_ID`가 들어간다. `SUPABASE_SERVICE_ROLE_KEY`는 이미 있음. 노트북에서 직접 보내려면 대표가 Vercel의 `INGEST_TOKEN`을 원하는 값으로 바꾸면 되지만, 그러면 `ingest-send`는 401이 된다(둘 중 하나만).
 
 ## 등록 상태
-수집 글은 입구에서 한 번에 처리한다: ① 판독(`api/_lib/read.js`: 회사·주소·급여, 수집기가 넘긴 값이 우선, 못 읽으면 비움) ② 위치 확인(`api/_lib/geocode.js`, 회원 화면 `api/geocode.js`와 공용: 카카오 주소 검색 → 못 찾으면 Google, 건물·번지 수준만) ③ 공개 판정: 회사·급여·연락처가 있고 주소가 좌표로 확인된 글만 **공개**, 아니면 **숨김**+이유(`attrs.review`: no_company·no_price·no_address·location_not_found 등). 숨긴 글은 관리자 화면 복구로만 공개한다. 판독은 규칙 기반이라 한국어 글머리표(`회사명:`·`근무지:`·`월급`)와 베트남어 급여(`Lương 12k`, 적힌 글자 그대로)·`Địa chỉ` 줄의 번지 있는 한글 주소만 읽는다(AI 판독은 후속, 키·비용 결정 필요).
+수집 글은 입구에서 한 번에 처리한다: ① 판독(`api/_lib/read.js`: 회사·주소·급여, 수집기가 넘긴 값이 우선, 못 읽으면 비움) ② 위치 확인(`api/_lib/geocode.js`, 회원 화면 `api/geocode.js`와 공용: 카카오 주소 검색 → 못 찾으면 Google, 건물·번지 수준만) ③ 공개 판정: 회사·급여·연락처가 있고 주소가 좌표로 확인된 글만 **공개**, 아니면 **숨김**+이유(`attrs.review`: no_company·no_price·no_address·location_not_found 등). **커뮤니티 일자리(Facebook 베트남인 그룹, 대표 2026-12-23)**는 하는 일(`job`)+지역(`region`)+전화번호가 있으면 공개한다 — 회사·급여는 없으면 비워 두고 화면에 '급여 미기재'(지어내지 않음), 번지까지 적힌 주소만 위치를 찾고 못 찾으면 핀 없이 공개, 역·동네 이름은 글자만 보인다. 없으면 숨김(no_job·no_address·no_phone). 숨긴 글은 관리자 화면 복구로만 공개한다. 판독은 규칙 기반이라 한국어 글머리표(`회사명:`·`근무지:`·`월급`)와 베트남어 급여(`Lương 12k`, 적힌 글자 그대로)·`Địa chỉ` 줄의 번지 있는 한글 주소만 읽는다(AI 판독은 후속, 키·비용 결정 필요).
 
 ## 수집원·원문·지원 방식 (2026-12-14, 작업 그룹 #120)
 - 수집원 목록 `api/_lib/sources.js` 한 곳: 출처 이름 → 이름표·종류(official 공공 기관 / community 커뮤니티)·지원 방식. 지금 목록 = work24(고용24, official)·facebook(community). 새 출처는 여기 한 줄 더하는 PR로만 늘린다. 목록에 없는 출처의 글은 버리지 않고 숨김+`unknown_source`.
@@ -33,7 +36,7 @@
 ## 중복·마감·허위 방지 (2026-12-14)
 - 중복: 같은 출처+글 번호(source_key), 다른 출처 같은 글(content_key), 묶음 안 중복 — 기존 그대로.
 - 마감: 이미 마감된 글은 등록 안 함 / 재수집 때 원문 마감일 반영 / **출처에서 마감·삭제된 글**은 수집기가 `{source, source_id, status: 'closed'}`를 보내면 입구가 마감 처리(지우지 않음, 결과 `closed`) / 마감이 지나면 DB 공개 규칙(RLS)이 목록에서 뺀다.
-- 허위 의심 `api/_lib/trust.js`: 지원자에게 돈을 먼저 내게 함(suspect_fee)·통장·카드 대여(suspect_account)·현금 수거·전달(suspect_cash)·신분증·비밀번호 먼저 요구(suspect_identity) — 한·베 문구. 걸리면 숨김+이유(지우지 않음, 관리자가 원문 보고 공개 가능). JOBI '수수료·보증금 받는 소개소 수집 안 함'을 한국 상황에 맞춘 것.
+- 허위 의심 `api/_lib/trust.js`: 지원자에게 돈을 먼저 내게 함(suspect_fee)·통장·카드 대여(suspect_account)·현금 수거·전달(suspect_cash)·신분증·비밀번호 먼저 요구(suspect_identity)·유흥·마사지(suspect_adult)·세금/시간제 취업 신고 없이 일함(suspect_unreported)·대리 출석(suspect_proxy) — 한·베 문구. 걸리면 숨김+이유(지우지 않음, 관리자가 원문 보고 공개 가능). JOBI '수수료·보증금 받는 소개소 수집 안 함'을 한국 상황에 맞춘 것.
 
 ## 기업·공고 신뢰도 (2026-12-14)
 - `attrs.trust = { level, signals, biz_number? }` — 확인된 사실만: 공공 기관 출처·회사 이름·사업자등록번호 검증 숫자·좌표 확인·유선 전화·마감일 적힘. high = 공공 기관 + 회사 + 좌표 / low = 의심 문구·회사 없음·사업자번호 틀림·목록 밖 출처 / 그 밖 normal.

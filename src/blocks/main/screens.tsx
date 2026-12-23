@@ -13,19 +13,20 @@ import { Icon } from '../../platform/ui/icons'
 import { useAsync, useSession } from '../../platform/data/provider'
 import { useI18n } from '../../platform/i18n'
 import { krText } from '../../platform/listings/krTerms'
+import '../../platform/listings/wageMessages'
 import { chipsOf, dropChip, intentSchema, isEmptyIntent, needsAi, searchByIntent, termsOf, type IntentChip, type IntentLang, type SearchIntent } from '../../platform/search/intent'
 
 const ASSET = DESIGN.mainBackdrop
 
 function JobCard({ l, title, fav, onFav, to }: { l: Listing; title: string; fav: boolean; onFav: () => void; to: string }) {
-  const img = useListingImage()(l); const { language } = useI18n()
+  const img = useListingImage()(l); const { t, language } = useI18n()
   return (
     <div className="jcard" data-testid="home-job">
       <Link to={to} className="jlink">
         <div className="jphoto" style={img ? { backgroundImage: `url(${img})` } : undefined}>{!img && Icon.briefcase({ size: 30 })}</div>
         <b>{title}</b><small>{Icon.pin({ size: 12 })} {krText(l.city, language) || '—'}</small>
       </Link>
-      <div className="jfoot"><em className={language === 'ko' ? undefined : 'jpay-s'}>{krText(l.price || '', language)}</em><button type="button" className={`heart${fav ? ' on' : ''}`} aria-pressed={fav} aria-label="favorite" data-testid="home-job-fav" onClick={onFav}>{Icon.heart({ size: 20 })}</button></div>
+      <div className="jfoot"><em className={language === 'ko' ? undefined : 'jpay-s'}>{krText(l.price || '', language) || (l.kind === 'job' ? t('wage.none') : '')}</em><button type="button" className={`heart${fav ? ' on' : ''}`} aria-pressed={fav} aria-label="favorite" data-testid="home-job-fav" onClick={onFav}>{Icon.heart({ size: 20 })}</button></div>
     </div>
   )
 }

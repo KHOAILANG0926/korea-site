@@ -14,7 +14,7 @@ registerMessages({
     'adm.inspect': '검수', 'adm.prev': '이전', 'adm.next': '다음', 'adm.range': '{a}–{b} / {n}건', 'adm.notCollected': '수집한 공고가 아닙니다(직접 등록).',
     'adm.ins.source': '수집원', 'adm.ins.raw': '원문(수집 당시)', 'adm.ins.rawNow': '원문(아직 고친 적 없음)', 'adm.ins.extracted': '추출 결과', 'adm.ins.read': '읽은 값', 'adm.ins.now': '현재 값',
     'adm.act.listing_edit': '공고 수정', 'adm.act.listing_trash': '휴지통', 'adm.act.listing_restore': '되살리기', 'adm.act.report_update': '신고 처리', 'adm.act.set_role': '권한 변경', 'adm.act.suspend': '정지', 'adm.act.unsuspend': '정지 해제',
-    'rv.location_upstream_failed': '지도 검색 장애', 'rv.location_not_found': '위치 못 찾음', 'rv.no_price': '급여 없음', 'rv.no_company': '회사 없음', 'rv.no_address': '주소 없음', 'rv.unknown_source': '출처 미확인', 'rv.manual': '직접 숨김',
+    'rv.location_upstream_failed': '지도 검색 장애', 'rv.location_not_found': '위치 못 찾음', 'rv.no_price': '급여 없음', 'rv.no_company': '회사 없음', 'rv.no_address': '주소 없음', 'rv.no_job': '하는 일 없음', 'rv.no_phone': '전화번호 없음', 'rv.unknown_source': '출처 미확인', 'rv.manual': '직접 숨김',
   },
   vi: {
     'adm.dash': 'Tổng quan', 'adm.review': 'Duyệt tin', 'adm.settings': 'Cài đặt', 'adm.public': 'Tin công khai', 'adm.hiddenN': 'Đã ẩn (cần xem)', 'adm.today': 'Tin mới hôm nay', 'adm.openReports': 'Báo cáo chưa xử lý', 'adm.trashN': 'Thùng rác',
@@ -28,7 +28,7 @@ registerMessages({
     'adm.inspect': 'Duyệt', 'adm.prev': 'Trước', 'adm.next': 'Sau', 'adm.range': '{a}–{b} / {n} tin', 'adm.notCollected': 'Không phải tin thu thập (đăng trực tiếp).',
     'adm.ins.source': 'Nguồn thu thập', 'adm.ins.raw': 'Bản gốc (lúc thu thập)', 'adm.ins.rawNow': 'Bản gốc (chưa sửa)', 'adm.ins.extracted': 'Kết quả trích xuất', 'adm.ins.read': 'Giá trị đọc được', 'adm.ins.now': 'Giá trị hiện tại',
     'adm.act.listing_edit': 'Sửa tin', 'adm.act.listing_trash': 'Thùng rác', 'adm.act.listing_restore': 'Khôi phục', 'adm.act.report_update': 'Xử lý báo cáo', 'adm.act.set_role': 'Đổi quyền', 'adm.act.suspend': 'Khóa', 'adm.act.unsuspend': 'Mở khóa',
-    'rv.location_upstream_failed': 'Lỗi tìm bản đồ', 'rv.location_not_found': 'Không tìm thấy vị trí', 'rv.no_price': 'Thiếu lương', 'rv.no_company': 'Thiếu công ty', 'rv.no_address': 'Thiếu địa chỉ', 'rv.unknown_source': 'Nguồn chưa rõ', 'rv.manual': 'Ẩn thủ công',
+    'rv.location_upstream_failed': 'Lỗi tìm bản đồ', 'rv.location_not_found': 'Không tìm thấy vị trí', 'rv.no_price': 'Thiếu lương', 'rv.no_company': 'Thiếu công ty', 'rv.no_address': 'Thiếu địa chỉ', 'rv.no_job': 'Thiếu công việc', 'rv.no_phone': 'Thiếu số điện thoại', 'rv.unknown_source': 'Nguồn chưa rõ', 'rv.manual': 'Ẩn thủ công',
   },
   en: {
     'adm.dash': 'Dashboard', 'adm.review': 'Review jobs', 'adm.settings': 'Settings', 'adm.public': 'Public', 'adm.hiddenN': 'Hidden (to check)', 'adm.today': 'New today', 'adm.openReports': 'Open reports', 'adm.trashN': 'Trash',
@@ -42,6 +42,6 @@ registerMessages({
     'adm.inspect': 'Inspect', 'adm.prev': 'Prev', 'adm.next': 'Next', 'adm.range': '{a}–{b} of {n}', 'adm.notCollected': 'Not a collected job (posted directly).',
     'adm.ins.source': 'Source', 'adm.ins.raw': 'Original (as collected)', 'adm.ins.rawNow': 'Original (never edited)', 'adm.ins.extracted': 'Extracted', 'adm.ins.read': 'Read', 'adm.ins.now': 'Now',
     'adm.act.listing_edit': 'Edited job', 'adm.act.listing_trash': 'Trashed', 'adm.act.listing_restore': 'Restored', 'adm.act.report_update': 'Handled report', 'adm.act.set_role': 'Changed role', 'adm.act.suspend': 'Suspended', 'adm.act.unsuspend': 'Unsuspended',
-    'rv.location_upstream_failed': 'Map lookup error', 'rv.location_not_found': 'Location not found', 'rv.no_price': 'No pay', 'rv.no_company': 'No company', 'rv.no_address': 'No address', 'rv.unknown_source': 'Unknown source', 'rv.manual': 'Hidden by hand',
+    'rv.location_upstream_failed': 'Map lookup error', 'rv.location_not_found': 'Location not found', 'rv.no_price': 'No pay', 'rv.no_company': 'No company', 'rv.no_address': 'No address', 'rv.no_job': 'No job type', 'rv.no_phone': 'No phone', 'rv.unknown_source': 'Unknown source', 'rv.manual': 'Hidden by hand',
   },
 })

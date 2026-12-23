@@ -11,7 +11,11 @@ const SUSPECT = [
   // 신분증·인증서·비밀번호를 먼저 보내라고 함
   ['suspect_identity', /(신분증|공인\s*인증서|OTP|비밀번호|여권)[^\n]{0,10}(보내|전송|사진|맡기)|(gửi|chụp)[^\n]{0,10}(căn\s*cước|hộ\s*chiếu|mật\s*khẩu)/i],
   // 유흥 접객(노래방 도우미 등, 외국인 여성 대상 — 불법 접객): 커뮤니티 그룹에 실제로 올라오는 문구
-  ['suspect_adult', /quán\s*hát[^\n]{0,30}tuyển|tuyển[^\n]{0,30}quán\s*hát|노래방\s*도우미|유흥\s*(?:접객|업소)/iu],
+  ['suspect_adult', /quán\s*hát[^\n]{0,30}tuyển|tuyển[^\n]{0,30}quán\s*hát|노래방\s*도우미|유흥\s*(?:접객|업소)|마사지|스웨디시|mát\s*xa|massage/iu],
+  // 세금 신고·시간제 취업 허가 없이 일하는 자리(지원자가 단속·체류 자격 불이익을 받음, 대표 2026-12-23)
+  ['suspect_unreported', /(?:không|ko|k)\s*(?:cần\s*|phải\s*)?(?:khai\s*(?:báo\s*)?|báo\s*)thuế|(?:không|ko|k)\s*(?:cần\s*)?(?:đklt|đăng\s*k[ýí]\s*làm\s*thêm|visa)(?!\p{L})|세금\s*신고\s*(?:안\s*함|없음)/iu],
+  // 대리 출석·대리 시험
+  ['suspect_proxy', /(?:điểm\s*danh|đi\s*học|thi)\s*(?:hộ|thay)(?!\p{L})|대리\s*(?:출석|시험)/iu],
 ]
 export function suspectReasons(text) { const t = String(text ?? '').normalize('NFC'); return SUSPECT.filter(([, re]) => re.test(t)).map(([k]) => k) }
 

@@ -12,6 +12,8 @@ const VI_AMT = '\\d[\\d.,]*\\s*(?:triệu|tr|củ|k|won|₩|원)(?:\\s?\\d{1,3}(
 const VI_PRICE = new RegExp(`(?:lương|thu\\s*nhập)(?:\\s+(?:cơ\\s*bản|theo|ngày|tháng|giờ|trên|khoảng|từ|trung\\s*bình)){0,3}\\s*[:：]?\\s*(?:\\d[\\d.,]*\\s*[~\\-–]\\s*)?${VI_AMT}(?:\\s*(?:[~\\-–]|đến)\\s*${VI_AMT})*(?:\\s*(?:/|1)\\s*(?:ngày|ngay|tháng|giờ|h)(?!\\p{L}))?(?!\\s*(?:vnđ|vnd|đồng))(?!\\p{L})`, 'iu')
 const VI_ADDRESS = /^\s*[-•*+]?\s*(?:\d{1,2}[.)]\s*)?(?:địa\s*chỉ|đ\/?c)(?!\p{L})[^\n가-힣]*([가-힣][^\n]*)$/imu
 const KR_LOT = /[가-힣\d](?:로|길|동|리|가)\s*\d/
+/** 도로명·동리 뒤에 번지가 적힌 주소인지(역 이름·지역만 적힌 글은 아님). */
+export const hasLot = (address) => KR_LOT.test(String(address ?? '').normalize('NFC'))
 
 export function readPost(text) {
   const t = String(text ?? '').normalize('NFC')
