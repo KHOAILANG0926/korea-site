@@ -8,16 +8,24 @@ const F = (id: string, kind: string, title = 'Tuyển nhân viên'): Listing => 
 
 describe('jobPhoto — 직종별 대신 사진', () => {
   it('커뮤니티(Facebook) 일자리는 정해진 직종 칸으로 고른다', () => {
-    expect(jobPhoto(F('s', '홀서빙'))).toMatch(/^\/photos\/jobs\/serving-[123]\.webp$/)
-    expect(jobPhoto(F('r', '식당 직원'))).toMatch(/^\/photos\/jobs\/serving-[123]\.webp$/)
-    expect(jobPhoto(F('k', '주방 조리'))).toBe('/photos/jobs/cook.webp')
-    expect(jobPhoto(F('h', '주방 보조'))).toBe('/photos/jobs/kitchen-assist.webp')
-    expect(jobPhoto(F('c', '카페 음료'))).toMatch(/^\/photos\/jobs\/cafe-[12]\.webp$/)
+    expect(jobPhoto(F('s', '홀서빙'))).toMatch(/^\/photos\/jobs\/serving-\d+\.webp$/)
+    expect(jobPhoto(F('r', '식당 직원'))).toMatch(/^\/photos\/jobs\/serving-\d+\.webp$/)
+    expect(jobPhoto(F('k', '주방 조리'))).toMatch(/^\/photos\/jobs\/cook(-\d)?\.webp$/)
+    expect(jobPhoto(F('h', '주방 보조'))).toMatch(/^\/photos\/jobs\/kitchen-assist(-\d)?\.webp$/)
+    expect(jobPhoto(F('c', '카페 음료'))).toMatch(/^\/photos\/jobs\/cafe-\d\.webp$/)
     expect(jobPhoto(F('m', '매장 직원'))).toBe('/photos/jobs/store.webp')
     expect(jobPhoto(F('d', '배달'))).toBe('/photos/jobs/delivery.webp')
     expect(jobPhoto(F('p', '공장 생산'))).toMatch(/^\/photos\/jobs\/(factory|packing|sorting)\.webp$/)
     expect(jobPhoto(F('w', '물류 창고'))).toBe('/photos/jobs/warehouse.webp')
     expect(jobPhoto(F('o', '호텔 객실 청소'))).toBe('/photos/jobs/cleaning.webp')
+  })
+  it('이름난 가게는 그 가게 사진, 같은 직종도 여러 장으로 나뉜다', () => {
+    const shop = (id: string, s: string, kind = '직원 모집'): Listing => ({ ...L(id, 'Tuyển nhân viên'), attrs: { facts: { kind, shop: s } } })
+    expect(jobPhoto(shop('k1', '교촌'))).toBe('/photos/jobs/brand-kyochon.webp')
+    expect(jobPhoto(shop('k2', '교촌치킨 다산신도시2호점', '주방 조리'))).toBe('/photos/jobs/brand-kyochon.webp')
+    expect(jobPhoto(L('k3', 'kyochon'))).toBe('/photos/jobs/brand-kyochon.webp')
+    const seen = new Set(Array.from({ length: 40 }, (_, i) => jobPhoto(F('v' + i, '홀서빙'))))
+    expect(seen.size).toBeGreaterThanOrEqual(10)
   })
   it('맞는 사진이 없는 커뮤니티 직종은 다른 사진으로 대신하지 않는다', () => {
     for (const kind of ['농장', '수산', '건설', '미용 네일', '통역 번역', '직원 모집']) expect(jobPhoto(F('n' + kind, kind))).toBeNull()
@@ -33,7 +41,7 @@ describe('jobPhoto — 직종별 대신 사진', () => {
     expect(jobPhoto(L('2', '직원 모집', 'CNC 선반 조작원(NC 선반 조작원)'))).toBe('/photos/jobs/machining.webp')
     expect(jobPhoto(L('3', '직원 모집', '플라스틱제품 생산기 조작원'))).toBe('/photos/jobs/plastic.webp')
     expect(jobPhoto(L('4', '직원 모집', '건물 청소원(공공건물,아파트,사무실,병원,상가,공장 등)'))).toBe('/photos/jobs/cleaning.webp')
-    expect(jobPhoto(L('5', '직원 모집', '주방 보조원(일반 음식점)'))).toBe('/photos/jobs/kitchen-assist.webp')
+    expect(jobPhoto(L('5', '직원 모집', '주방 보조원(일반 음식점)'))).toMatch(/^\/photos\/jobs\/kitchen-assist(-\d)?\.webp$/)
     expect(jobPhoto(L('6', '직원 모집', '창고 관리원(자재 검수원 포함)'))).toBe('/photos/jobs/warehouse.webp')
     expect(jobPhoto(L('7', '직원 모집', '간호조무사(요양병원 제외)'))).toBe('/photos/jobs/nurse.webp')
   })
