@@ -8,12 +8,12 @@ const req = (body: Record<string, unknown> = { listingId: ID, to: 'vi' }, header
 
 // 가짜 서버: 로그인 확인·등록물 읽기(회원 권한)·번역 저장 표(해시+언어)·AI. AI 호출 횟수를 센다.
 function fake(row: { title: string; description: string } | null = { title: '창고 포장', description: '월 250만원' }, opt: { cap?: number; perMin?: number; aiFail?: boolean; echo?: number } = {}) {
-  const store = new Map<string, { body: string | null; cid: string }>(); let n = 0; const ai: string[] = []; const reads: string[] = []
+  const store = new Map<string, { body: string | null; cid: string }>(); let n = 0; const ai: string[] = []; const systems: string[] = []; const reads: string[] = []
   const budget = { spent: 0, cap: opt.cap ?? 100_000_000, holds: new Map<string, number>(), usage: [] as string[] }; const hits = new Map<string, number>(); const keys: string[] = []
   const f = vi.fn(async (u: string, init?: any) => {
     if (u.includes('/auth/v1/user')) return init?.headers?.Authorization === 'Bearer bad' ? { ok: false, json: async () => null } : { ok: true, json: async () => ({ id: 'u1' }) }
     if (u.includes('/rest/v1/listings')) { reads.push(init?.headers?.Authorization); return { ok: true, json: async () => (row ? [row] : []) } }
-    if (u.includes('api.anthropic.com')) { const t = /^<translate>\n([\s\S]*)\n<\/translate>$/.exec(JSON.parse(init.body).messages[0].content)![1]; ai.push(t); if (ai.length <= (opt.echo ?? 0)) return { ok: true, json: async () => ({ content: [{ type: 'text', text: t }], usage: { input_tokens: 100, output_tokens: 50 } }) }; if (opt.aiFail) return { ok: false, json: async () => ({}) }; return { ok: true, json: async () => ({ content: [{ type: 'text', text: `Bản dịch tiếng Việt của tin: ${t}` }], usage: { input_tokens: 100, output_tokens: 50 } }) } }
+    if (u.includes('api.anthropic.com')) { const b = JSON.parse(init.body); systems.push(b.system); const t = /^<translate>\n([\s\S]*)\n<\/translate>$/.exec(b.messages[0].content)![1]; ai.push(t); if (ai.length <= (opt.echo ?? 0)) return { ok: true, json: async () => ({ content: [{ type: 'text', text: t }], usage: { input_tokens: 100, output_tokens: 50 } }) }; if (opt.aiFail) return { ok: false, json: async () => ({}) }; return { ok: true, json: async () => ({ content: [{ type: 'text', text: `Bản dịch tiếng Việt của tin: ${t}` }], usage: { input_tokens: 100, output_tokens: 50 } }) } }
     const a = JSON.parse(init.body); const k = `${a.h}:${a.l}`
     if (u.includes('translate_request_hit')) { keys.push(a.rk); const c = (hits.get(a.rk) ?? 0) + 1; hits.set(a.rk, c); return { ok: true, json: async () => c <= (opt.perMin ?? 99) } }
     // 예산: 이번 달 사용액 = 기록된 비용 + 잡아 둔 금액(DB와 같은 규칙)
@@ -25,7 +25,7 @@ function fake(row: { title: string; description: string } | null = { title: '창
     if (u.includes('release_text_translation')) { store.delete(k); return { ok: true, json: async () => null } }
     return { ok: false }
   })
-  vi.stubGlobal('fetch', f); return { store, ai, reads, budget, keys }
+  vi.stubGlobal('fetch', f); return { store, ai, systems, reads, budget, keys }
 }
 
 describe('api/listing-translate', () => {
@@ -46,6 +46,13 @@ describe('api/listing-translate', () => {
     expect(r.code).toBe(200); expect(r.body).toEqual({ title: 'Bản dịch tiếng Việt của tin: 창고 포장', desc: 'Bản dịch tiếng Việt của tin: 월 250만원' }); expect(s.ai).toHaveLength(2)
     expect(s.store.get(`${textHash('창고 포장')}:vi`)?.body).toBe('Bản dịch tiếng Việt của tin: 창고 포장')
     r = res(); await handler(req(), r); expect(r.body.title).toBe('Bản dịch tiếng Việt của tin: 창고 포장'); expect(s.ai).toHaveLength(2) // 두 번째 조회는 AI 0번
+  })
+  it('베트남어 금속 가공 공고에서 쇼트는 표면 처리 용어로 안내한다', async () => {
+    const s = fake({ title: '금속 쇼트 작업', description: '' }); const r = res(); await handler(req(), r)
+    expect(r.code).toBe(200)
+    expect(s.systems[0]).toContain('shot blasting for metal surface treatment')
+    expect(s.systems[0]).toContain('phun bi xử lý bề mặt')
+    expect(s.systems[0]).toContain('not as a short shift')
   })
   it('번역하지 않고 한국어를 돌려준 답은 저장하지 않고 한 번 더 부른다(대표 2026-12-24)', async () => {
     const row = { title: '', description: '당사는 볼트 생산 업체입니다' }; let s = fake(row, { echo: 1 }); let r = res(); await handler(req(), r)
