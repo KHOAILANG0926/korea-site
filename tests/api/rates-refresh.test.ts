@@ -47,6 +47,6 @@ describe('api/rates-refresh', () => {
     const src = readFileSync(new URL('../../src/platform/listings/wage.ts', import.meta.url), 'utf8')
     const m = [...src.matchAll(/[A-Z]{2}: '([A-Z]{3})'/g)].map((x) => x[1]).filter((c) => c !== 'VND')
     expect([...CURRENCIES].sort()).toEqual([...new Set(m)].sort())
-    expect(JSON.parse(readFileSync(new URL('../../vercel.json', import.meta.url), 'utf8')).crons).toEqual([{ path: '/api/rates-refresh', schedule: '17 1 * * *' }])
+    expect(JSON.parse(readFileSync(new URL('../../vercel.json', import.meta.url), 'utf8')).crons).toContainEqual({ path: '/api/rates-refresh', schedule: '17 1 * * *' })
   })
 })

@@ -1,4 +1,4 @@
 {
   "rewrites": [{ "source": "/((?!api/).*)", "destination": "/index.html" }],
-  "crons": [{ "path": "/api/rates-refresh", "schedule": "17 1 * * *" }]
+  "crons": [{ "path": "/api/rates-refresh", "schedule": "17 1 * * *" }, { "path": "/api/close-old-jobs", "schedule": "43 18 * * *" }]
 }
