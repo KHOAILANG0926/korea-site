@@ -4,7 +4,7 @@ import { messages } from './messages'
 export const livingBlock = listingService({
   id: 'living', path: 'living', labelKey: 'nav.living', icon: '🏠', messages, titleKey: 'living.title', noteKey: 'living.note',
   kinds: [
-    { id: 'room', labelKey: 'kind.room', fields: [{ key: 'deposit', labelKey: 'living.deposit' }, { key: 'roomType', labelKey: 'living.roomType' }, { key: 'from', labelKey: 'living.from' }] },
+    { id: 'room', labelKey: 'kind.room', fields: [{ key: 'roomType', labelKey: 'living.roomType', type: 'select', options: ['one', 'two', 'gosiwon', 'share'] }, { key: 'deal', labelKey: 'living.deal', type: 'select', options: ['monthly', 'jeonse'] }, { key: 'deposit', labelKey: 'living.deposit', type: 'number' }, { key: 'rent', labelKey: 'living.rent', type: 'number' }, { key: 'fee', labelKey: 'living.fee', type: 'number' }, { key: 'size', labelKey: 'living.size', type: 'number' }, { key: 'floor', labelKey: 'living.floor' }, { key: 'from', labelKey: 'living.from' }] },
     { id: 'used', labelKey: 'kind.used', fields: [{ key: 'condition', labelKey: 'living.condition' }] },
     { id: 'shop', labelKey: 'kind.shop', fields: [{ key: 'category', labelKey: 'living.category' }] },
   ],

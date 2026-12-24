@@ -12,6 +12,7 @@ import Gate from '../ui/Gate'
 import { endOfDay } from './Applications'
 import { errorKey } from '../ui/errorText'
 import { kakaoLink, zaloLink } from './contacts'
+import { PHOTO_MAX, roomPriceText } from './roomInfo'
 import './jobMessages'
 
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -19,11 +20,13 @@ const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart
 export default function ListingForm({ kinds, basePath }: { kinds: ListingKind[]; basePath: string }) {
   const { t, country, language } = useI18n(); const repo = useRepo(); const nav = useNavigate(); const kindOf = useKindDef()
   const k0 = new URLSearchParams(window.location.search).get('kind') as ListingKind // 메인·목록에서 고른 종류
-  const [f, setF] = useState({ kind: kinds.includes(k0) ? k0 : kinds[0], title: '', desc: '', price: '', city: '' }); const [attrs, setAttrs] = useState<Record<string, string>>({}); const [file, setFile] = useState<File | null>(null)
+  const [f, setF] = useState({ kind: kinds.includes(k0) ? k0 : kinds[0], title: '', desc: '', price: '', city: '' }); const [attrs, setAttrs] = useState<Record<string, string>>({}); const [file, setFile] = useState<File | null>(null); const [files, setFiles] = useState<File[]>([])
   const [msg, setMsg] = useState(''); const [busy, setBusy] = useState(false)
   const [address, setAddress] = useState(''); const [coord, setCoord] = useState<Coord | null>(null); const [until, setUntil] = useState(''); const [always, setAlways] = useState(false)
   const find = async () => { setMsg(''); setCoord(null); try { setCoord(await repo.geocode!(address)) } catch (e) { setMsg(t((e as { code?: string })?.code === 'not_found' ? 'geo.notFound' : (e as { code?: string })?.code === 'unsupported' ? 'geo.off' : errorKey(e))) } }
   const pick = (f2: File | null) => { setMsg(''); if (f2) { try { validateImage(f2) } catch (e) { setMsg(t(errorKey(e))); setFile(null); return } } setFile(f2) }
+  // 생활(방·중고·상점)은 사진 여러 장(당근·다방 방식, 첫 장이 대표). 맞지 않는 파일은 빼고 안내한다
+  const addPhotos = (list: FileList | null) => { setMsg(''); const ok: File[] = []; for (const x of Array.from(list ?? [])) { try { validateImage(x); ok.push(x) } catch (e) { setMsg(t(errorKey(e))) } } setFiles((cur) => [...cur, ...ok].slice(0, PHOTO_MAX)) }
   const submit = async () => {
     if (!f.title.trim() || busy) return
     const zalo = (attrs.zalo ?? '').trim(); const kakao = (attrs.kakao ?? '').trim()
@@ -31,9 +34,11 @@ export default function ListingForm({ kinds, basePath }: { kinds: ListingKind[];
     if (kakao && !kakaoLink(kakao)) { setMsg(t('ct.kakaoBad')); return }
     setBusy(true)
     try {
-      const imageUrl = file ? await repo.uploadImage(file) : null
+      const urls: string[] = []; for (const x of job ? (file ? [file] : []) : files) urls.push(await repo.uploadImage(x))
+      const imageUrl = urls[0] ?? null
       const fields = kindOf(f.kind)?.fields ?? []; const clean = Object.fromEntries(fields.flatMap((x) => (attrs[x.key]?.trim() ? [[x.key, x.type === 'number' ? Number(attrs[x.key]) : attrs[x.key].trim()]] : [])))
-      const l = await repo.createListing({ ...f, country, attrs: { ...clean, ...(zalo && { zalo }), ...(kakao && { kakao }) }, imageUrl, address, lat: coord?.lat ?? null, lng: coord?.lng ?? null, ...(kindOf(f.kind)?.apply ? (always ? { alwaysOpen: true } : { expiresAt: endOfDay(until) }) : {}) }); nav(`/${basePath}/${l.id}`)
+      const price = f.kind === 'room' ? roomPriceText({ attrs: clean, price: f.price }, (k) => (k === 'jeonse' ? '전세' : '월세')) : f.price // 방 가격 글은 한국 표기 한 줄(월세 300/35)
+      const l = await repo.createListing({ ...f, price, country, attrs: { ...clean, ...(urls.length > 1 && { images: urls }), ...(zalo && { zalo }), ...(kakao && { kakao }) }, imageUrl, address, lat: coord?.lat ?? null, lng: coord?.lng ?? null, ...(kindOf(f.kind)?.apply ? (always ? { alwaysOpen: true } : { expiresAt: endOfDay(until) }) : {}) }); nav(`/${basePath}/${l.id}`)
     } catch (e) { setMsg(t(errorKey(e))) } finally { setBusy(false) }
   }
   const job = !!kindOf(f.kind)?.apply
@@ -56,6 +61,12 @@ export default function ListingForm({ kinds, basePath }: { kinds: ListingKind[];
   const contact = <>{line('zalo')}{line('kakao')}<small className="muted pf-wide">{t('ct.note')}</small></>
   const image = <><label className="pf-wide pf-file1">{t('listing.image')}<input type="file" accept="image/*" data-testid="post-image" onChange={(e) => pick(e.target.files?.[0] ?? null)} /></label>
     {file && <img src={URL.createObjectURL(file)} alt="" data-testid="post-image-preview" style={{ maxWidth: '100%', maxHeight: 90, borderRadius: 8 }} />}</>
+  const photos = <div className="pf-wide"><span style={{ fontSize: 13 }}>{t('living.photos' as TextKey, { n: PHOTO_MAX })}</span>
+    <div className="pf-photos">
+      {files.length < PHOTO_MAX && <label className="pf-add">+ {t('listing.image')}<input type="file" accept="image/*" multiple data-testid="post-image" onChange={(e) => { addPhotos(e.target.files); e.target.value = '' }} /></label>}
+      {files.map((x, i) => <div key={`${x.name}-${x.size}-${i}`}><img src={URL.createObjectURL(x)} alt="" data-testid="post-image-preview" />{i === 0 && files.length > 1 && <span className="pf-cover">1</span>}<button type="button" aria-label={t('living.photoDel' as TextKey)} onClick={() => setFiles(files.filter((_, j) => j !== i))}>✕</button></div>)}
+    </div></div>
+  const room = f.kind === 'room'
   return (
     <Gate>
       <section className="pf-post">
@@ -65,8 +76,8 @@ export default function ListingForm({ kinds, basePath }: { kinds: ListingKind[];
           {/* 한 화면에 다 보이게 묶음 제목 없이 두 칸씩, 칸이 많은 일자리는 PC에서 세 칸(대표 2026-12-24). 순서는 상세와 같다(근무조건 → 모집조건 → 지역 → 연락 → 설명) */}
           {title}
           <div className={`pf-group${job ? ' pf-group--job' : ''}`}>
-            {job ? <>{['wage', 'wageUnit', 'employ', 'hours', 'dorm'].map(attr)}{price('jobd.payNote')}{['visa', 'korean'].map(attr)}{until_}</> : <>{price('listing.price')}{kindOf(f.kind)?.fields?.map((x) => attr(x.key))}</>}
-            {city}{place}{contact}{desc}{image}
+            {job ? <>{['wage', 'wageUnit', 'employ', 'hours', 'dorm'].map(attr)}{price('jobd.payNote')}{['visa', 'korean'].map(attr)}{until_}</> : room ? <>{city}{place}{kindOf(f.kind)?.fields?.map((x) => attr(x.key))}</> : <>{price('listing.price')}{kindOf(f.kind)?.fields?.map((x) => attr(x.key))}</>}
+            {!room && <>{city}{place}</>}{contact}{desc}{job ? image : photos}
           </div>
           <button className="btn pf-submit" data-testid="post-submit" disabled={busy}>{t('common.register')}</button>
         </form>
