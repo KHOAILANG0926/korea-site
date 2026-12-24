@@ -12,8 +12,8 @@ import { callTranslateAi, claimText, costUsd, reserveMicro as budgetMicro, untra
 
 const LANGS = { ko: 'Korean', vi: 'Vietnamese', en: 'English' }
 const AI_TIMEOUT_MS = 25000 // DB 신청 유효 시간(120초)보다 훨씬 짧게
-// 공고 번역(상세·목록 제목 공통) 모델: 작업 용어를 뜻으로 옮겨야 해서 메신저와 따로 고른다(대표 2026-12-24 "번역 고치기"). 교체는 LISTING_TRANSLATE_MODEL.
-export const LISTING_MODEL = process.env.LISTING_TRANSLATE_MODEL || 'claude-sonnet-5-6'
+// 공고 번역(상세·목록 제목 공통) 모델: 작업 용어를 뜻으로 옮겨야 해서 메신저 번역과 같은 모델을 기본으로, 따로 바꿀 수 있게(대표 2026-12-24 "번역 고치기"). 교체는 LISTING_TRANSLATE_MODEL.
+export const LISTING_MODEL = process.env.LISTING_TRANSLATE_MODEL || 'claude-sonnet-5-5'
 const MODEL = LISTING_MODEL
 const UUID = /^[0-9a-f-]{36}$/
 // 최대 비용(micro-USD) 계산은 공통 입구(_lib/translateAi.js reserveMicro) 한 곳 — 메신저 번역과 같은 기준
