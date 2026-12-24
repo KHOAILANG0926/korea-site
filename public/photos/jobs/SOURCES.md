@@ -7,5 +7,7 @@ Việc gần Bạn(jobi-app) 사진 목록(`data/industry-photos`)에서 가져�
   (https://commons.wikimedia.org/wiki/File:Cleaning_the_floor_with_a_vacuum_cleaner_in_a_home_setting.jpg)
 - store.webp — "Interior of Morrisons Daily convenience store, East End, Redruth, Cornwall - April 2026 (1)", Mutney, CC BY 4.0
   (Wikimedia Commons, Việc gần Bạn `ban_hang_tien_loi`)
-- serving-1~3·cafe-1~2·delivery.webp — Việc gần Bạn AI 생성 그림(serving_korean_restaurant_001·serving_restaurant_001·004·barista_cafe_001·002·delivery_appliances_001)
+- serving-1~15·kitchen-assist-2~9·cook-2~4·cafe-1~5·delivery.webp — Việc gần Bạn AI 생성 그림(serving_*·ordering_restaurant·kitchen_assistant_restaurant·dishwashing_restaurant·cooking_restaurant·fast_food_prep_fast_food·barista_cafe·delivery_appliances)
+- brand-kyochon.webp — "Kyochon Honey Combo Chicken 20200717 001", Mobius6, CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+  (https://commons.wikimedia.org/wiki/File:Kyochon_Honey_Combo_Chicken_20200717_001.jpg) — 800×500으로 잘라 줄임
 - 그 밖의 파일 — Việc gần Bạn 자체 제작 그림(제3자 저작물 없음)
