@@ -26,7 +26,7 @@ export function listingService(def: ListingServiceDef): BlockDef {
   const ids = kinds.map((k) => k.id)
   return {
     ...rest, kinds,
-    post: def.post ?? { to: `/${def.path}/new`, icon: def.icon, labelKey: kinds[0].labelKey, order: 100 },
+    post: def.post ?? [{ to: `/${def.path}/new`, icon: def.icon, labelKey: kinds[0].labelKey, order: 100 }],
     // 추가 조건(AI 검색): 종류는 DB에서, 지역(글자 포함)·선택 칸(값 일치)은 받은 목록에서 거른다
     search: async (repo, q, o) => {
       const ks = o?.kinds?.length ? ids.filter((i) => o.kinds!.includes(i)) : ids; const city = (o?.city ?? []).map(fold); const attrs = Object.entries(o?.attrs ?? {})

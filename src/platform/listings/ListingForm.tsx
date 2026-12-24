@@ -18,7 +18,8 @@ const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart
 
 export default function ListingForm({ kinds, basePath }: { kinds: ListingKind[]; basePath: string }) {
   const { t, country, language } = useI18n(); const repo = useRepo(); const nav = useNavigate(); const kindOf = useKindDef()
-  const [f, setF] = useState({ kind: kinds[0], title: '', desc: '', price: '', city: '' }); const [attrs, setAttrs] = useState<Record<string, string>>({}); const [file, setFile] = useState<File | null>(null)
+  const k0 = new URLSearchParams(window.location.search).get('kind') as ListingKind // 메인·목록에서 고른 종류
+  const [f, setF] = useState({ kind: kinds.includes(k0) ? k0 : kinds[0], title: '', desc: '', price: '', city: '' }); const [attrs, setAttrs] = useState<Record<string, string>>({}); const [file, setFile] = useState<File | null>(null)
   const [msg, setMsg] = useState(''); const [busy, setBusy] = useState(false)
   const [address, setAddress] = useState(''); const [coord, setCoord] = useState<Coord | null>(null); const [until, setUntil] = useState(''); const [always, setAlways] = useState(false)
   const find = async () => { setMsg(''); setCoord(null); try { setCoord(await repo.geocode!(address)) } catch (e) { setMsg(t((e as { code?: string })?.code === 'not_found' ? 'geo.notFound' : (e as { code?: string })?.code === 'unsupported' ? 'geo.off' : errorKey(e))) } }

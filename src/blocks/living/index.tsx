@@ -14,8 +14,12 @@ export const livingBlock = listingService({
     { id: 'room', to: '/living?kind=room', icon: 'bed', labelKey: 'kind.room', order: 40 },
   ],
   picks: [
-    { id: 'shop', kind: 'shop', to: '/living?kind=shop', icon: 'bag', labelKey: 'home.recShop', subKey: 'home.recShopSub', newTo: '/living/new', tone: 'shop', order: 10 },
-    { id: 'room', kind: 'room', to: '/living?kind=room', icon: 'home', labelKey: 'home.recRoom', subKey: 'home.recRoomSub', newTo: '/living/new', tone: 'room', order: 20 },
+    { id: 'shop', kind: 'shop', to: '/living?kind=shop', icon: 'bag', labelKey: 'home.recShop', subKey: 'home.recShopSub', newTo: '/living/new?kind=shop', tone: 'shop', order: 10 },
+    { id: 'room', kind: 'room', to: '/living?kind=room', icon: 'home', labelKey: 'home.recRoom', subKey: 'home.recRoomSub', newTo: '/living/new?kind=room', tone: 'room', order: 20 },
   ],
-  post: { to: '/living/new', icon: '🏠', labelKey: 'living.title', order: 20 },
+  post: [
+    { to: '/living/new?kind=used', icon: '🛍️', labelKey: 'kind.used', order: 20 },
+    { to: '/living/new?kind=room', icon: '🏠', labelKey: 'kind.room', order: 30 },
+    { to: '/living/new?kind=shop', icon: '🏪', labelKey: 'kind.shop', order: 40 },
+  ],
 })

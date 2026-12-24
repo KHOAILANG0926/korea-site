@@ -42,8 +42,8 @@ export interface BlockDef {
   /** 메인 '지금 인기 있는' 영역에 이 종류의 등록물을 낸다(선택). */
   popular?: { kinds: string[]; titleKey: string; moreTo: string; newTo: string }
   picks?: PickDef[]
-  /** 통합 등록 화면에 보이는 입구(선택) */
-  post?: PostEntry
+  /** 통합 등록 화면에 보이는 입구(선택). 메인의 구분과 같은 이름으로 종류마다 하나 */
+  post?: PostEntry[]
 }
 
 const BlocksContext = createContext<BlockDef[]>([])
@@ -58,7 +58,7 @@ export const listingPathIn = (blocks: BlockDef[], l: Pick<Listing, 'id' | 'kind'
 export const shortcutsOf = (blocks: BlockDef[], max = 4) => blocks.flatMap((b) => b.shortcuts ?? []).sort((a, b) => a.order - b.order).slice(0, max)
 export const picksOf = (blocks: BlockDef[], max = 2) => blocks.flatMap((b) => b.picks ?? []).sort((a, b) => a.order - b.order).slice(0, max)
 export const popularsOf = (blocks: BlockDef[]) => blocks.flatMap((b) => (b.popular ? [b.popular] : []))
-export const postEntriesOf = (blocks: BlockDef[]) => blocks.flatMap((b) => (b.post ? [b.post] : [])).sort((a, b) => a.order - b.order)
+export const postEntriesOf = (blocks: BlockDef[]) => blocks.flatMap((b) => b.post ?? []).sort((a, b) => a.order - b.order)
 
 export function useListingPath() { const blocks = useBlocks(); return useCallback((l: Pick<Listing, 'id' | 'kind'>) => listingPathIn(blocks, l), [blocks]) }
 export function useKindDef() { const blocks = useBlocks(); return useCallback((kind: string) => kindDef(blocks, kind), [blocks]) }

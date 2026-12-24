@@ -12,5 +12,5 @@ export const jobsBlock = listingService({
   ] }],
   shortcuts: [{ id: 'jobs', to: '/jobs', icon: 'briefcase', labelKey: 'nav.jobs', order: 10 }],
   popular: { kinds: ['job'], titleKey: 'home.popular', moreTo: '/jobs', newTo: '/jobs/new' },
-  post: { to: '/jobs/new', icon: '💼', labelKey: 'kind.job', order: 10 },
+  post: [{ to: '/jobs/new', icon: '💼', labelKey: 'kind.job', order: 10 }],
 })
