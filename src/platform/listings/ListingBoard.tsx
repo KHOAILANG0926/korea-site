@@ -28,7 +28,7 @@ const ago = (ms: number, lang: string) => { const m = Math.max(1, Math.round((Da
 export default function ListingBoard({ kinds, basePath, titleKey, variant }: { kinds: ListingKind[]; basePath: string; titleKey: TextKey; variant?: 'job' }) {
   const { t, language } = useI18n(); const nav = useNavigate(); const [searching, setSearching] = useState(!!new URLSearchParams(window.location.search).get('q')); const fav = useFavorites(); const kindOf = useKindDef(); const kindName = (k: string) => t(kindOf(k)?.labelKey ?? k); const imageOf = useListingImage()
   const [sp] = useSearchParams(); const k0 = sp.get('kind') as ListingKind | null
-  const [kind, setKind] = useState<ListingKind | ''>(k0 && kinds.includes(k0) ? k0 : ''); const [q, setQ] = useState(sp.get('q') ?? ''); const [msg, setMsg] = useState(''); const [here, setHere] = useState<Coord | null>(null); const [city, setCity] = useState(''); const [area, setArea] = useState(''); const [af, setAf] = useState<Record<string, string>>({})
+  const [kind, setKind] = useState<ListingKind | ''>(k0 && kinds.includes(k0) ? k0 : ''); const [q, setQ] = useState(sp.get('q') ?? ''); const [msg, setMsg] = useState(''); const [here, setHere] = useState<Coord | null>(null); const [city, setCity] = useState(''); const [area, setArea] = useState(''); const [af, setAf] = useState<Record<string, string>>(() => Object.fromEntries([...sp].filter(([k]) => !['kind', 'q', 'type'].includes(k))))
   // 검색어·종류·지역은 서버에서 거르고(공고가 많아도 빠짐 없이), 한 쪽(100건)씩 받는다. '더보기'로 다음 쪽을 붙인다.
   // 보고 있는 종류 그대로 등록 화면을 연다(중고 → 물건 칸). 종류를 안 골랐으면 등록 고르기 화면으로.
   const newTo = kind ? `/${basePath}/new?kind=${kind}` : kinds.length > 1 ? '/post' : `/${basePath}/new`
@@ -44,7 +44,7 @@ export default function ListingBoard({ kinds, basePath, titleKey, variant }: { k
   const fields = (kinds.length === 1 ? (kindOf(kinds[0])?.fields ?? []) : (kindOf(kind)?.fields ?? []).filter((f) => f.type === 'select')).filter((f) => f.type !== 'number' && f.key !== 'employ') // 근무 형태는 위 탭(전체/알바)이 거른다
   const optLabel = (f: (typeof fields)[number], o: string) => (f.type === 'select' ? t(`${f.labelKey}.${o}`) : o)
   const rates = useRates()
-  const optsOf = (key: string) => [...new Set(all.map((l) => String(l.attrs[key] ?? '')).filter(Boolean))]
+  const optsOf = (key: string) => [...new Set([...all.map((l) => String(l.attrs[key] ?? '')), af[key] ?? ''].filter(Boolean))] // 주소로 고른 값은 글이 없어도 칸에 보여 풀 수 있게
   const byAttr = all.filter((l) => fields.every((f) => !af[f.key] || String(l.attrs[f.key] ?? '') === af[f.key]))
   const inRegion = city ? byAttr.filter((l) => l.city === city) : byAttr
   // 방(다방 방식, 대표 2026-12-24): 전국 지도에는 방이 있는 곳만 표시하고, 동네를 고르면 그 동네 방만 보이며 지도가 그 동네로 커진다

@@ -64,6 +64,11 @@ try {
   await B.goto(base + '/'); await B.getByTestId('svc-plaza').click({ position: { x: 150, y: 400 } }).catch(() => {}); await B.waitForTimeout(300)
   ok('미니어처 클릭 → 광장 진입', B.url().endsWith('/plaza'))
   await B.getByTestId('tab-me').click(); ok('하단 내 정보', B.url().endsWith('/me'))
+  // PC 메인(당근식 두 칸, 대표 2026-12-25): 같은 공고·메뉴·광장·검색이 있고, 메뉴 안 글자로 바로 들어간다. 폰 폭으로 줄이면 폰 메인
+  await B.setViewportSize({ width: 1440, height: 900 }); await B.goto(base + '/'); ok('PC 메인: 공고·검색·지도', (await seen(B, 'home-job')) && (await seen(B, 'home-search')) && (await seen(B, 'home-map')))
+  await B.locator('.pc-menu a[href="/living?kind=room&roomType=one"]').click(); ok('PC 메뉴 원룸 → 방 종류까지 골라짐', B.url().includes('roomType=one') && (await B.getByTestId('filter-roomType').inputValue({ timeout: 5000 }).catch(() => '')) === 'one')
+  await B.goto(base + '/'); await B.getByTestId('svc-plaza').click(); ok('PC 광장 배너 → 광장', B.url().endsWith('/plaza'))
+  await B.goto(base + '/'); await B.setViewportSize({ width: 390, height: 800 }); ok('폭을 줄이면 폰 메인', await B.locator('.home .hero').waitFor({ timeout: 5000 }).then(() => true, () => false))
   // 검색 → 서비스 → 상세
   await B.goto(base + '/'); await B.getByTestId('home-search').fill('Incheon'); await B.getByTestId('home-search').press('Enter')
   ok('메인 검색창에 사진 검색 버튼 없음(대표 2026-12-14)', (await B.getByTestId('home-photo').count()) === 0); ok('통합 검색에 결과', await seen(B, 'search-hit')); await B.getByTestId('search-hit').first().click()

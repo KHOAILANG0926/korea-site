@@ -18,7 +18,9 @@ export interface KindField { key: string; labelKey: string; type?: 'text' | 'num
 /** 이 블록이 소유하는 등록물 종류. 등록물 주소·종류 이름·문의 대화 종류·추가 칸을 여기서 정한다. */
 export interface BlockKind { id: string; labelKey: string; chatKind?: 'job' | 'trade'; fields?: KindField[]; /** 간편 지원을 받는 종류(직접 등록 글만 — 수집 글은 지원 대상 아님) */ apply?: boolean; /** 사진 없는 글의 대신 사진(종류가 직접 고름, 없으면 null) */ photo?: (l: Listing) => string | null }
 /** 메인 화면 바로가기 한 칸. order가 작은 것부터 앞 4칸을 쓴다. */
-export interface ShortcutDef { id: string; to: string; icon: IconName; labelKey: string; order: number }
+export interface ShortcutDef { id: string; to: string; icon: IconName; labelKey: string; order: number; /** PC 메인 메뉴 칸: 자리(order)와 바로 들어가는 글자 */ pc?: { order: number; links: ShortcutLink[] } }
+/** count를 주면 그 종류(kind) 등록물 가운데 맞는 개수를 글자 옆에 보인다. */
+export interface ShortcutLink { to: string; labelKey: string; count?: { kind: string; only?: (l: Listing) => boolean } }
 /** 메인 '오늘의 추천' 카드: 해당 종류 최신 등록물을 보여 주고, 없으면 등록 안내. */
 export interface PickDef { id: string; kind: string; to: string; icon: IconName; labelKey: string; subKey: string; newTo: string; tone: 'shop' | 'room'; order: number }
 export interface PostEntry { to: string; icon: string; labelKey: string; order: number }
