@@ -29,6 +29,8 @@ export default function ListingBoard({ kinds, basePath, titleKey, variant }: { k
   const [sp] = useSearchParams(); const k0 = sp.get('kind') as ListingKind | null
   const [kind, setKind] = useState<ListingKind | ''>(k0 && kinds.includes(k0) ? k0 : ''); const [q, setQ] = useState(sp.get('q') ?? ''); const [msg, setMsg] = useState(''); const [here, setHere] = useState<Coord | null>(null); const [city, setCity] = useState(''); const [af, setAf] = useState<Record<string, string>>({})
   // 검색어·종류·지역은 서버에서 거르고(공고가 많아도 빠짐 없이), 한 쪽(100건)씩 받는다. '더보기'로 다음 쪽을 붙인다.
+  // 보고 있는 종류 그대로 등록 화면을 연다(중고 → 물건 칸). 종류를 안 골랐으면 등록 고르기 화면으로.
+  const newTo = kind ? `/${basePath}/new?kind=${kind}` : kinds.length > 1 ? '/post' : `/${basePath}/new`
   const items = useAsync((r) => r.listings({ kinds: kind ? [kind] : kinds, query: q, city: city || undefined }), [kind, q, city, kinds.join()])
   const repo = useRepo(); const [more, setMore] = useState<{ key: string; page: number; rows: Listing[]; done: boolean }>({ key: '', page: 0, rows: [], done: false })
   const qkey = `${kind}|${q}|${city}|${kinds.join()}`; const extra = more.key === qkey ? more : { key: qkey, page: 0, rows: [], done: false }
@@ -66,7 +68,7 @@ export default function ListingBoard({ kinds, basePath, titleKey, variant }: { k
     <section className="jb">
       <div className="jb-bar"><h2>{t(titleKey)}</h2>
         <button type="button" className="jb-ic" aria-label={t('home.search')} onClick={() => setSearching((v) => !v)}>{Icon.search({ size: 24 })}</button>
-        <Link className="jb-ic" to={`/${basePath}/new`} data-testid="listing-new" aria-label={t('listing.new')}>{Icon.plus({ size: 24 })}</Link>
+        <Link className="jb-ic" to={newTo} data-testid="listing-new" aria-label={t('listing.new')}>{Icon.plus({ size: 24 })}</Link>
       </div>
       {searching && <input className="lb-search" data-testid="listing-search" autoFocus placeholder={t('home.search')} value={q} onChange={(e) => setQ(e.target.value)} />}
       {!searching && <input className="sr-only" data-testid="listing-search" value={q} onChange={(e) => setQ(e.target.value)} />}
@@ -88,7 +90,7 @@ export default function ListingBoard({ kinds, basePath, titleKey, variant }: { k
       {!items.loading && <div className="jb-count"><b data-testid="listing-count">{list.length} {t('listing.unit')}</b><span>{here ? t('geo.nearby') : t('listing.latest')}</span></div>}
       {msg && <p className="muted">{msg}</p>}
       {items.loading && <p className="muted">{t('common.loading')}</p>}
-      {!items.loading && list.length === 0 && <p className="muted" data-testid="listing-empty">{t('common.none')}{!job && <> <Link className="jb-first" to={`/${basePath}/new`}>{t('listing.new')}</Link></>}</p>}
+      {!items.loading && list.length === 0 && <p className="muted" data-testid="listing-empty">{t('common.none')}{!job && <> <Link className="jb-first" to={newTo}>{t('listing.new')}</Link></>}</p>}
       {/* 카드(알바몬 순서): 회사 → 제목 → 채용 대상 → 지역·근무요일·시간 → 급여. 원문에 없는 값은 자리도 만들지 않는다 */}
       <ul className="jb-list">{list.map((l) => { const f = job ? factsOf(l) : null; const spot = f && spotOf(l, language, tt); return (
         <li key={l.id} className="jb-card" data-testid="listing">

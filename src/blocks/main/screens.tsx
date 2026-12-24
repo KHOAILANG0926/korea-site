@@ -158,5 +158,5 @@ export function Search() {
 
 export function PostChooser() {
   const { t } = useI18n(); const entries = postEntriesOf(useBlocks())
-  return <section><h2>{t('post.choose')}</h2><div className="grid">{entries.map((e) => <Link key={e.to} className="svc" to={e.to}>{e.icon} {t(e.labelKey)}</Link>)}</div></section>
+  return <section><h2>{t('post.choose')}</h2><div className="grid">{entries.map((e) => <Link key={e.to} className="svc" to={e.to}><span aria-hidden>{e.icon}</span>{t(e.labelKey)}</Link>)}</div></section>
 }

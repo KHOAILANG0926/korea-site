@@ -16,7 +16,8 @@ describe('블록 계약', () => {
     expect(s.length).toBe(4)
     expect(s.map((x) => x.order)).toEqual([...s.map((x) => x.order)].sort((a, b) => a - b))
     expect(picksOf(BLOCKS).length).toBe(2)
-    expect(postEntriesOf(BLOCKS).length).toBeGreaterThan(0)
+    expect(postEntriesOf(BLOCKS).map((x) => x.to)).toEqual(['/jobs/new', '/living/new?kind=used', '/living/new?kind=room', '/living/new?kind=shop'])
+    for (const p of picksOf(BLOCKS)) expect(p.newTo).toBe(`/living/new?kind=${p.kind}`)
   })
   it('블록이 낸 글자는 모든 언어에 있다', () => {
     for (const b of BLOCKS) for (const lang of LANGS) {
@@ -39,7 +40,7 @@ describe('블록 계약', () => {
   it('등록물 서비스는 종류·글자만 선언하면 화면·검색·등록 입구가 붙는다', async () => {
     const b = listingService({ id: 'market', path: 'market', labelKey: 'nav.home', icon: '🛒', titleKey: 'x', noteKey: 'y', kinds: [{ id: 'market', labelKey: 'x' }, { id: 'swap', labelKey: 'y' }] })
     expect(b.routes.map((r) => r.path)).toEqual(['', 'new', ':id'])
-    expect(b.post?.to).toBe('/market/new')
+    expect(b.post?.[0].to).toBe('/market/new')
     const calls: unknown[] = []
     const hits = await b.search!({ listings: async (q: unknown) => { calls.push(q); return [{ id: 'a', title: 'T', city: 'C' }] } } as never, 'q')
     expect(calls).toEqual([{ kinds: ['market', 'swap'], query: 'q' }]); expect(hits[0].to).toBe('/market/a')
