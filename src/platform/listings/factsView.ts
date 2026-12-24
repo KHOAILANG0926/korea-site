@@ -17,6 +17,7 @@ export const KIND_NAMES: Record<string, readonly [string, string]> = {
   '매장 직원': ['Nhân viên cửa hàng', 'Shop staff'], '공장 생산': ['Công nhân nhà máy', 'Factory worker'], '물류 창고': ['Kho hàng, bốc xếp', 'Warehouse'], 청소: ['Dọn dẹp, vệ sinh', 'Cleaning'],
   '호텔 객실 청소': ['Dọn phòng khách sạn', 'Hotel housekeeping'], 농장: ['Làm nông trại', 'Farm work'], 수산: ['Thủy sản', 'Fishery'], 건설: ['Xây dựng', 'Construction'], 용접: ['Thợ hàn', 'Welder'],
   '미용 네일': ['Làm tóc, nail', 'Hair & nails'], 배달: ['Giao hàng', 'Delivery'], 사무: ['Nhân viên văn phòng', 'Office'], '통역 번역': ['Phiên dịch, biên dịch', 'Interpreter'],
+  '식당 직원': ['Nhân viên quán ăn', 'Restaurant staff'], '직원 모집': ['Tuyển nhân viên', 'Staff wanted'],
 }
 const pick = (lang: string) => (lang === 'vi' ? 0 : lang === 'en' ? 1 : -1)
 export const kindName = (kind: string, lang: string): string => { const i = pick(lang); return i < 0 ? kind : KIND_NAMES[kind]?.[i as 0 | 1] ?? kind }
