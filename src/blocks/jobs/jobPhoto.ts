@@ -26,7 +26,7 @@ const RULES: { words: RegExp; photos: string[] }[] = [
   { words: /사무원|사무|회계|경리|총무|자료 입력|기술자|연구원|제도사|캐드|영업|판매원/, photos: ['office'] },
   { words: /청소|미화/, photos: ['cleaning'] },
   { words: /주방 보조|설거지/, photos: n('kitchen-assist', 9) },
-  { words: /조리|요리|주방/, photos: [...n('cook', 4), 'kitchen-assist-2', 'kitchen-assist-3', 'kitchen-assist-4', 'kitchen-assist-5'] },
+  { words: /조리|요리|주방/, photos: [...n('cook', 10), 'kitchen-assist-2', 'kitchen-assist-3', 'kitchen-assist-4', 'kitchen-assist-5'] },
   { words: /용접/, photos: ['welding'] },
   { words: /선반|CNC|MCT|밀링|가공기|금속 가공|기계 부품|기계 조립/, photos: ['machining'] },
   { words: /플라스틱|사출/, photos: ['plastic'] },

@@ -11,3 +11,6 @@ Việc gần Bạn(jobi-app) 사진 목록(`data/industry-photos`)에서 가져�
 - brand-kyochon.webp — "Kyochon Honey Combo Chicken 20200717 001", Mobius6, CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
   (https://commons.wikimedia.org/wiki/File:Kyochon_Honey_Combo_Chicken_20200717_001.jpg) — 800×500으로 잘라 줄임
 - 그 밖의 파일 — Việc gần Bạn 자체 제작 그림(제3자 저작물 없음)
+- cook-5~10.webp — Unsplash License(https://unsplash.com/license), 800×500으로 잘라 줄임:
+  cook-5 Pylyp Sukhenko (unsplash.com/photos/y-XZf_TNRms), cook-6 Anton Nazaretian (JCHlsKSgbSk), cook-7 Nico Smit (25DGbmQ_KPI),
+  cook-8 Stella He (hM6MSq__M0Q), cook-9 JC Gellidon (80GJUuOhXgA), cook-10 Al Elmes (RMsGLGdzyBw)
