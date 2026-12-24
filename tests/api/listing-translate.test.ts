@@ -1,19 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import handler, { textHash, reserveMicro, requesterKey } from '../../api/listing-translate.js'
-import { costUsd } from '../../api/_lib/translateAi.js'
+import { costUsd, untranslated } from '../../api/_lib/translateAi.js'
 
 const res = () => { const r: any = { code: 0, body: null }; r.status = (c: number) => { r.code = c; return r }; r.json = (b: unknown) => { r.body = b; return r }; return r }
 const ID = '11111111-2222-3333-4444-555555555555'
 const req = (body: Record<string, unknown> = { listingId: ID, to: 'vi' }, headers: Record<string, string> = { authorization: 'Bearer tok' }) => ({ method: 'POST', headers, body })
 
 // 가짜 서버: 로그인 확인·등록물 읽기(회원 권한)·번역 저장 표(해시+언어)·AI. AI 호출 횟수를 센다.
-function fake(row: { title: string; description: string } | null = { title: '창고 포장', description: '월 250만원' }, opt: { cap?: number; perMin?: number; aiFail?: boolean } = {}) {
+function fake(row: { title: string; description: string } | null = { title: '창고 포장', description: '월 250만원' }, opt: { cap?: number; perMin?: number; aiFail?: boolean; echo?: number } = {}) {
   const store = new Map<string, { body: string | null; cid: string }>(); let n = 0; const ai: string[] = []; const reads: string[] = []
   const budget = { spent: 0, cap: opt.cap ?? 100_000_000, holds: new Map<string, number>(), usage: [] as string[] }; const hits = new Map<string, number>(); const keys: string[] = []
   const f = vi.fn(async (u: string, init?: any) => {
     if (u.includes('/auth/v1/user')) return init?.headers?.Authorization === 'Bearer bad' ? { ok: false, json: async () => null } : { ok: true, json: async () => ({ id: 'u1' }) }
     if (u.includes('/rest/v1/listings')) { reads.push(init?.headers?.Authorization); return { ok: true, json: async () => (row ? [row] : []) } }
-    if (u.includes('api.anthropic.com')) { const t = JSON.parse(init.body).messages[0].content; ai.push(t); if (opt.aiFail) return { ok: false, json: async () => ({}) }; return { ok: true, json: async () => ({ content: [{ type: 'text', text: `VI:${t}` }], usage: { input_tokens: 100, output_tokens: 50 } }) } }
+    if (u.includes('api.anthropic.com')) { const t = JSON.parse(init.body).messages[0].content; ai.push(t); if (ai.length <= (opt.echo ?? 0)) return { ok: true, json: async () => ({ content: [{ type: 'text', text: t }], usage: { input_tokens: 100, output_tokens: 50 } }) }; if (opt.aiFail) return { ok: false, json: async () => ({}) }; return { ok: true, json: async () => ({ content: [{ type: 'text', text: `Bản dịch tiếng Việt của tin: ${t}` }], usage: { input_tokens: 100, output_tokens: 50 } }) } }
     const a = JSON.parse(init.body); const k = `${a.h}:${a.l}`
     if (u.includes('translate_request_hit')) { keys.push(a.rk); const c = (hits.get(a.rk) ?? 0) + 1; hits.set(a.rk, c); return { ok: true, json: async () => c <= (opt.perMin ?? 99) } }
     // 예산: 이번 달 사용액 = 기록된 비용 + 잡아 둔 금액(DB와 같은 규칙)
@@ -43,9 +43,23 @@ describe('api/listing-translate', () => {
   })
   it('제목·설명을 번역해 저장하고, 같은 글은 다시 부르지 않는다(브라우저가 보낸 글은 쓰지 않음)', async () => {
     const s = fake(); let r = res(); await handler(req({ listingId: ID, to: 'vi', text: '가짜 글' }), r)
-    expect(r.code).toBe(200); expect(r.body).toEqual({ title: 'VI:창고 포장', desc: 'VI:월 250만원' }); expect(s.ai).toHaveLength(2)
-    expect(s.store.get(`${textHash('창고 포장')}:vi`)?.body).toBe('VI:창고 포장')
-    r = res(); await handler(req(), r); expect(r.body.title).toBe('VI:창고 포장'); expect(s.ai).toHaveLength(2) // 두 번째 조회는 AI 0번
+    expect(r.code).toBe(200); expect(r.body).toEqual({ title: 'Bản dịch tiếng Việt của tin: 창고 포장', desc: 'Bản dịch tiếng Việt của tin: 월 250만원' }); expect(s.ai).toHaveLength(2)
+    expect(s.store.get(`${textHash('창고 포장')}:vi`)?.body).toBe('Bản dịch tiếng Việt của tin: 창고 포장')
+    r = res(); await handler(req(), r); expect(r.body.title).toBe('Bản dịch tiếng Việt của tin: 창고 포장'); expect(s.ai).toHaveLength(2) // 두 번째 조회는 AI 0번
+  })
+  it('번역하지 않고 한국어를 돌려준 답은 저장하지 않고 한 번 더 부른다(대표 2026-12-24)', async () => {
+    const row = { title: '', description: '당사는 볼트 생산 업체입니다' }; let s = fake(row, { echo: 1 }); let r = res(); await handler(req(), r)
+    expect(r.code).toBe(200); expect(r.body.desc).toBe(`Bản dịch tiếng Việt của tin: ${row.description}`); expect(s.ai).toHaveLength(2)
+    s = fake(row, { echo: 9 }); r = res(); await handler(req(), r); expect(r.code).toBe(502); expect(s.ai).toHaveLength(2); expect(s.store.size).toBe(0)
+  })
+  it('이미 한국어로 저장된 번역은 쓰지 않고 다시 번역해 저장한다(다음부터 AI 0번)', async () => {
+    const d = '당사는 볼트 생산 업체입니다'; const s = fake({ title: '', description: d }); s.store.set(`${textHash(d)}:vi`, { body: d, cid: 'old' })
+    for (let i = 0; i < 2; i++) { const r = res(); await handler(req(), r); expect(r.body.desc).toBe(`Bản dịch tiếng Việt của tin: ${d}`) }
+    expect(s.ai).toHaveLength(1); expect(s.store.get(`${textHash(d)}:vi`)?.body).toBe(d)
+  })
+  it('회사 이름·주소만 한글인 번역은 정상', () => {
+    expect(untranslated('x', 'Tên công ty: 주식회사합동화스너\nNơi làm việc: 경기도 남양주시 진접읍 48\nCông ty chuyên sản xuất và bán bu lông, ốc vít các loại', 'vi')).toBe(false)
+    expect(untranslated('x', '당사는 볼트 생산 업체입니다 (VMC)', 'vi')).toBe(true)
   })
   it('같은 글이 번역 중이면 409(busy) — AI를 다시 부르지 않음', async () => {
     const s = fake(); s.store.set(`${textHash('창고 포장')}:vi`, { body: null, cid: 'other' })
