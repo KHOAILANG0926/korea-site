@@ -277,7 +277,7 @@ label { display:block; margin:8px 0; font-size:14px } label input,label select {
 .jb-link > * { grid-column:1 / -1 } .jb-link > .jb-co, .jb-link > .jb-title, .jb-link > .jb-spot { grid-column:2 }
 .jb-link:has(> .jb-spot) .jb-img { grid-row:1 / span 3 } .jb-img { grid-row:1 / span 2; grid-column:1; width:70px; height:70px; margin:0; align-self:start }
 .jb-img img.cover { object-position:top } .jb-co { padding-right:22px; font-size:13px } .jb-img span { font-size:12px; text-align:center; padding:0 4px }
-.jb-pay small { color:var(--muted); font-weight:400 } .jb-part { background:#fff0e6; color:#e8590c } .jb-ago { position:absolute; right:12px; bottom:12px; color:var(--muted); font-size:12px } .jb-pay { padding-right:76px }
+.jb-pay small { color:var(--muted); font-weight:400 } .jb-part { background:#fff0e6; color:#e8590c } .jb-ago { position:absolute; right:12px; bottom:12px; color:var(--muted); font-size:12px } .jb-pay { padding-right:76px } .jb-link > :nth-last-child(2) { padding-right:84px }
 .jb-rate { text-align:right; margin:10px 2px 0; font-size:12px } .jb-rate a, .jd-pay a { color:var(--muted) }
 /* 상세: 작성자용 모집 마감 관리 상자(모집조건 칸과 분리) — 대표 2026-12-20 */
 .jd-manage { margin:16px 0 0; padding:12px 14px } .jd-manage h4 { margin:0 0 8px; font-size:15px }
