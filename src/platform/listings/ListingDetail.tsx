@@ -9,6 +9,7 @@ import { directionsUrl, validCoord } from '../geo/geo'
 import SpotMap from '../geo/SpotMap'
 import { factTitle, factsOf, hoursLines, kindName, koreanText, noteLines, periodText, spotOf, workDaysText } from './factsView'
 import { krText } from './krTerms'
+import { placeText } from './placeName'
 import { companyOf, descBlocks, descRest, jobCategory, jobFacts, kakaoOf, mobileOf, phoneOf, isPartTime, smsLink, translatedFacts, workTime } from './jobInfo'
 import { useI18n } from '../i18n'
 import { errorKey } from '../ui/errorText'
@@ -75,12 +76,12 @@ export default function ListingDetail({ basePath, variant }: { basePath: string;
       row(t('jobd.insurance'), f['사회보험'] ?? ''),
       row(t('jobs.dorm'), fieldText('dorm'))].filter(Boolean)
     // 커뮤니티 일자리(정해진 칸): 글마다 같은 칸·같은 순서, 글에 없는 값은 '미기재'(대표 2026-12-23 시안)
-    const fx = factsOf(x); const tt = t as (k: string, v?: Record<string, string | number>) => string; const none = <span className="muted">{tt('fact.none')}</span>; const spot = fx ? spotOf(x, tt) : null
+    const fx = factsOf(x); const tt = t as (k: string, v?: Record<string, string | number>) => string; const none = <span className="muted">{tt('fact.none')}</span>; const spot = fx ? spotOf(x, language, tt) : null
     const fact = (label: string, v: string) => <div className="jd-row" data-testid="detail-attr" key={label}><dt>{label}</dt><dd>{v || none}</dd></div>
     const fxHours = fx ? hoursLines(fx, language, tt) : []; const notes = fx ? noteLines(fx, x.desc, showTr && tr ? tr.desc : undefined) : []
     if (fx) {
       const pay = [kr(x.price), fx.pay?.tax ? tt('fact.tax') : ''].filter(Boolean).join(' · ')
-      sum.splice(0, sum.length, ...[[t('jobd.days'), workDaysText(fx, language, tt)], [t('jobs.hours'), fxHours.join(' / ')], [t('jobd.area'), [kr(x.city), spot!.type === 'none' ? x.address : spot!.text].filter(Boolean).join(' · ')], [t('jobs.korean'), koreanText(fx, tt)]].map(([k, v]) => [k, v || tt('fact.none')]))
+      sum.splice(0, sum.length, ...[[t('jobd.days'), workDaysText(fx, language, tt)], [t('jobs.hours'), fxHours.join(' / ')], [t('jobd.area'), [kr(x.city), spot!.type === 'none' ? placeText(x.address, language) : spot!.text].filter(Boolean).join(' · ')], [t('jobs.korean'), koreanText(fx, tt)]].map(([k, v]) => [k, v || tt('fact.none')]))
       cond.splice(0, cond.length, fact(t('jobd.pay'), pay), fact(t('jobd.days'), workDaysText(fx, language, tt)), fact(t('jobs.hours'), fxHours.join('\n')), fact(tt('fact.period'), periodText(fx, language, tt)))
     }
     const canApply = !!kind?.apply && !mine && !collected && !(x.expiresAt && x.expiresAt <= Date.now()) // 직접 등록 글만 간편 지원

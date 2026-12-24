@@ -90,7 +90,7 @@ export default function ListingBoard({ kinds, basePath, titleKey, variant }: { k
       {items.loading && <p className="muted">{t('common.loading')}</p>}
       {!items.loading && list.length === 0 && <p className="muted" data-testid="listing-empty">{t('common.none')}{!job && <> <Link className="jb-first" to={`/${basePath}/new`}>{t('listing.new')}</Link></>}</p>}
       {/* 카드(알바몬 순서): 회사 → 제목 → 채용 대상 → 지역·근무요일·시간 → 급여. 원문에 없는 값은 자리도 만들지 않는다 */}
-      <ul className="jb-list">{list.map((l) => { const f = job ? factsOf(l) : null; const spot = f && spotOf(l, tt); return (
+      <ul className="jb-list">{list.map((l) => { const f = job ? factsOf(l) : null; const spot = f && spotOf(l, language, tt); return (
         <li key={l.id} className="jb-card" data-testid="listing">
           <button type="button" className="jb-star" aria-label="favorite" onClick={() => { fav.toggle(l.id).catch((e) => setMsg(t(errorKey(e)))) }}>{fav.has(l.id) ? '★' : '☆'}</button>
           <Link to={`/${basePath}/${l.id}`} className="jb-link" data-testid="listing-link">

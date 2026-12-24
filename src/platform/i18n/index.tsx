@@ -1,5 +1,5 @@
 import { readPref, writePref } from '../data/prefs'
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { LANGS, MESSAGES, type Lang, type MsgKey } from './messages'
 
 export const COUNTRIES = ['KR', 'VN', 'JP', 'CN', 'US', 'TH', 'PH', 'ID', 'MN', 'UZ'] as const
@@ -13,11 +13,8 @@ export function translate(lang: Lang, key: TextKey, vars?: Record<string, string
   return vars ? raw.replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? `{${k}}`)) : raw
 }
 export const isLang = (v: unknown): v is Lang => LANGS.includes(v as Lang)
-/** 언어는 브라우저 언어에서, 나라는 언어와 상관없이 따로 고른다. */
-export function defaultSettings(navLang = 'ko'): Settings {
-  const l = navLang.slice(0, 2).toLowerCase()
-  return { language: isLang(l) ? l : 'en', country: l === 'vi' ? 'VN' : l === 'ko' ? 'KR' : 'US' }
-}
+/** 처음 여는 사람은 휴대폰 언어와 상관없이 베트남어(대표 2026-12-24 — 쓰는 사람의 95% 이상이 베트남 사람). 한국어·영어는 위 메뉴에서 고르면 그대로 기억한다. */
+export const DEFAULT_SETTINGS: Settings = { language: 'vi', country: 'VN' }
 export const regionName = (lang: Lang, code: string) => { try { return new Intl.DisplayNames([lang], { type: 'region' }).of(code) ?? code } catch { return code } }
 export const languageName = (display: Lang, code: Lang) => { try { return new Intl.DisplayNames([display], { type: 'language' }).of(code) ?? code } catch { return code } }
 
@@ -27,9 +24,10 @@ const I18nContext = createContext<Ctx | null>(null)
 export function I18nProvider({ children }: { children: ReactNode }) {
   const [s, setS] = useState<Settings>(() => {
     { const p = readPref(KEY) as Settings | null; if (p && isLang(p.language) && typeof p.country === 'string') return p }
-    return defaultSettings(typeof navigator !== 'undefined' ? navigator.language : 'ko')
+    return DEFAULT_SETTINGS
   })
-  const update = useCallback((n: Settings) => { setS(n); writePref(KEY, n); document.documentElement.lang = n.language }, [])
+  const update = useCallback((n: Settings) => { setS(n); writePref(KEY, n) }, [])
+  useEffect(() => { document.documentElement.lang = s.language }, [s.language])
   const value = useMemo<Ctx>(() => ({ ...s, t: (k, v) => translate(s.language, k, v), setLanguage: (language) => update({ ...s, language }), setCountry: (country) => update({ ...s, country }) }), [s, update])
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>
 }
