@@ -22,10 +22,10 @@ describe('jobPhoto — 직종별 대신 사진', () => {
   it('맞는 사진이 없는 커뮤니티 직종은 다른 사진으로 대신하지 않는다', () => {
     for (const kind of ['농장', '수산', '건설', '미용 네일', '통역 번역', '직원 모집']) expect(jobPhoto(F('n' + kind, kind))).toBeNull()
   })
-  it('모든 직종 사진 파일이 실제로 있다', async () => {
-    const { existsSync } = await import('node:fs')
+  it('모든 직종 사진 파일이 실제로 있다', () => {
+    const files = new Set(Object.keys(import.meta.glob('/public/photos/jobs/*.webp')).map((k) => k.replace('/public', '')))
     for (const kind of ['홀서빙', '카페 음료', '매장 직원', '배달', '주방 조리', '주방 보조', '공장 생산', '물류 창고', '청소', '용접', '사무'])
-      for (let i = 0; i < 6; i++) { const p = jobPhoto(F(String(i) + kind, kind)); expect(p && existsSync('public' + p)).toBeTruthy() }
+      for (let i = 0; i < 6; i++) { const p = jobPhoto(F(String(i) + kind, kind)); expect(p && files.has(p)).toBeTruthy() }
   })
 
   it('고용24 공식 직종 이름으로 고른다', () => {
