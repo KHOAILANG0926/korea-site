@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { validateImage } from '../data/files'
 import { useRepo } from '../data/provider'
@@ -37,46 +37,37 @@ export default function ListingForm({ kinds, basePath }: { kinds: ListingKind[];
     } catch (e) { setMsg(t(errorKey(e))) } finally { setBusy(false) }
   }
   const job = !!kindOf(f.kind)?.apply
-  const group = (k: string, body: ReactNode, wide = false) => <fieldset className={`pf-group${wide ? ' pf-group--wide' : ''}`}><legend>{t(k as TextKey)}</legend>{body}</fieldset>
-  const title = <label>{t('common.title')}<input data-testid="post-title" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} /></label>
-  const desc = <label>{t('common.desc')}<textarea data-testid="post-desc" value={f.desc} onChange={(e) => setF({ ...f, desc: e.target.value })} /></label>
+  const title = <label className="pf-wide">{t('common.title')}<input data-testid="post-title" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} /></label>
+  const desc = <label className="pf-wide">{t('common.desc')}<textarea data-testid="post-desc" value={f.desc} onChange={(e) => setF({ ...f, desc: e.target.value })} /></label>
   const price = (k: string) => <label>{t(k as TextKey)}<input value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} /></label>
   // 한국 등록물의 지역은 목록의 지역 고르기와 같은 이름으로 고른다(직접 쓰면 지역으로 걸러지지 않음)
   const city = country === 'KR'
     ? <label>{t('common.city')}<select data-testid="post-city" value={f.city} onChange={(e) => setF({ ...f, city: e.target.value })}><option value="">-</option>{KR_REGIONS.map((c) => <option key={c} value={c}>{krText(c, language)}</option>)}</select></label>
     : <label>{t('common.city')}<input value={f.city} onChange={(e) => setF({ ...f, city: e.target.value })} /></label>
   const place = <><label>{t('geo.address')}<input data-testid="post-address" value={address} onChange={(e) => { setAddress(e.target.value); setCoord(null) }} /></label>
-    {repo.geocode && address.trim().length >= 3 && <p><button type="button" data-testid="geo-find" onClick={() => void find()}>{t('geo.find')}</button> {coord && <span data-testid="geo-ok" className="muted">✔ {t('geo.found')}</span>}</p>}</>
+    {repo.geocode && address.trim().length >= 3 && <p className="pf-wide"><button type="button" data-testid="geo-find" onClick={() => void find()}>{t('geo.find')}</button> {coord && <span data-testid="geo-ok" className="muted">✔ {t('geo.found')}</span>}</p>}</>
   const attr = (key: string) => { const x = kindOf(f.kind)?.fields?.find((y) => y.key === key); return x && <label key={x.key}>{t(x.labelKey)}{x.type === 'select'
     ? <select data-testid={`post-attr-${x.key}`} value={attrs[x.key] ?? ''} onChange={(e) => setAttrs({ ...attrs, [x.key]: e.target.value })}><option value="">-</option>{x.options?.map((o) => <option key={o} value={o}>{t(`${x.labelKey}.${o}`)}</option>)}</select>
     : <input type={x.type === 'number' ? 'number' : 'text'} min={x.type === 'number' ? 0 : undefined} data-testid={`post-attr-${x.key}`} value={attrs[x.key] ?? ''} onChange={(e) => setAttrs({ ...attrs, [x.key]: e.target.value })} />}</label> }
   // 모집 기간: 날짜 / 상시 채용 / 둘 다 비우면 '마감일 미기재'(임의로 채우지 않음)
   const until_ = <><label>{t('expiry.field')}<input type="date" data-testid="post-expiry" value={always ? '' : until} disabled={always} min={ymd(new Date())} onChange={(e) => setUntil(e.target.value)} /></label>
     <label className="pf-check"><input type="checkbox" data-testid="post-always" checked={always} onChange={(e) => setAlways(e.target.checked)} /> {t('expiry.alwaysField')}</label></>
-  const line = (key: 'zalo' | 'kakao') => <label>{t(`ct.${key}Field`)}<input data-testid={`post-${key}`} value={attrs[key] ?? ''} onChange={(e) => setAttrs({ ...attrs, [key]: e.target.value })} /></label>
-  const contact = group('ct.title', <>{line('zalo')}{line('kakao')}<small className="muted">{t('ct.note')}</small></>)
-  const image = <><label>{t('listing.image')}<input type="file" accept="image/*" data-testid="post-image" onChange={(e) => pick(e.target.files?.[0] ?? null)} /></label>
-    {file && <img src={URL.createObjectURL(file)} alt="" data-testid="post-image-preview" style={{ maxWidth: '100%', maxHeight: 160, borderRadius: 8 }} />}</>
+  const line = (key: 'zalo' | 'kakao') => <label>{t(`ct.${key}Field`)}<input data-testid={`post-${key}`} placeholder={key === 'zalo' ? '010-1234-5678' : 'ID · link'} value={attrs[key] ?? ''} onChange={(e) => setAttrs({ ...attrs, [key]: e.target.value })} /></label>
+  const contact = <>{line('zalo')}{line('kakao')}<small className="muted pf-wide">{t('ct.note')}</small></>
+  const image = <><label className="pf-wide pf-file1">{t('listing.image')}<input type="file" accept="image/*" data-testid="post-image" onChange={(e) => pick(e.target.files?.[0] ?? null)} /></label>
+    {file && <img src={URL.createObjectURL(file)} alt="" data-testid="post-image-preview" style={{ maxWidth: '100%', maxHeight: 90, borderRadius: 8 }} />}</>
   return (
     <Gate>
-      <section>
-        <h2>{t('listing.new')}</h2>
+      <section className="pf-post">
         <form className="card pf-form" onSubmit={(e) => { e.preventDefault(); void submit() }}>
-          {kinds.length > 1 && <label>{t('post.kind')}<select value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value as ListingKind })} data-testid="post-kind">
-            {kinds.map((k) => <option key={k} value={k}>{t(kindOf(k)?.labelKey ?? k)}</option>)}</select></label>}
-          {/* 일자리는 상세와 같은 순서(기본 → 근무조건 → 모집조건 → 근무지역 → 상세요강)로 묶고, 생활도 상세와 같은 순서(기본 정보 → 위치 → 설명) */}
-          {job ? <>
-            {title}{group('jobd.cond', <>{['wage', 'wageUnit', 'employ', 'hours', 'dorm'].map(attr)}{price('jobd.payNote')}</>)}
-            {group('jobd.recruit', <>{['visa', 'korean'].map(attr)}{until_}</>)}
-            {group('jobd.place', <>{city}{place}</>)}
-            {contact}
-            {group('jobd.desc', <>{desc}{image}</>, true)}
-          </> : <>
-            {title}{group('listing.info', <>{price('listing.price')}{kindOf(f.kind)?.fields?.map((x) => attr(x.key))}</>)}
-            {group('listing.place', <>{city}{place}</>)}
-            {contact}
-            {group('listing.about', <>{desc}{image}</>, true)}
-          </>}
+          <div className="pf-head"><h2>{t('listing.new')}</h2>{kinds.length > 1 && <select aria-label={t('post.kind')} value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value as ListingKind })} data-testid="post-kind">
+            {kinds.map((k) => <option key={k} value={k}>{t(kindOf(k)?.labelKey ?? k)}</option>)}</select>}</div>
+          {/* 한 화면에 다 보이게 묶음 제목 없이 두 칸씩, 칸이 많은 일자리는 PC에서 세 칸(대표 2026-12-24). 순서는 상세와 같다(근무조건 → 모집조건 → 지역 → 연락 → 설명) */}
+          {title}
+          <div className={`pf-group${job ? ' pf-group--job' : ''}`}>
+            {job ? <>{['wage', 'wageUnit', 'employ', 'hours', 'dorm'].map(attr)}{price('jobd.payNote')}{['visa', 'korean'].map(attr)}{until_}</> : <>{price('listing.price')}{kindOf(f.kind)?.fields?.map((x) => attr(x.key))}</>}
+            {city}{place}{contact}{desc}{image}
+          </div>
           <button className="btn pf-submit" data-testid="post-submit" disabled={busy}>{t('common.register')}</button>
         </form>
         {msg && <p className="muted">{msg}</p>}

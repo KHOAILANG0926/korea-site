@@ -286,10 +286,14 @@ label { display:block; margin:8px 0; font-size:14px } label input,label select {
 /* 상세: 작성자용 모집 마감 관리 상자(모집조건 칸과 분리) — 대표 2026-12-20 */
 .jd-manage { margin:16px 0 0; padding:12px 14px } .jd-manage h4 { margin:0 0 8px; font-size:15px }
 .jd-manage p { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:0 } .jd-manage p > span { flex-basis:100% }
-/* 일자리 등록(묶음)·채용 관리 — 2026-12-21 */
-.pf-group { border:0; border-top:1px solid var(--line); margin:16px 0 0; padding:10px 0 0; min-width:0 } .pf-group legend { float:left; width:100%; font-weight:700; font-size:16px; padding:0 0 4px } .pf-group > label:first-of-type { clear:both }
-.pf-check { display:flex; align-items:center; gap:8px } .pf-check input[type=checkbox] { display:inline-block; width:18px; height:18px; margin:0 } .pf-submit { display:block; width:100%; margin-top:16px; padding:12px }
-@media (min-width:700px) { .pf-group { display:grid; grid-template-columns:1fr 1fr; column-gap:16px; align-items:start } .pf-group legend { grid-column:1 / -1 } .pf-group--wide { grid-template-columns:1fr } .pf-check { align-self:center; margin-top:28px } }
+/* 등록 화면: 메인과 같은 폭(560), 폰·PC 모두 두 칸씩, 한 화면에 다 보이게 — 대표 2026-12-24 */
+.shell:has(.pf-post) { max-width:588px } .pf-post .card { margin:0; padding:10px 14px 14px }
+.pf-head { display:flex; justify-content:space-between; align-items:center; gap:10px } .pf-head h2 { margin:0; font-size:20px } .pf-head select { width:auto; max-width:60%; padding:5px 8px; font-weight:700; color:var(--primary) }
+.pf-form label { margin:6px 0 0; font-size:13px; min-width:0 } .pf-form label input, .pf-form label select { margin-top:2px; padding:6px 10px; font-size:16px; height:38px; min-width:0 } .pf-form textarea { display:block; margin-top:2px; min-height:64px; height:64px; font-size:16px } .pf-form ::placeholder { color:#a9a99c; font-size:14px }
+.pf-group { border:0; margin:0; padding:0; min-width:0; display:grid; grid-template-columns:1fr 1fr; column-gap:10px; align-items:end } .pf-group > .pf-wide { grid-column:1 / -1 } .pf-group small.muted { margin-top:3px; font-size:12px; line-height:1.35 } .pf-group p.pf-wide { margin:6px 0 0 }
+@media (min-width:560px) { .pf-group--job { grid-template-columns:1fr 1fr 1fr } }
+.pf-form .pf-check { display:flex; align-items:center; gap:8px; height:38px } .pf-form .pf-check input { width:18px; height:18px; margin:0 } .pf-form .pf-file1 { display:flex; align-items:center; gap:10px; white-space:nowrap } .pf-form .pf-file1 input { flex:1; padding:4px 6px; font-size:13px; height:36px }
+.pf-submit { display:block; width:100%; margin-top:10px; padding:10px }
 .hr-card h3 a { color:var(--ink); text-decoration:none } .hr-card > p { display:flex; flex-wrap:wrap; align-items:center; gap:8px } .hr-card > p > span { flex-basis:100% }
 /* 생활 목록·상세(일자리와 같은 모양) — 2026-12-21 */
 .jb-first { color:var(--primary); font-weight:600; margin-left:6px } .jd-img img.contain { object-fit:contain }
