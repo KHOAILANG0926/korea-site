@@ -82,8 +82,8 @@ label { display:block; margin:8px 0; font-size:14px } label input,label select {
 .rnew { position:absolute; top:10px; left:10px; background:rgba(255,255,255,.9); color:var(--primary); font-weight:800; font-size:13px; text-decoration:none; padding:5px 10px; border-radius:14px }
 .rlabel { display:flex; align-items:center; gap:8px; background:rgba(255,255,255,.96); border-radius:24px; padding:8px 12px; width:100%; color:#111; text-decoration:none; min-width:0 } .rlabel svg { flex-shrink:0 } .rlabel span { display:flex; flex-direction:column; min-width:0 } .rlabel b { font-size:clamp(14px,calc(var(--u)*.042),17px); overflow:hidden; text-overflow:ellipsis; white-space:nowrap } .rlabel small { color:#555; font-size:12.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
 .sec-h a:hover, .menu:hover { text-decoration:none; filter:brightness(.98) }
-/* PC 바탕: 하늘색 그라데이션은 메인(홈) 카드 바깥용 — 다른 화면은 흰색(대표 2026-12-20, 일자리 화면 안쪽까지 파랗게 비치던 것) */
-@media (min-width:900px) { body { background:#fff } body:has(.main--home) { background:linear-gradient(#cfe8f7,#fffaf3 60%) } .home { border-radius:0 0 28px 28px; box-shadow:0 0 40px rgba(40,70,40,.12) } .tabs { max-width:520px } }
+/* PC 바탕은 흰색(대표 2026-12-20). 메인은 아래 'PC 메인' 절 */
+@media (min-width:900px) { body { background:#fff } .tabs { max-width:520px } }
 
 .jslot { text-decoration:none; background:#fff; border:1.5px dashed #dcd2bd; box-shadow:none; gap:4px } .jslot .jphoto { background:#f3efe4; color:#a89f86 } .jslot small { min-height:32px; padding:2px 5px; color:#7a7566; font-size:12px; line-height:1.3; white-space:normal } .jslot-cta { color:var(--primary); font-weight:800; font-size:clamp(12px,calc(var(--u)*.034),15px); padding:0 5px 6px }
 
@@ -331,26 +331,30 @@ label { display:block; margin:8px 0; font-size:14px } label input,label select {
 .main--home .mi { width:clamp(46px,calc(var(--u)*.13),64px); height:clamp(46px,calc(var(--u)*.13),64px); background:center / contain no-repeat } .main--home .mi svg { display:none } .main--home .menu { height:calc(var(--u)*.2); min-height:78px; gap:0 }
 .main--home .mi-jobs { background-image:url(/design/menu3d-jobs.webp) } .main--home .mi-living { background-image:url(/design/menu3d-living.webp) } .main--home .mi-used { background-image:url(/design/menu3d-used.webp) } .main--home .mi-room { background-image:url(/design/menu3d-room.webp) }
 
-/* ===== PC 메인(대표 2026-12-25 "구성은 바꾸지 말고 PC 화면에 맞는 사이즈로, 메뉴는 3D로") — 순서·개수·글은 폰과 같고 크기만 다르다.
-   배경은 확정 원본 그대로 쓰고 넓은 화면에서 광장이 보이게 자리만 맞춘다. ===== */
+/* ===== PC 메인(대표 2026-12-25 확정 시안: 당근식 두 칸) — 폰 메인(.home)과 따로 만든 화면(blocks/main/HomePc). 아래 고정 메뉴는 오른쪽 세로 줄로 옮긴다. ===== */
 @media (min-width:900px) {
-  .shell:has(.main--home) { max-width:none } body:has(.main--home) { background:#fff }
-  .main--home .home { max-width:none; background:#fff; border-radius:0; box-shadow:none }
-  .main--home .hero { --hh:clamp(800px, calc(30vw + 420px), 1000px); aspect-ratio:auto; height:var(--hh); background-size:100% auto; background-position:center calc(var(--hh) - 137.500vw) }
-  .main--home .hero::before { content:''; position:absolute; inset:0; pointer-events:none; background:linear-gradient(#a9d5f0,rgba(196,226,245,.93) 26%,rgba(220,236,245,.55) 44%,transparent 58%) }
-  .main--home .hero::after { height:110px }
-  .main--home .hero-top, .main--home .sheet { max-width:1264px; margin-left:auto; margin-right:auto; padding-left:32px; padding-right:32px } .main--home .hero-top { padding-top:24px } .main--home .sheet { margin-top:0; padding-bottom:24px; background:transparent }
-  .main--home .hero-bar .pills.lang { gap:12px } .main--home .hero-right { gap:12px }
-  .main--home .hero-bar[data-tight] { --f:16px } .main--home .hero-bar[data-tight] .pills.lang, .main--home .hero-bar[data-tight] .hero-right { gap:12px } .main--home .hero-bar[data-tight] .pill { padding-left:14px } .main--home .hero-bar[data-tight] .pill::after { margin:0 14px 0 6px }
-  .main--home .hero-bar[data-tight] .login-pill, .main--home .hero-bar[data-tight] .remit { padding:0 18px; height:46px } .main--home .hero-bar[data-tight] .remit { gap:6px } .main--home .hero-bar[data-tight] .bell.round { width:42px }
-  .main--home .ask { font-size:54px; line-height:1.2; margin:22px 0 18px }
-  .main--home .sbar { height:66px; border-radius:34px; padding:0 22px } .main--home .sbar input { font-size:20px; padding:0 10px }
-  .main--home .menus { gap:20px; margin-top:22px } .main--home .menu { height:176px; gap:4px; border-radius:26px; font-size:21px }
-  .main--home .mi { width:118px; height:118px }
-  .main--home .menu { transition:transform .15s ease, box-shadow .15s ease } .main--home .menu:hover { transform:translateY(-3px); box-shadow:0 8px 22px rgba(0,0,0,.16) }
-  .main--home .bubble-1 { left:22% } .main--home .bubble-2 { right:20%; top:62% } .main--home .bubble-3 { left:44%; top:80% }
-  .main--home .sec-h { margin:28px 2px 16px } .main--home .sec-h h2 { font-size:30px } .main--home .sec-h a { font-size:18px }
-  .main--home .jrow, .main--home .rrow { gap:20px } .main--home .jcard { padding:10px; border-radius:22px } .main--home .jlink b { font-size:21px } .main--home .jlink small { font-size:16px } .main--home .jfoot em { font-size:18px }
-  .main--home .jphoto { aspect-ratio:auto; height:190px; border-radius:16px } .main--home .jphoto svg { width:44px; height:44px }
-  .main--home .rcard { height:180px; border-radius:26px; padding:14px } .main--home .rnew { top:16px; left:16px; font-size:16px; padding:9px 16px; border-radius:20px } .main--home .rlabel { padding:14px 20px; gap:14px } .main--home .rlabel b { font-size:20px } .main--home .rlabel small { font-size:15px }
+  body:has(.pc) { background:#f3f4f5 } .shell:has(.pc) { max-width:none } .main--home:has(.pc) { padding:22px 0 50px }
+  .pc { --u:560px; width:min(1310px, calc(100vw - 48px)); margin:0 auto; padding-right:94px; display:grid; grid-template-columns:minmax(0,1fr) clamp(300px,30vw,392px); gap:20px; align-items:start }
+  .pc a { text-decoration:none; color:var(--ink) } .pc-col { display:grid; gap:16px; min-width:0 } .pc-card { background:#fff; border-radius:18px; box-shadow:0 1px 3px rgba(0,0,0,.06); min-width:0 }
+  .pc-top { grid-column:1 / -1; display:grid; grid-template-columns:subgrid; align-items:center } .pc-search { display:flex; align-items:center; gap:22px; position:relative } .pc a.pc-logo { font-weight:900; font-size:26px; letter-spacing:-.04em; color:var(--primary); white-space:nowrap }
+  .pc .sbar { flex:1; min-width:0; height:54px; padding:0 16px; background:#fff; border:2px solid var(--primary); box-shadow:none } .pc .sbar input { font-size:16.5px } .pc .hero-note { position:absolute; top:100%; right:0; z-index:3; box-shadow:0 2px 8px rgba(0,0,0,.15) }
+  .pc-top-r { display:flex; justify-content:flex-end; align-items:center; gap:7px; min-width:0 } .pc .pills.lang { gap:7px } .pc .pill { height:42px; background:#fff; box-shadow:none } .pc .pill select { font-size:14px } .pc .bell.round { width:42px; height:42px; background:#fff; flex-shrink:0 }
+  .pc-hero { position:relative; display:block; height:226px; border-radius:22px; background-size:cover; background-position:center 71%; overflow:hidden } .pc-hero h1 { margin:0; padding:34px 34px 0; width:min(56%,380px); color:#fff; font-size:32px; font-weight:900; line-height:1.3; letter-spacing:-.02em; word-break:keep-all }
+  .pc-enter { position:absolute; left:34px; bottom:28px; display:flex; align-items:center; gap:6px; height:44px; padding:0 20px; border-radius:22px; background:#fff; font-weight:700; font-size:15px } .pc-hero:hover .pc-enter { color:var(--primary) }
+  .pc-hero .bubble { left:auto; right:auto; bottom:auto; font-size:13.5px } .pc-hero .pc-bubble-1 { left:54%; top:27% } .pc-hero .pc-bubble-2 { left:auto; right:5%; top:53% }
+  .pc-menus { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px } .pc-menu { padding:14px } .pc-menu:hover, .pc-job:hover { box-shadow:0 4px 14px rgba(0,0,0,.1) } .pc-menu > a { display:block } .pc-menu b { display:block; font-size:18px; margin:4px 0 6px; overflow-wrap:anywhere }
+  .main--home .pc .mi { display:block; width:58px; height:58px } .pc-menu p { margin:0; display:flex; flex-wrap:wrap; gap:3px 9px } .pc-menu p a { font-size:13px; color:#62666c } .pc-menu p a:hover { color:var(--primary) }
+  .pc-h { display:flex; justify-content:space-between; align-items:center; gap:10px; margin:8px 4px -4px; font-size:20px; font-weight:900 } .pc-h a { display:flex; align-items:center; font-size:13.5px; font-weight:700; color:#62666c; white-space:nowrap }
+  .pc-jobs { display:grid; grid-template-columns:1fr 1fr; gap:12px } .pc-job { position:relative; background:#fff; border-radius:16px; box-shadow:0 1px 3px rgba(0,0,0,.06); min-width:0 } .pc-job > a { display:flex; gap:14px; padding:12px; height:100% }
+  .pc-job i { flex:none; width:112px; min-height:124px; border-radius:12px; background:#f1f1ee center / cover; display:grid; place-items:center; color:var(--muted) } .pc-job-t { flex:1; min-width:0; display:flex; flex-direction:column; gap:2px } .pc-job .heart { position:absolute; top:8px; right:8px }
+  .pc-job-t > small { display:flex; align-items:center; gap:3px; min-width:0; color:#6e7278; font-size:13px } .pc-job-t > small:first-child { display:block; padding-right:26px } .pc-job-t > small:first-child, .pc-job-t > small > span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap } .pc-job-t > small svg { flex:none } .pc-job-t > b { font-size:17px; line-height:1.3; overflow-wrap:anywhere }
+  .pc-job-t em { font-style:normal; font-weight:800; font-size:16px; color:var(--pay); margin:2px 0 } .pc-job-t em small { display:inline-block; white-space:nowrap; margin-left:4px; font-weight:400; font-size:12.5px; color:#6e7278 } .pc-tags { display:flex; flex-wrap:wrap; gap:5px } .pc-tags .elig { margin:0 }
+  .pc-none { padding:28px; text-align:center; color:var(--muted) } .pc a.pc-soft { display:inline-grid; place-items:center; background:var(--primary-soft); color:var(--primary-dark); font-weight:800; font-size:13px; padding:7px 12px; border-radius:16px; white-space:nowrap }
+  .pc-login { padding:20px; text-align:center } .pc-login > b { font-size:16px; word-break:keep-all; overflow-wrap:anywhere } .pc-login p { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:13px 0 0 } .pc .pc-login p a { height:46px; border-radius:13px; display:grid; place-items:center; font-size:15px; font-weight:800; padding:0 6px } .pc .pc-login a.btn { color:#fff }
+  .pc-map { display:block; overflow:hidden } .pc-map .lb-map { height:200px; margin:0; border:0; border-radius:0 } .pc-map > div { pointer-events:none; position:relative; z-index:0 } .pc-map > span { display:flex; justify-content:space-between; align-items:center; padding:13px 18px; font-size:15.5px }
+  .pc-pick { display:flex; align-items:center; gap:10px; padding:13px 16px } .pc-pick + .pc-pick { border-top:1px solid #eff0f1 } .pc-pick > a:first-child { flex:1; min-width:0; display:flex; align-items:center; gap:13px } .main--home .pc .pc-pick i { flex:none; width:48px; height:48px } .pc-pick i.photo { border-radius:10px; background:center / cover }
+  .pc-pick span { min-width:0 } .pc-pick b { display:block; font-size:15.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap } .pc-pick small { color:#6e7278; font-size:13px }
+  .pc-fin { display:flex; align-items:center; gap:13px; height:68px; padding:0 18px } .pc-fin i { width:40px; height:40px; border-radius:13px; background:var(--primary-soft); color:var(--primary); display:grid; place-items:center } .pc-fin b { flex:1; font-size:15.5px } .pc-fin small { color:#6e7278 }
+  .shell:has(.pc) .tabs { left:calc(50% + min(655px, 50vw - 24px) - 74px); right:auto; top:96px; bottom:auto; width:74px; margin:0; grid-template-columns:1fr; gap:2px; padding:8px 5px; border:0; border-radius:37px; box-shadow:0 1px 3px rgba(0,0,0,.08) } .shell:has(.pc) .tabs a { padding:9px 0; border-radius:30px; font-size:11.5px; text-align:center; line-height:1.2 }
 }
+@media (min-width:900px) and (max-width:1199px) { .pc-jobs { grid-template-columns:1fr } .pc-menus { grid-template-columns:1fr 1fr } .pc-search { gap:14px } .pc a.pc-logo { font-size:21px } .pc-hero h1 { font-size:25px; padding:28px 0 0 24px; width:56% } .pc-enter { left:24px; bottom:24px } .pc-hero .pc-bubble-1 { left:auto; right:5% } .pc-hero .pc-bubble-2 { display:none } }

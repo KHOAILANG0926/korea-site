@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { picksOf, popularsOf, postEntriesOf, shortcutsOf, searchAll, useBlocks, useListingImage, useListingPath, type PickDef } from '../../platform/blocks'
 import ErrorBoundary from '../../platform/ui/ErrorBoundary'
 import { useFavorites } from '../../platform/listings/useFavorites'
@@ -9,6 +9,9 @@ import type { Listing } from '../../platform/data/types'
 import { DESIGN } from '../../platform/theme/designAssets'
 import LangCountry from '../../platform/ui/LangCountry'
 import { useFitBar } from '../../platform/ui/useFitBar'
+import { useIsPc } from '../../platform/ui/useIsPc'
+import HomePc from './HomePc'
+import SearchBox from './SearchBox'
 import { Icon } from '../../platform/ui/icons'
 import { useAsync, useSession } from '../../platform/data/provider'
 import { useI18n } from '../../platform/i18n'
@@ -65,18 +68,13 @@ function RecCard({ pick }: { pick: PickDef }) {
   )
 }
 
-export function Home() {
-  const { t, language, country } = useI18n(); const nav = useNavigate(); const { me } = useSession(); const blocks = useBlocks(); const [q, setQ] = useState(''); const [note, setNote] = useState('')
+/** 메인: 폰은 확정 시안, PC(900px 이상)는 당근식 두 칸 구성(대표 2026-12-25). 글·메뉴·공고는 같은 데이터를 쓴다. */
+export function Home() { return useIsPc() ? <HomePc /> : <HomePhone /> }
+
+function HomePhone() {
+  const { t, language, country } = useI18n(); const { me } = useSession(); const blocks = useBlocks()
   const unread = useAsync(async (r) => (me ? (await r.notices()).filter((n) => !n.read).length : 0), [me?.id]).data ?? 0
   const bar = useFitBar(language === 'vi' ? 2 : 0, [language, country, !!me])
-  const go = (v: string) => { if (v.trim()) nav(`/search?q=${encodeURIComponent(v.trim())}`) }
-  const voice = () => {
-    const SR = (window as unknown as { SpeechRecognition?: new () => any; webkitSpeechRecognition?: new () => any }).SpeechRecognition ?? (window as unknown as { webkitSpeechRecognition?: new () => any }).webkitSpeechRecognition
-    if (!SR) { setNote(t('home.voiceNo')); return }
-    const r = new SR(); r.lang = language === 'vi' ? 'vi-VN' : language === 'en' ? 'en-US' : 'ko-KR'
-    r.onresult = (e: any) => { const v = e.results?.[0]?.[0]?.transcript ?? ''; setQ(v); go(v) }
-    r.onerror = () => setNote(t('home.voiceNo')); r.start()
-  }
   const menus = shortcutsOf(blocks).map((m) => ({ ...m, icon: Icon[m.icon]({ size: 30 }), label: t(m.labelKey) }))
   const populars = popularsOf(blocks); const picks = picksOf(blocks)
   return (
@@ -94,13 +92,7 @@ export function Home() {
             </div>
           </div>
           <h1 className="ask">{t('home.ask')}</h1>
-          <form className="sbar" onSubmit={(e) => { e.preventDefault(); go(q) }}>
-            <span className="s-ic">{Icon.search({ size: 22 })}</span>
-            <input data-testid="home-search" placeholder={t('home.ph')} value={q} onChange={(e) => setQ(e.target.value)} />
-            <button type="button" className="ic" aria-label={t('home.voice')} data-testid="home-voice" onClick={voice}>{Icon.mic({ size: 24 })}</button>
-            <button className="sr-only" data-testid="home-search-btn">{t('home.search')}</button>
-          </form>
-          {note && <p className="hero-note" data-testid="home-note">{note}</p>}
+          <SearchBox />
           <div className="menus">{menus.map((m) => <Link key={m.id} to={m.to} className="menu" data-testid={`menu-${m.id}`}><span className={`mi mi-${m.id}`}>{m.icon}</span>{m.label}</Link>)}</div>
         </div>
       </section>
