@@ -1,7 +1,8 @@
 // 커뮤니티 일자리의 정해진 칸(attrs.facts — 등록 입구 api/_lib/facts.js)을 화면 글자로 바꾼다. 카드·상세·메인·검색이 같이 쓴다(대표 2026-12-23 시안).
-// 값이 없는 칸은 '미기재'로 두고 지어내지 않는다. 역 이름은 역 표지판과 같은 한글 그대로 보인다.
+// 값이 없는 칸은 '미기재'로 두고 지어내지 않는다. 역·동네 이름은 한국어가 아닌 화면에서 로마자와 한글을 함께 보인다(placeName.ts).
 import { registerMessages } from '../i18n'
 import type { Listing } from '../data/types'
+import { placeShort, placeText } from './placeName'
 
 export interface JobHours { days: number[]; from: string; to: string }
 export interface JobFactsRow {
@@ -22,13 +23,13 @@ export const kindName = (kind: string, lang: string): string => { const i = pick
 const BY_VI = new Map(Object.entries(KIND_NAMES).map(([ko, [vi]]) => [vi, ko]))
 /** 저장된 제목 '직종 – 곳'을 화면 언어로. 정해진 모양이 아니면 null(다른 글 — 기존 번역 방식). */
 export function factTitle(title: string, lang: string): string | null {
-  const i = title.indexOf(' – '); const ko = i > 0 ? BY_VI.get(title.slice(0, i)) : undefined; return ko ? `${kindName(ko, lang)} – ${title.slice(i + 3)}` : null
+  const i = title.indexOf(' – '); const ko = i > 0 ? BY_VI.get(title.slice(0, i)) : undefined; return ko ? `${kindName(ko, lang)} – ${placeShort(title.slice(i + 3), lang)}` : null
 }
 
 registerMessages({
   ko: { 'fact.none': '미기재', 'fact.noDays': '요일 미기재', 'fact.noHours': '시간 미기재', 'fact.noShop': '가게 이름 미기재', 'fact.near': '{s} 근처', 'fact.noSpot': '자세한 위치 미기재', 'fact.close': '마감', 'fact.perWeek': '주 {n}일', 'fact.tax': '3.3% 공제', 'fact.period': '기간', 'fact.gender': '성별', 'fact.exp': '경력', 'fact.contactBy': '연락 받는 분', 'fact.nearNote': '가게 주소가 글에 없어 역 위치를 보여 드립니다. 정확한 장소는 연락해서 확인하세요.', 'fact.toStation': '역까지 길찾기', 'fact.exactLegend': '가게 위치', 'fact.nearLegend': '역 근처(가게 위치 아님)', 'fact.original': '원문 보기', 'fact.call': '전화하기', 'fact.people': '{n}명', 'fact.months': '{n}개월 이상', 'fact.topik': 'TOPIK {n}급',
     'fact.gender.female': '여성', 'fact.gender.male': '남성', 'fact.gender.any': '남녀 무관', 'fact.korean.none': '한국어 몰라도 됨', 'fact.korean.basic': '한국어 기초', 'fact.korean.mid': '한국어 대화 가능', 'fact.korean.high': '한국어 잘하는 분', 'fact.exp.need': '경력 필요', 'fact.exp.prefer': '경력 우대', 'fact.exp.none': '경력 없어도 됨', 'fact.contactBy.ko': '한국인', 'fact.contactBy.vi': '베트남인' },
-  vi: { 'fact.none': 'Chưa ghi', 'fact.noDays': 'Chưa ghi ngày làm', 'fact.noHours': 'Chưa ghi giờ làm', 'fact.noShop': 'Chưa ghi tên quán', 'fact.near': 'Gần ga {s}', 'fact.noSpot': 'chưa ghi địa chỉ cụ thể', 'fact.close': 'đóng cửa', 'fact.perWeek': '{n} ngày/tuần', 'fact.tax': 'trừ thuế 3,3%', 'fact.period': 'Thời gian làm', 'fact.gender': 'Giới tính', 'fact.exp': 'Kinh nghiệm', 'fact.contactBy': 'Người nghe máy', 'fact.nearNote': 'Tin không ghi địa chỉ quán nên bản đồ chỉ vị trí ga. Hãy liên hệ để hỏi địa điểm chính xác.', 'fact.toStation': 'Chỉ đường đến ga', 'fact.exactLegend': 'Vị trí quán', 'fact.nearLegend': 'Gần ga (không phải vị trí quán)', 'fact.original': 'Xem bản gốc', 'fact.call': 'Gọi điện', 'fact.people': '{n} người', 'fact.months': 'Từ {n} tháng trở lên', 'fact.topik': 'TOPIK {n}',
+  vi: { 'fact.none': 'Chưa ghi', 'fact.noDays': 'Chưa ghi ngày làm', 'fact.noHours': 'Chưa ghi giờ làm', 'fact.noShop': 'Chưa ghi tên quán', 'fact.near': 'Gần {s}', 'fact.noSpot': 'chưa ghi địa chỉ cụ thể', 'fact.close': 'đóng cửa', 'fact.perWeek': '{n} ngày/tuần', 'fact.tax': 'trừ thuế 3,3%', 'fact.period': 'Thời gian làm', 'fact.gender': 'Giới tính', 'fact.exp': 'Kinh nghiệm', 'fact.contactBy': 'Người nghe máy', 'fact.nearNote': 'Tin không ghi địa chỉ quán nên bản đồ chỉ vị trí ga. Hãy liên hệ để hỏi địa điểm chính xác.', 'fact.toStation': 'Chỉ đường đến ga', 'fact.exactLegend': 'Vị trí quán', 'fact.nearLegend': 'Gần ga (không phải vị trí quán)', 'fact.original': 'Xem bản gốc', 'fact.call': 'Gọi điện', 'fact.people': '{n} người', 'fact.months': 'Từ {n} tháng trở lên', 'fact.topik': 'TOPIK {n}',
     'fact.gender.female': 'Nữ', 'fact.gender.male': 'Nam', 'fact.gender.any': 'Nam/Nữ', 'fact.korean.none': 'Không cần tiếng Hàn', 'fact.korean.basic': 'Tiếng Hàn cơ bản', 'fact.korean.mid': 'Giao tiếp tiếng Hàn được', 'fact.korean.high': 'Giỏi tiếng Hàn', 'fact.exp.need': 'Cần kinh nghiệm', 'fact.exp.prefer': 'Ưu tiên có kinh nghiệm', 'fact.exp.none': 'Không cần kinh nghiệm', 'fact.contactBy.ko': 'Người Hàn', 'fact.contactBy.vi': 'Người Việt' },
   en: { 'fact.none': 'Not stated', 'fact.noDays': 'Days not stated', 'fact.noHours': 'Hours not stated', 'fact.noShop': 'Shop name not stated', 'fact.near': 'Near {s}', 'fact.noSpot': 'exact place not stated', 'fact.close': 'closing', 'fact.perWeek': '{n} days/week', 'fact.tax': '3.3% tax deducted', 'fact.period': 'Period', 'fact.gender': 'Gender', 'fact.exp': 'Experience', 'fact.contactBy': 'Contact speaks as', 'fact.nearNote': 'The post has no shop address, so the map shows the station. Ask the contact for the exact place.', 'fact.toStation': 'Directions to the station', 'fact.exactLegend': 'Shop location', 'fact.nearLegend': 'Near a station (not the shop)', 'fact.original': 'Show original', 'fact.call': 'Call', 'fact.people': '{n}', 'fact.months': '{n}+ months', 'fact.topik': 'TOPIK {n}',
     'fact.gender.female': 'Women', 'fact.gender.male': 'Men', 'fact.gender.any': 'Any gender', 'fact.korean.none': 'No Korean needed', 'fact.korean.basic': 'Basic Korean', 'fact.korean.mid': 'Conversational Korean', 'fact.korean.high': 'Fluent Korean', 'fact.exp.need': 'Experience required', 'fact.exp.prefer': 'Experience preferred', 'fact.exp.none': 'No experience needed', 'fact.contactBy.ko': 'Korean', 'fact.contactBy.vi': 'Vietnamese' },
@@ -57,10 +58,10 @@ const day = (s: string, lang: string) => new Date(`${s}T00:00:00`).toLocaleDateS
 export const periodText = (f: JobFactsRow, lang: string, t: T): string => (f.start || f.end ? `${f.start ? day(f.start, lang) : ''}~${f.end ? day(f.end, lang) : ''}` : f.minMonths ? t('fact.months', { n: f.minMonths }) : '')
 
 /** 위치 표시: exact = 가게 위치 확인(빨간 핀), near = 역 이름만(파란 원 — 좌표가 있어도 가게 위치가 아님), none = 동네·도시만. */
-export function spotOf(l: Pick<Listing, 'attrs' | 'address' | 'lat' | 'lng'>, t: T): { type: 'exact' | 'near' | 'none'; text: string } {
-  const near = typeof l.attrs.near === 'string' ? l.attrs.near : ''; const f = factsOf(l)
-  if (l.lat != null && !near) return { type: 'exact', text: (typeof l.attrs.found_address === 'string' && l.attrs.found_address) || l.address }
-  const st = near || f?.station || ''; return st ? { type: 'near', text: t('fact.near', { s: st }) } : { type: 'none', text: [l.address, t('fact.noSpot')].filter(Boolean).join(' · ') }
+export function spotOf(l: Pick<Listing, 'attrs' | 'address' | 'lat' | 'lng'>, lang: string, t: T): { type: 'exact' | 'near' | 'none'; text: string } {
+  const near = typeof l.attrs.near === 'string' ? l.attrs.near : ''; const f = factsOf(l); const p = (s: string) => placeText(s, lang)
+  if (l.lat != null && !near) return { type: 'exact', text: p((typeof l.attrs.found_address === 'string' && l.attrs.found_address) || l.address) }
+  const st = near || f?.station || ''; return st ? { type: 'near', text: t('fact.near', { s: p(st) }) } : { type: 'none', text: [p(l.address), t('fact.noSpot')].filter(Boolean).join(' · ') }
 }
 /** 카드에 붙이는 짧은 조건. */
 export const factTags = (f: JobFactsRow, lang: string, t: T): string[] => [f.gender && f.gender !== 'any' ? t(`fact.gender.${f.gender}`) : '', koreanText(f, t), f.exp && f.exp !== 'none' ? t(`fact.exp.${f.exp}`) : '', periodText(f, lang, t)].filter(Boolean)

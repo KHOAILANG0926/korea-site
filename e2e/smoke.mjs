@@ -12,6 +12,7 @@ const ok = (name, cond) => { results.push([name, !!cond]); console.log((cond ? '
 const browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] })
 try {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 800 }, permissions: ['camera', 'microphone'], locale: 'ko-KR' })
+  await ctx.addInitScript(() => { if (!localStorage.getItem('gh_settings_v1')) localStorage.setItem('gh_settings_v1', JSON.stringify({ language: 'ko', country: 'KR' })) }) // 시험은 한국어 화면으로(처음 화면은 베트남어)
   const A = await ctx.newPage(); const B = await ctx.newPage()
   const errors = []; for (const p of [A, B]) p.on('pageerror', (e) => errors.push(e.message))
   // 가입: A=Anh, B=Bora (같은 브라우저 저장소 = 이 기기의 회원 2명)

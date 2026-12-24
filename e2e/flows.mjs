@@ -11,6 +11,7 @@ const seen = (p, id, ms = 5000) => p.getByTestId(id).first().waitFor({ timeout: 
 const browser = await chromium.launch()
 try {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 800 }, locale: 'ko-KR' })
+  await ctx.addInitScript(() => { if (!localStorage.getItem('gh_settings_v1')) localStorage.setItem('gh_settings_v1', JSON.stringify({ language: 'ko', country: 'KR' })) }) // 시험은 한국어 화면으로(처음 화면은 베트남어)
   const A = await ctx.newPage(); const B = await ctx.newPage(); const errors = []
   for (const p of [A, B]) p.on('pageerror', (e) => errors.push(e.message))
   for (const [p, n] of [[A, 'Owner'], [B, 'Seeker']]) { await p.goto(base + '/auth'); await p.getByTestId('nick').fill(n); await p.getByTestId('signup').click(); await seen(p, 'home-search') }
