@@ -4,7 +4,30 @@ import { jobPhoto } from './jobPhoto'
 
 const L = (id: string, title: string, job?: string): Listing => ({ id, kind: 'job', ownerId: 'o', title, desc: '', price: '', city: '', country: 'KR', attrs: job ? { extracted: { job } } : {}, address: '', hidden: false, createdAt: 0 })
 
+const F = (id: string, kind: string, title = 'Tuyển nhân viên'): Listing => ({ ...L(id, title), attrs: { facts: { kind } } })
+
 describe('jobPhoto — 직종별 대신 사진', () => {
+  it('커뮤니티(Facebook) 일자리는 정해진 직종 칸으로 고른다', () => {
+    expect(jobPhoto(F('s', '홀서빙'))).toMatch(/^\/photos\/jobs\/serving-[123]\.webp$/)
+    expect(jobPhoto(F('r', '식당 직원'))).toMatch(/^\/photos\/jobs\/serving-[123]\.webp$/)
+    expect(jobPhoto(F('k', '주방 조리'))).toBe('/photos/jobs/cook.webp')
+    expect(jobPhoto(F('h', '주방 보조'))).toBe('/photos/jobs/kitchen-assist.webp')
+    expect(jobPhoto(F('c', '카페 음료'))).toMatch(/^\/photos\/jobs\/cafe-[12]\.webp$/)
+    expect(jobPhoto(F('m', '매장 직원'))).toBe('/photos/jobs/store.webp')
+    expect(jobPhoto(F('d', '배달'))).toBe('/photos/jobs/delivery.webp')
+    expect(jobPhoto(F('p', '공장 생산'))).toMatch(/^\/photos\/jobs\/(factory|packing|sorting)\.webp$/)
+    expect(jobPhoto(F('w', '물류 창고'))).toBe('/photos/jobs/warehouse.webp')
+    expect(jobPhoto(F('o', '호텔 객실 청소'))).toBe('/photos/jobs/cleaning.webp')
+  })
+  it('맞는 사진이 없는 커뮤니티 직종은 다른 사진으로 대신하지 않는다', () => {
+    for (const kind of ['농장', '수산', '건설', '미용 네일', '통역 번역', '직원 모집']) expect(jobPhoto(F('n' + kind, kind))).toBeNull()
+  })
+  it('모든 직종 사진 파일이 실제로 있다', () => {
+    const files = new Set(Object.keys(import.meta.glob('/public/photos/jobs/*.webp')).map((k) => k.replace('/public', '')))
+    for (const kind of ['홀서빙', '카페 음료', '매장 직원', '배달', '주방 조리', '주방 보조', '공장 생산', '물류 창고', '청소', '용접', '사무'])
+      for (let i = 0; i < 6; i++) { const p = jobPhoto(F(String(i) + kind, kind)); expect(p && files.has(p)).toBeTruthy() }
+  })
+
   it('고용24 공식 직종 이름으로 고른다', () => {
     expect(jobPhoto(L('1', '직원 모집', '기타 용접원'))).toBe('/photos/jobs/welding.webp')
     expect(jobPhoto(L('2', '직원 모집', 'CNC 선반 조작원(NC 선반 조작원)'))).toBe('/photos/jobs/machining.webp')

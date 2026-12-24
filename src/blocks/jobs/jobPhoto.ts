@@ -1,6 +1,7 @@
 import type { Listing } from '../../platform/data/types'
 
-/** 사진 없는 일자리 글의 대신 사진: 직종(고용24 공식 직종 이름 attrs.extracted.job, 없으면 제목)으로 고른다.
+/** 사진 없는 일자리 글의 대신 사진: 직종으로 고른다 — 커뮤니티(Facebook 등) 글은 정해진 칸 attrs.facts.kind(api/_lib/facts.js JOB_KINDS),
+ *  고용24는 공식 직종 이름 attrs.extracted.job, 둘 다 없으면 제목.
  *  위에서부터 처음 맞는 줄을 쓴다(사무·기술직을 먼저 봐서 '생산관리 사무원'이 공장 사진을 받지 않게).
  *  사진이 둘 이상이면 글 번호로 하나를 정해 같은 글은 늘 같은 사진이다. 맞는 줄이 없으면 null(사진 칸은 기존 글자 표시).
  *  사진 출처: public/photos/jobs/SOURCES.md */
@@ -9,6 +10,11 @@ const RULES: { words: RegExp; photos: string[] }[] = [
   { words: /요양|간병|돌봄|활동보조|생활지도/, photos: [] },
   { words: /간호/, photos: ['nurse'] },
   { words: /운전원|운전기사|배송|택배|집배원|설치|정비원|수리원/, photos: [] },
+  // 커뮤니티 일자리 직종(JOB_KINDS)과 고용24의 식당·카페·매장·배달 직종(대표 2026-12-24 "사진 규칙이 없는 게 말이 되냐")
+  { words: /홀서빙|서빙|식당 직원|음식 서비스|웨이터|웨이트리스/, photos: ['serving-1', 'serving-2', 'serving-3'] },
+  { words: /카페|바리스타|음료/, photos: ['cafe-1', 'cafe-2'] },
+  { words: /배달/, photos: ['delivery'] },
+  { words: /매장 직원|매장|편의점|계산원|캐셔/, photos: ['store'] },
   { words: /사무원|사무|회계|경리|총무|자료 입력|기술자|연구원|제도사|캐드|영업|판매원/, photos: ['office'] },
   { words: /청소|미화/, photos: ['cleaning'] },
   { words: /주방 보조|설거지/, photos: ['kitchen-assist'] },
@@ -22,6 +28,10 @@ const RULES: { words: RegExp; photos: string[] }[] = [
   { words: /제조|생산|조립|포장|조작원|단순 종사원|공장/, photos: ['factory', 'packing', 'sorting'] },
 ]
 
+const factKind = (l: Listing): string => {
+  const f = (l.attrs?.facts ?? null) as { kind?: unknown } | null
+  return typeof f?.kind === 'string' ? f.kind : ''
+}
 const jobName = (l: Listing): string => {
   const ex = (l.attrs?.extracted ?? null) as { job?: unknown } | null
   return typeof ex?.job === 'string' ? ex.job : ''
@@ -29,7 +39,7 @@ const jobName = (l: Listing): string => {
 const hash = (s: string) => { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h }
 
 export function jobPhoto(l: Listing): string | null {
-  for (const text of [jobName(l), l.title]) {
+  for (const text of [factKind(l), jobName(l), l.title]) {
     // 괄호 안(일하는 곳 예시: '건물 청소원(…사무실,병원…)')은 직종이 아니라서 보지 않는다
     const name = text.replace(/\([^)]*\)/g, ' ')
     if (!name.trim()) continue
