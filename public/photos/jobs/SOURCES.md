@@ -14,3 +14,7 @@ Việc gần Bạn(jobi-app) 사진 목록(`data/industry-photos`)에서 가져�
 - cook-5~10.webp — Unsplash License(https://unsplash.com/license), 800×500으로 잘라 줄임:
   cook-5 Pylyp Sukhenko (unsplash.com/photos/y-XZf_TNRms), cook-6 Anton Nazaretian (JCHlsKSgbSk), cook-7 Nico Smit (25DGbmQ_KPI),
   cook-8 Stella He (hM6MSq__M0Q), cook-9 JC Gellidon (80GJUuOhXgA), cook-10 Al Elmes (RMsGLGdzyBw)
+- brand-bhc.webp — "HK CWB 銅鑼灣 Causeway Bay 景隆街 Cannon Street 535 Jaffe Road 535 Tower basement mall shop bhc Chicken Beer Plate September 2021 SS2", GUIATAIEMP 126, CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+  (Wikimedia Commons) — 간판 부분만 잘라 800×500으로(사람이 보이는 부분은 뺌)
+- brand-bbq.webp — "IMG bb.q Chicken", Shanmeichen, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+  (https://commons.wikimedia.org/wiki/File:IMG_bb.q_Chicken.jpg) — 간판 부분만 잘라 800×500으로

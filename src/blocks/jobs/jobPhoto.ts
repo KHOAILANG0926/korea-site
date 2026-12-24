@@ -11,6 +11,9 @@ const SERVING = n('serving', 15)
 /** 이름난 가게(가게 이름 칸·제목에 브랜드)는 그 가게 사진을 먼저 쓴다(대표 2026-12-24 "교촌은 유명한데 사진 넣어"). 자유 이용 허락 사진만(SOURCES.md). */
 const BRANDS: { words: RegExp; photo: string }[] = [
   { words: /교촌|kyochon/i, photo: 'brand-kyochon' },
+  { words: /(^|[^a-z])bhc([^a-z]|$)|비에이치씨/i, photo: 'brand-bhc' },
+  // BBQ는 '고기 BBQ' 같은 일반 말과 겹치므로 가게 이름이 BBQ뿐이거나 치킨이 붙었을 때만
+  { words: /^\s*bb\.?q(\s|$)|bb\.?q\s*(치킨|chicken)|비비큐/i, photo: 'brand-bbq' },
 ]
 
 const RULES: { words: RegExp; photos: string[] }[] = [
