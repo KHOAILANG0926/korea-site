@@ -1,21 +1,21 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import handler, { cardTexts, parseList, MAX_IDS } from '../../api/listing-texts.js'
-import { textHash } from '../../api/listing-translate.js'
+import { listingTextHash } from '../../api/listing-translate.js'
 
 const res = () => { const r: any = { code: 0, body: null }; r.status = (c: number) => { r.code = c; return r }; r.json = (b: unknown) => { r.body = b; return r }; return r }
 const A = '11111111-2222-3333-4444-555555555555'; const B = '11111111-2222-3333-4444-666666666666'
 const req = (body: Record<string, unknown> = { ids: [A, B], to: 'vi' }) => ({ method: 'POST', headers: {}, body })
 const ROWS = [
-  { id: A, title: '물류센터 피킹 알바' },
+  { id: A, title: '물류센터 피킹 알바', description: '회사명: 가나\n모집 직종: 물류 하역원\n[직무내용]\n- 상품 집품' },
   { id: B, title: 'GS25 편의점 야간' },
-  { id: '11111111-2222-3333-4444-777777777777', title: '물류센터 피킹 알바' },
+  { id: '11111111-2222-3333-4444-777777777777', title: '물류센터 피킹 알바', description: '모집 직종: 물류 하역원\n[직무내용]\n- 상품 집품' },
 ]
 // 가짜 서버: 등록물 읽기(공개 권한)·번역 저장 표(해시+언어)·예산·AI(JSON 배열 답). AI 호출 횟수를 센다.
 function fake(opt: { cap?: number; bad?: boolean } = {}) {
   const store = new Map<string, { body: string | null; cid: string }>(); let n = 0; const ai: string[] = []; const systems: string[] = []; let spent = 0
   vi.stubGlobal('fetch', vi.fn(async (u: string, init?: any) => {
     if (u.includes('/rest/v1/listings')) return { ok: true, json: async () => ROWS }
-    if (u.includes('api.anthropic.com')) { const b = JSON.parse(init.body); systems.push(b.system); const t = b.messages[0].content; ai.push(t); const arr = JSON.parse(t) as string[]; return { ok: true, json: async () => ({ content: [{ type: 'text', text: opt.bad ? 'xx' : JSON.stringify(arr.map((s) => `Bản dịch tiếng Việt của tin: ${s}`)) }], usage: { input_tokens: 50, output_tokens: 30 } }) } }
+    if (u.includes('api.anthropic.com')) { const b = JSON.parse(init.body); systems.push(b.system); const t = b.messages[0].content; ai.push(t); const arr = (JSON.parse(t) as { title: string }[]).map((x) => x.title); return { ok: true, json: async () => ({ content: [{ type: 'text', text: opt.bad ? 'xx' : JSON.stringify(arr.map((s) => `Bản dịch tiếng Việt của tin: ${s}`)) }], usage: { input_tokens: 50, output_tokens: 30 } }) } }
     const a = JSON.parse(init.body); const k = `${a.h}:${a.l}`
     if (u.includes('translate_request_hit')) return { ok: true, json: async () => true }
     if (u.includes('record_translation_usage')) return { ok: true, json: async () => null }
@@ -45,8 +45,8 @@ describe('api/listing-texts — 목록 글 묶음 번역', () => {
   })
   it('여러 공고의 제목을 AI 한 번에, 같은 제목은 한 번만, 저장해 다시 부르지 않음', async () => {
     const s = fake(); let r = res(); await handler(req(), r)
-    expect(r.code).toBe(200); expect(s.ai).toHaveLength(1); expect(JSON.parse(s.ai[0])).toEqual(['물류센터 피킹 알바', 'GS25 편의점 야간'])
-    expect(r.body.texts['물류센터 피킹 알바']).toBe('Bản dịch tiếng Việt của tin: 물류센터 피킹 알바'); expect(s.store.get(`${textHash('GS25 편의점 야간')}:vi`)?.body).toBe('Bản dịch tiếng Việt của tin: GS25 편의점 야간')
+    expect(r.code).toBe(200); expect(s.ai).toHaveLength(1); expect(JSON.parse(s.ai[0])).toEqual([{ title: '물류센터 피킹 알바', about: '모집 직종: 물류 하역원\n- 상품 집품' }, { title: 'GS25 편의점 야간', about: '' }])
+    expect(r.body.texts['물류센터 피킹 알바']).toBe('Bản dịch tiếng Việt của tin: 물류센터 피킹 알바'); expect(s.store.get(`${listingTextHash('GS25 편의점 야간')}:vi`)?.body).toBe('Bản dịch tiếng Việt của tin: GS25 편의점 야간')
     r = res(); await handler(req(), r); expect(s.ai).toHaveLength(1); expect(Object.keys(r.body.texts)).toHaveLength(2)
   })
   it('예산을 넘으면 AI를 부르지 않고 원문(빈 번역) + paused, 신청은 풀림', async () => {
