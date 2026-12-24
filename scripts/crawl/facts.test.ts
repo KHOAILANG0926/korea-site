@@ -19,6 +19,7 @@ describe('정해진 칸', () => {
   })
   it('직종 이름: 입구 목록과 화면 이름표가 같고, 저장된 제목을 화면 언어로 바꿈', () => {
     expect(Object.keys(KIND_NAMES)).toEqual(JOB_KINDS); expect(factTitle('Phục vụ quán ăn – 논현역', 'ko')).toBe('홀서빙 – 논현역'); expect(factTitle('주방 보조 모집', 'ko')).toBeNull()
+    expect(cleanFacts({ kind: '직원 모집' })).toEqual({ v: 1, kind: '직원 모집' }); expect(factTitle('Tuyển nhân viên – 마곡역', 'ko')).toBe('직원 모집 – 마곡역')
   })
 })
 
