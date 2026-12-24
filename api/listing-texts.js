@@ -3,7 +3,7 @@
 // 같은 글자(내용 해시)+같은 언어는 한 번만 번역해 저장하고 다시 쓴다(claim/save_text_translation). 같은 요청자 횟수 한도·월 AI 예산($100, 메신저·공고 번역 합계)도 같다.
 // 다른 점: 공고 여러 건(최대 30)의 짧은 글을 모아 AI를 한 번만 부른다(목록 한 쪽에 공고마다 부르지 않게). 같은 제목은 공고가 달라도 한 번만.
 // 돌려주는 값: { texts: { 원문: 번역 } } — 번역이 없는 글(번역 중·예산 초과·실패)은 빠지고 화면은 원문을 그대로 보인다(지어내지 않음).
-import { callTranslateAi, costUsd, reserveMicro } from './_lib/translateAi.js'
+import { callTranslateAi, claimText, costUsd, reserveMicro, untranslated } from './_lib/translateAi.js'
 import { requesterKey, textHash } from './listing-translate.js'
 
 const LANGS = { ko: 'Korean', vi: 'Vietnamese', en: 'English' }
@@ -48,7 +48,7 @@ export default async function handler(req, res) {
   const usage = (kind, u = {}) => rpc('record_translation_usage', { mdl: MODEL, kind, in_tok: u.inputTokens ?? 0, out_tok: u.outputTokens ?? 0, cost: costUsd(MODEL, u.inputTokens ?? 0, u.outputTokens ?? 0), ms: u.ms ?? 0 })
 
   const texts = {}; const todo = []
-  const claims = await Promise.all(all.map(async (s) => { const h = textHash(s); return { s, h, claim: await rpcJson('claim_text_translation', { h, l: to }) } }))
+  const claims = await Promise.all(all.map(async (s) => { const { h, c } = await claimText((k) => rpcJson('claim_text_translation', { h: k, l: to }), textHash, s, to); return { s, h, claim: c } }))
   for (const { s, h, claim } of claims) {
     if (claim?.status === 'done') texts[s] = claim.body
     else if (claim?.status === 'claimed') todo.push({ s, h, cid: claim.claim_id })
@@ -67,7 +67,7 @@ export default async function handler(req, res) {
   await rpc('ai_budget_settle', { hid: hold, recorded: !!out && !!rec?.ok })
   if (!out) { await release(); return res.status(200).json({ texts }) }
   await Promise.all(todo.map(async (x, i) => {
-    const sv = await rpc('save_text_translation', { h: x.h, l: to, cid: x.cid, b: out[i] })
+    const sv = untranslated(x.s, out[i], to) ? null : await rpc('save_text_translation', { h: x.h, l: to, cid: x.cid, b: out[i] }) // 번역 안 된 제목은 저장하지 않고 다음에 다시
     if (sv?.ok) texts[x.s] = out[i]; else await rpc('release_text_translation', { h: x.h, l: to, cid: x.cid })
   }))
   return res.status(200).json({ texts })

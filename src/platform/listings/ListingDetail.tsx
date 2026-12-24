@@ -64,13 +64,13 @@ export default function ListingDetail({ basePath, variant }: { basePath: string;
     const hours = fieldText('hours') || workTime(x.desc); const part = isPartTime(x)
     const days = x.expiresAt ? Math.ceil((x.expiresAt - Date.now()) / 86400000) : null
     const dday = days !== null ? (days < 0 ? '' : days === 0 ? 'D-day' : `D-${days}`) : x.alwaysOpen ? t('expiry.always') : ''
-    const area = x.address.match(/^\S+\s+\S+/)?.[0] ?? kr(x.city)
+    const area = placeText(x.address.match(/^\S+\s+\S+/)?.[0] ?? '', language) || kr(x.city)
     // 요약 칸: 원문에 있는 값만(빈 칸을 '—'로 두지 않음)
     const sum = [[t('jobd.pay'), kr(samePay(x.price))], [t('jobd.area'), area], [t('jobd.days'), kr(f['근무형태'] ?? '')], [t('jobs.hours'), hours.split('\n')[0]]].filter(([, v]) => v)
     // 상세요강: 위 칸에 이미 나온 줄은 빼고 담당 업무 등 나머지만
     const rest = descRest(x.desc, ['임금', '근무형태', '고용형태', '모집 직종', '사회보험', '모집 인원', '우대조건', '전형방법', '접수 마감일', ...(company ? ['회사명'] : []), ...(x.address ? ['근무지'] : []), ...(phone ? ['채용 담당자 전화번호'] : [])], showTr && tr ? tr.desc : undefined, x.title)
-    // 근무조건: 급여는 원문 글자 그대로(위 머리·요약은 화면 언어). 적힌 값이 하나도 없으면 묶음과 탭을 보이지 않는다
-    const cond = [row(t('jobd.pay'), x.price ? <>{samePay(x.price)}</> : f['임금'] ?? ''),
+    // 근무조건: 급여도 화면 언어로(대표 2026-12-24 — 베트남어 화면에 한국어가 보이지 않게). 적힌 값이 하나도 없으면 묶음과 탭을 보이지 않는다
+    const cond = [row(t('jobd.pay'), x.price ? samePay(x.price) : f['임금'] ?? ''),
       row(t('jobd.days'), f['근무형태'] ?? ''),
       row(t('jobs.hours'), hours),
       row(t('jobd.employ'), f['고용형태'] ?? fieldText('employ')),
@@ -130,9 +130,8 @@ export default function ListingDetail({ basePath, variant }: { basePath: string;
             </dl>
             <h3 className="jd-h" id="jd-place">{t('jobd.place')}</h3>
             <div className="jd-box">
-              {(x.address || spot) && <p className="jd-addr" data-testid="detail-address">{spot ? spot.text : x.address}</p>}
+              {(x.address || spot) && <p className="jd-addr" data-testid="detail-address">{spot ? spot.text : placeText(x.address, language)}</p>}
               {pt && spot?.type === 'near' && <p className="jd-near" data-testid="detail-near">{tt('fact.nearNote')}</p>}
-              {x.address && f['근무지'] && f['근무지'] !== f0['근무지'] && <p className="jd-addr-tr muted" data-testid="detail-address-tr">{f['근무지']}</p>}
               {pt && <>
                 <SpotMap c={pt} title={x.address || x.title} near={spot?.type === 'near' ? spot.text : undefined} />
                 <a className="btn jd-dir" data-testid="detail-directions" href={directionsUrl(pt)} target="_blank" rel="noopener noreferrer">{spot?.type === 'near' ? tt('fact.toStation') : t('jobd.directions')}</a>
@@ -192,7 +191,7 @@ export default function ListingDetail({ basePath, variant }: { basePath: string;
             <dl className="jd-box jd-kv">{info.map(([k, v]) => <div className="jd-row" data-testid="detail-attr" key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl></>}
           {(x.address || pt) && <><h3 className="jd-h">{t('listing.place')}</h3>
             <div className="jd-box">
-              {x.address && <p className="jd-addr" data-testid="detail-address">{x.address}</p>}
+              {x.address && <p className="jd-addr" data-testid="detail-address">{placeText(x.address, language)}</p>}
               {pt ? <><SpotMap c={pt} title={x.address || x.title} /><a className="btn jd-dir" data-testid="detail-directions" href={directionsUrl(pt)} target="_blank" rel="noopener noreferrer">{t('geo.directions')}</a></> : <p className="muted">{t('jobd.noPin')}</p>}
             </div></>}
           <h3 className="jd-h">{t('common.desc')}</h3>

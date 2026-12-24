@@ -26,6 +26,21 @@ export function reserveMicro(input, model, env = process.env, maxOut = MAX_OUT) 
   return Math.ceil(usd * 1e6)
 }
 
+/** AI가 번역하지 않고 원문 언어를 그대로 돌려준 답인지(대표 2026-12-24: 베트남어 화면에 한국어가 '번역'으로 저장돼 계속 보임). 회사 이름·주소처럼 일부만 한글인 번역은 정상. */
+export function untranslated(src, out, to) {
+  const count = (s, re) => (String(s ?? '').match(re) ?? []).length
+  const ko = count(out, /[가-힣]/g); const letters = ko + count(out, /[A-Za-z\u00C0-\u1EF9]/g)
+  if (to === 'ko') return letters >= 20 && ko === 0 && String(out).trim() === String(src).trim()
+  return ko >= 4 && ko > letters * 0.5
+}
+
+/** 저장된 번역 찾기·번역 신청(claim_text_translation). 저장된 것이 번역되지 않은 글이면 없는 것으로 보고 둘째 칸에 다시 번역한다(저장된 줄은 지우거나 바꾸지 않음). 돌려주는 h = 저장·신청 풀기에 쓸 칸. */
+export async function claimText(claim, hash, text, to) {
+  let h = hash(text); let c = await claim(h)
+  if (c?.status === 'done' && untranslated(text, c.body, to)) { h = hash(`again\n${text}`); c = await claim(h) }
+  return { h, c: c?.status === 'done' && untranslated(text, c.body, to) ? null : c }
+}
+
 const num = (v) => (Number.isFinite(v) && v > 0 ? Math.round(v) : 0)
 
 export async function callTranslateAi({ model, system, prompt, timeoutMs, maxTokens = MAX_OUT, env = process.env }) {
