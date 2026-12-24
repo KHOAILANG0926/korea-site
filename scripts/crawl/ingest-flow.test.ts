@@ -167,6 +167,16 @@ describe('Facebook 일자리 공개 기준', () => {
     expect(rows[0]).toMatchObject({ title: 'Phụ bếp, rửa bát – 논현역', price: '시급 12,000원', lat: 37.51, hidden: true }); expect(rows[0].description).toContain('다시 읽은'); expect(rows[0].attrs).toMatchObject({ near: '논현역', facts: { kind: '주방 보조' }, source: 'facebook' }); expect(rows[1].title).toBe(fb.title)
     rows[0].title = '관리자가 고친 제목'; expect((await send([again('j1')])).body.refreshed).toBe(0); expect(rows[0].title).toBe('관리자가 고친 제목')
   })
+  it('오래돼 자동 마감한 자리가 다시 올라오면 되살림 — 예전 글 다시 읽기·사람이 마감한 글은 그대로', async () => {
+    const day = (d: number) => new Date(Date.now() - d * 86400000).toISOString().slice(0, 10); const facts = { kind: '홀서빙', station: '논현역' }
+    const post = (id: string, d: number) => ({ ...fb, source_id: id, facts, posted_on: day(d) })
+    await send([post('j1', 20), { ...post('j2', 20), contact: '010-9999-0000' }]); expect(rows[0].attrs.posted_on).toBe(day(20)); const at = new Date(Date.now() - 1000).toISOString()
+    rows.forEach((x, i) => Object.assign(x, { id: `id${i}`, updated_at: 'u', expires_at: at })); rows[0].attrs.auto_closed = at; expect(visible()).toHaveLength(0)
+    expect((await send([post('j1', 20)])).body).toMatchObject({ refreshed: 1, reopened: 0 }); expect(visible()).toHaveLength(0)
+    expect((await send([post('j1', 1), post('j2', 1)])).body).toMatchObject({ refreshed: 2, reopened: 1, inserted: 0 })
+    expect(visible().map((x) => x.id)).toEqual(['id0']); expect(rows[0].attrs).toMatchObject({ posted_on: day(1) }); expect(rows[0].attrs.auto_closed).toBeUndefined()
+    await send([post('j1', 5)]); expect(rows[0].attrs.posted_on).toBe(day(1)) // 더 예전 글을 다시 보내도 늦은 게시일을 지킴
+  })
   it('마사지·세금 신고 안 함·대리 출석 글은 숨김', async () => {
     await send(['Tiệm massage tuyển nữ', 'không đklt, không khai thuế', 'tìm bạn điểm danh hộ'].map((x, i) => ({ ...fb, source_id: `b${i}`, text: `${fb.text}\n${x}` })))
     expect(rows.map((x) => x.attrs.review)).toEqual([['suspect_adult'], ['suspect_unreported'], ['suspect_proxy']]); expect(visible()).toHaveLength(0)

@@ -10,6 +10,7 @@ import { assessTrust } from './_lib/trust.js'
 import { senderSource } from './_lib/senderToken.js'
 import { hasLot } from './_lib/read.js'
 import { locateJob } from './_lib/place.js'
+import { isStale } from './_lib/stale.js'
 
 const MAX_ITEMS = 50, MAX_CHECK = 200
 const same = (a, b) => { const x = Buffer.from(a); const y = Buffer.from(b); return x.length === y.length && timingSafeEqual(x, y) }
@@ -145,7 +146,7 @@ export default async function handler(req, res) {
   }
   // 이미 등록된 커뮤니티 일자리를 정해진 칸으로 다시 보내면(다시 읽음·다시 올린 글) 그 글의 내용·칸·위치를 새 글로 맞춘다. 칸은 그 원문에서 나온 값이라 원문도 함께 바꾼다.
   // 숨김·숨긴 이유·신뢰도·처음 수집 시각은 그대로. 관리자가 휴지통에 넣었거나 제목·급여·주소를 고친 글, 읽은 뒤 바뀐 글(updated_at)은 건드리지 않는다.
-  let refreshed = 0
+  let refreshed = 0, reopened = 0
   const REREAD = ['facts', 'employ', 'near', 'found_address', 'company', 'eligibility', 'period_text'] // 새 글에 없으면 지우는 칸
   for (const r of rows.filter((x) => x.attrs.facts && haveKey.has(x.attrs.source_key))) {
     const q = await fetch(`${url}/rest/v1/listings?select=id,lat,title,price,address,attrs,updated_at&attrs-%3E%3Esource_key=eq.${r.attrs.source_key}&owner_id=eq.${encodeURIComponent(owner)}&limit=1`, { headers: H }).catch(() => null)
@@ -155,7 +156,10 @@ export default async function handler(req, res) {
     if (was.trashed || !same) continue
     await placeJob(r)
     const attrs = { ...Object.fromEntries(Object.entries(was).filter(([k]) => !REREAD.includes(k))), ...r.attrs, collected_at: was.collected_at ?? r.attrs.collected_at }
-    const body = { title: r.title, description: r.description, price: r.price, address: r.address, city: r.city, attrs }
+    if (was.posted_on > (r.attrs.posted_on ?? '')) attrs.posted_on = was.posted_on // 예전 글을 다시 읽어 보낸 것이면 더 늦은 게시일을 지킨다
+    const reopen = !!was.auto_closed && !!r.attrs.posted_on && !isStale({ attrs }) // 오래돼 자동 마감한 자리가 다시 올라옴 → 되살림(사람이 마감한 글은 표시가 없어 그대로)
+    if (reopen) { delete attrs.auto_closed; reopened++ }
+    const body = { ...(reopen ? { expires_at: r.expires_at, always_open: r.always_open } : {}), title: r.title, description: r.description, price: r.price, address: r.address, city: r.city, attrs }
     if (r.lat != null) Object.assign(body, { lat: r.lat, lng: r.lng })
     else for (const k of ['near', 'found_address']) if (was[k]) attrs[k] = was[k] // 이번에 못 찾았으면 있던 좌표와 그 표시는 그대로
     const p = await fetch(`${url}/rest/v1/listings?id=eq.${x.id}&owner_id=eq.${encodeURIComponent(owner)}&updated_at=eq.${encodeURIComponent(x.updated_at)}`, { method: 'PATCH', headers: { ...H, Prefer: 'return=representation' }, body: JSON.stringify(body) }).catch(() => null)
@@ -205,5 +209,5 @@ export default async function handler(req, res) {
     if (!ins?.ok) return res.status(502).json({ error: 'insert_failed' })
     inserted = fresh.length
   }
-  return res.status(200).json({ received: items.length, inserted, published, hidden: inserted - published, renewed, refreshed, pending: [...new Set(pending)], closed: closedNow, changed, skipped, hidden_reasons: reasons, located: { searched, reused, kakao, google, ...(Object.keys(upstream).length ? { upstream } : {}) } })
+  return res.status(200).json({ received: items.length, inserted, published, hidden: inserted - published, renewed, refreshed, reopened, pending: [...new Set(pending)], closed: closedNow, changed, skipped, hidden_reasons: reasons, located: { searched, reused, kakao, google, ...(Object.keys(upstream).length ? { upstream } : {}) } })
 }
