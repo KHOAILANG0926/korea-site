@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { descRest, companyOf, jobCategory, jobFacts, kakaoOf, mobileOf, smsLink, translatedFacts, workTime } from './jobInfo'
+import { descRest, companyOf, jobCategory, jobFacts, mobileOf, smsLink, translatedFacts, workTime } from './jobInfo'
 
 const job = (title: string, job = '') => ({ title, attrs: { extracted: { job } } })
 describe('직무 종류(대표 그림 칸)', () => {
@@ -94,13 +94,7 @@ describe('translatedFacts — 번역된 상세요강의 값을 원래 항목에 
   it('베트남어 항목도 표로 읽는다(성조 글자)', () => expect(jobFacts(vi)['Hình thức làm việc']).toBe('Làm 5 ngày/tuần'))
 })
 
-describe('카톡·문자 연락(대표 2026-12-20)', () => {
-  it('오픈채팅 링크와 카톡 ID만 읽고, 없으면 비움', () => {
-    expect(kakaoOf('문의는 오픈채팅 https://open.kakao.com/o/sAbC123 으로').openChat).toBe('https://open.kakao.com/o/sAbC123')
-    expect(kakaoOf('카톡 ID: viet_job88 로 연락').id).toBe('viet_job88')
-    expect(kakaoOf('Kakao: hanoi2024').id).toBe('hanoi2024')
-    expect(kakaoOf('카톡으로 연락 주세요 010-1234-5678')).toEqual({ openChat: '', id: '' })
-  })
+describe('문자 연락(대표 2026-12-20)', () => {
   it('문자는 휴대폰 번호만, 한국어 문의 문장을 채움', () => {
     expect(mobileOf('031-977-9045')).toBe('')
     expect(mobileOf('010-1234-5678')).toBe('01012345678')

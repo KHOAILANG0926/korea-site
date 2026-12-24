@@ -11,6 +11,7 @@ import { KR_REGIONS } from './regions'
 import Gate from '../ui/Gate'
 import { endOfDay } from './Applications'
 import { errorKey } from '../ui/errorText'
+import { kakaoLink, zaloLink } from './contacts'
 import './jobMessages'
 
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -24,11 +25,14 @@ export default function ListingForm({ kinds, basePath }: { kinds: ListingKind[];
   const pick = (f2: File | null) => { setMsg(''); if (f2) { try { validateImage(f2) } catch (e) { setMsg(t(errorKey(e))); setFile(null); return } } setFile(f2) }
   const submit = async () => {
     if (!f.title.trim() || busy) return
+    const zalo = (attrs.zalo ?? '').trim(); const kakao = (attrs.kakao ?? '').trim()
+    if (zalo && !zaloLink(zalo)) { setMsg(t('ct.zaloBad')); return }
+    if (kakao && !kakaoLink(kakao)) { setMsg(t('ct.kakaoBad')); return }
     setBusy(true)
     try {
       const imageUrl = file ? await repo.uploadImage(file) : null
       const fields = kindOf(f.kind)?.fields ?? []; const clean = Object.fromEntries(fields.flatMap((x) => (attrs[x.key]?.trim() ? [[x.key, x.type === 'number' ? Number(attrs[x.key]) : attrs[x.key].trim()]] : [])))
-      const l = await repo.createListing({ ...f, country, attrs: clean, imageUrl, address, lat: coord?.lat ?? null, lng: coord?.lng ?? null, ...(kindOf(f.kind)?.apply ? (always ? { alwaysOpen: true } : { expiresAt: endOfDay(until) }) : {}) }); nav(`/${basePath}/${l.id}`)
+      const l = await repo.createListing({ ...f, country, attrs: { ...clean, ...(zalo && { zalo }), ...(kakao && { kakao }) }, imageUrl, address, lat: coord?.lat ?? null, lng: coord?.lng ?? null, ...(kindOf(f.kind)?.apply ? (always ? { alwaysOpen: true } : { expiresAt: endOfDay(until) }) : {}) }); nav(`/${basePath}/${l.id}`)
     } catch (e) { setMsg(t(errorKey(e))) } finally { setBusy(false) }
   }
   const job = !!kindOf(f.kind)?.apply
@@ -48,6 +52,8 @@ export default function ListingForm({ kinds, basePath }: { kinds: ListingKind[];
   // 모집 기간: 날짜 / 상시 채용 / 둘 다 비우면 '마감일 미기재'(임의로 채우지 않음)
   const until_ = <><label>{t('expiry.field')}<input type="date" data-testid="post-expiry" value={always ? '' : until} disabled={always} min={ymd(new Date())} onChange={(e) => setUntil(e.target.value)} /></label>
     <label className="pf-check"><input type="checkbox" data-testid="post-always" checked={always} onChange={(e) => setAlways(e.target.checked)} /> {t('expiry.alwaysField')}</label></>
+  const line = (key: 'zalo' | 'kakao') => <label>{t(`ct.${key}Field`)}<input data-testid={`post-${key}`} value={attrs[key] ?? ''} onChange={(e) => setAttrs({ ...attrs, [key]: e.target.value })} /></label>
+  const contact = group('ct.title', <>{line('zalo')}{line('kakao')}<small className="muted">{t('ct.note')}</small></>)
   const image = <><label>{t('listing.image')}<input type="file" accept="image/*" data-testid="post-image" onChange={(e) => pick(e.target.files?.[0] ?? null)} /></label>
     {file && <img src={URL.createObjectURL(file)} alt="" data-testid="post-image-preview" style={{ maxWidth: '100%', maxHeight: 160, borderRadius: 8 }} />}</>
   return (
@@ -62,10 +68,12 @@ export default function ListingForm({ kinds, basePath }: { kinds: ListingKind[];
             {title}{group('jobd.cond', <>{['wage', 'wageUnit', 'employ', 'hours', 'dorm'].map(attr)}{price('jobd.payNote')}</>)}
             {group('jobd.recruit', <>{['visa', 'korean'].map(attr)}{until_}</>)}
             {group('jobd.place', <>{city}{place}</>)}
+            {contact}
             {group('jobd.desc', <>{desc}{image}</>, true)}
           </> : <>
             {title}{group('listing.info', <>{price('listing.price')}{kindOf(f.kind)?.fields?.map((x) => attr(x.key))}</>)}
             {group('listing.place', <>{city}{place}</>)}
+            {contact}
             {group('listing.about', <>{desc}{image}</>, true)}
           </>}
           <button className="btn pf-submit" data-testid="post-submit" disabled={busy}>{t('common.register')}</button>
