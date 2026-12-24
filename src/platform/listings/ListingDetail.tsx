@@ -10,7 +10,9 @@ import SpotMap from '../geo/SpotMap'
 import { factTitle, factsOf, hoursLines, kindName, koreanText, noteLines, periodText, spotOf, workDaysText } from './factsView'
 import { krText } from './krTerms'
 import { placeText } from './placeName'
-import { companyOf, descBlocks, descRest, jobCategory, jobFacts, kakaoOf, mobileOf, phoneOf, isPartTime, smsLink, translatedFacts, workTime } from './jobInfo'
+import { companyOf, descBlocks, descRest, jobCategory, jobFacts, mobileOf, phoneOf, isPartTime, smsLink, translatedFacts, workTime } from './jobInfo'
+import ContactButtons from './ContactButtons'
+import { contactsOf } from './contacts'
 import { useI18n } from '../i18n'
 import { errorKey } from '../ui/errorText'
 import { WageText, useRates, samePay } from './WageText'
@@ -55,7 +57,7 @@ export default function ListingDetail({ basePath, variant }: { basePath: string;
     // 근무조건 → 모집조건 → 근무지역(지도·내 위치 길찾기) → 상세요강(표·소제목·목록) / PC 오른쪽 연락 상자, 폰 아래 고정 버튼.
     // 값이 없는 줄은 빼고 지어내지 않는다(요약 칸은 '—').
     const f0 = jobFacts(x.desc); const f = showTr && tr ? { ...f0, ...translatedFacts(x.desc, tr.desc) } : f0 // 번역을 보는 중이면 표의 값도 번역(줄이 맞을 때만, 아니면 원문)
-    const cat = jobCategory(x); const company = companyOf(x) || f0['회사명'] || ''; const phone = phoneOf(x); const kakao = kakaoOf(x.desc); const mobile = mobileOf(phone)
+    const cat = jobCategory(x); const company = companyOf(x) || f0['회사명'] || ''; const phone = phoneOf(x); const mobile = mobileOf(phone); const { zalo, kakao } = contactsOf(x, mobile)
     const kr = (v: string) => krText(v, language) // 공고에 늘 같은 글자로 나오는 말은 화면 언어로
     const row = (label: string, v: React.ReactNode, testid = 'detail-attr') => (v === '' || v == null ? null : <div className="jd-row" data-testid={testid} key={label}><dt>{label}</dt><dd>{typeof v === 'string' ? kr(v) : v}</dd></div>)
     const pt = validCoord(x.lat, x.lng) ? { lat: x.lat as number, lng: x.lng as number } : null
@@ -89,11 +91,9 @@ export default function ListingDetail({ basePath, variant }: { basePath: string;
     const contact = (
       <>
         {/* 수집 공고: 등록자는 운영자 계정이라 '내 글'·대화하기(운영자에게 감)를 보이지 않고 공고 연락처만 */}
-        {/* 연락 순서(대표 2026-12-20): 카톡 → 문자(휴대폰만, 한국어 문장 미리 채움) → 전화. 첫 버튼만 강조 */}
-        {(!mine || collected) && kakao.openChat && <a className="btn jd-call" data-testid="detail-kakao" href={kakao.openChat} target="_blank" rel="noopener noreferrer">{t('jobd.kakao')}</a>}
-        {(!mine || collected) && !kakao.openChat && kakao.id && <button className="btn jd-call" data-testid="detail-kakao-id" onClick={() => { void navigator.clipboard?.writeText(kakao.id).catch(() => undefined); setMsg(t('jobd.kakaoCopied', { id: kakao.id })) }}>{t('jobd.kakaoId')}</button>}
-        {(!mine || collected) && mobile && <a className={`btn${kakao.openChat || kakao.id ? ' btn--ghost' : ' jd-call'}`} data-testid="detail-sms" href={smsLink(mobile, x.title)}>{t('jobd.sms')}</a>}
-        {phone && (!mine || collected) && <a className={`btn${kakao.openChat || kakao.id || mobile ? ' btn--ghost' : ' jd-call'}`} data-testid="detail-call" href={`tel:${phone}`}>{fx ? tt('fact.call') : <>{t('jobd.call')} {phone}</>}</a>}
+        {/* 연락 순서(대표 2026-12-20): Zalo·카톡(ContactButtons) → 문자(휴대폰만, 한국어 문장 미리 채움) → 전화. 첫 버튼만 강조 */}
+        {(!mine || collected) && mobile && <a className={`btn${zalo || kakao ? ' btn--ghost' : ' jd-call'}`} data-testid="detail-sms" href={smsLink(mobile, x.title)}>{t('jobd.sms')}</a>}
+        {phone && (!mine || collected) && <a className={`btn${zalo || kakao || mobile ? ' btn--ghost' : ' jd-call'}`} data-testid="detail-call" href={`tel:${phone}`}>{fx ? tt('fact.call') : <>{t('jobd.call')} {phone}</>}</a>}
         {canApply && <button className="btn jd-call" data-testid="detail-apply" onClick={() => { setApplyOpen(true); go('jd-apply') }}>{t('jobd.apply')}</button>}
         {collected ? null : mine ? <span className="muted">{t('detail.mine')}</span> : <button className={`btn${phone || canApply ? ' btn--ghost' : ''}`} data-testid="detail-chat" onClick={() => act(() => openChat(repo, nav, x.ownerId, kind?.chatKind ?? 'trade', listingRef(x.id)))}>{t('detail.chat')}</button>}
         <button className="btn btn--ghost jd-sq" data-testid="detail-fav" aria-label={t('nav.favorites')} onClick={() => act(() => fav.toggle(x.id))}>{fav.has(x.id) ? '♥' : '♡'}<span className="jd-sq-t"> {t('nav.favorites')}</span></button>
@@ -160,7 +160,7 @@ export default function ListingDetail({ basePath, variant }: { basePath: string;
             {company && <b className="jd-aside-co">{company}</b>}
             {/* 수집 공고는 운영자 계정으로 등록되므로 등록자 이름을 보이지 않는다(대표 2026-12-20) */}
             {owner.data?.nickname && !collected && <small className="muted">{owner.data.nickname}</small>}
-            <div className="jd-actions">{contact}</div>
+            {mine && !collected ? <div className="jd-actions">{contact}</div> : <ContactButtons zalo={zalo} kakao={kakao} other={!collected ? 'chat' : mobile ? 'sms' : phone ? 'call' : ''}>{contact}</ContactButtons>}
           </aside>
         </div>
       </section>
@@ -170,6 +170,12 @@ export default function ListingDetail({ basePath, variant }: { basePath: string;
   const label = (k: string) => t(k).replace(/\s*\(.*\)/, '')
   const info = [[t('listing.price'), x.price], [t('common.city'), krText(x.city, language)], ...(kind?.fields ?? []).filter((f) => !WAGE_KEYS.includes(f.key)).map((f) => [label(f.labelKey), fieldText(f.key)])].filter(([, v]) => v)
   const pt = validCoord(x.lat, x.lng) ? { lat: x.lat as number, lng: x.lng as number } : null
+  const contact = (
+    <>
+        {mine ? <span className="muted">{t('detail.mine')}</span> : !collected && <button className="btn jd-call" data-testid="detail-chat" onClick={() => act(() => openChat(repo, nav, x.ownerId, kind?.chatKind ?? 'trade', listingRef(x.id)))}>{t('detail.chat')}</button>}
+        <button className="btn btn--ghost jd-sq" data-testid="detail-fav" aria-label={t('nav.favorites')} onClick={() => act(() => fav.toggle(x.id))}>{fav.has(x.id) ? '♥' : '♡'}<span className="jd-sq-t"> {t('nav.favorites')}</span></button>
+    </>
+  )
   return (
     <section className="jd" data-testid="listing-detail">
       <Link className="jd-back" to={`/${basePath}`}>← {t('common.back')}</Link>
@@ -199,10 +205,7 @@ export default function ListingDetail({ basePath, variant }: { basePath: string;
         </div>
         <aside className="jd-aside">
           {owner.data?.nickname && !collected && <b className="jd-aside-co">{owner.data.nickname}</b>}
-          <div className="jd-actions">
-            {mine ? <span className="muted">{t('detail.mine')}</span> : !collected && <button className="btn jd-call" data-testid="detail-chat" onClick={() => act(() => openChat(repo, nav, x.ownerId, kind?.chatKind ?? 'trade', listingRef(x.id)))}>{t('detail.chat')}</button>}
-            <button className="btn btn--ghost jd-sq" data-testid="detail-fav" aria-label={t('nav.favorites')} onClick={() => act(() => fav.toggle(x.id))}>{fav.has(x.id) ? '♥' : '♡'}<span className="jd-sq-t"> {t('nav.favorites')}</span></button>
-          </div>
+          {mine && !collected ? <div className="jd-actions">{contact}</div> : <ContactButtons {...contactsOf(x)} other={collected ? '' : 'chat'}>{contact}</ContactButtons>}
         </aside>
       </div>
     </section>

@@ -243,7 +243,7 @@ label { display:block; margin:8px 0; font-size:14px } label input,label select {
 }
 
 /* 일자리 상세(알바몬 구성, 대표 2026-12-15 요청 — PR #137에서 가져옴) */
-.jd { padding-bottom:150px } .jd-back { display:inline-block; margin:4px 0 10px; color:var(--ink); text-decoration:none }
+.jd { padding-bottom:200px } .jd-back { display:inline-block; margin:4px 0 10px; color:var(--ink); text-decoration:none }
 .jd-head { background:var(--surface); border-radius:16px; box-shadow:0 1px 6px rgba(0,0,0,.08); padding:14px; display:flex; flex-direction:column; gap:6px }
 .jd-img { aspect-ratio:16/9; max-height:220px; width:100%; border-radius:12px; background:#eef3ec; display:flex; align-items:center; justify-content:center; overflow:hidden } .jd-img img { width:100%; height:100%; object-fit:cover } .jd-cat i { font-size:48px }
 .jd-chips { display:flex; gap:6px; margin-top:6px } .jd-chip { font-size:12px; padding:2px 8px; border-radius:6px; background:#f1f5ef; color:#33691e; font-weight:600 } .jd-chip--dday { background:#fff1ea; color:#d84315 }
@@ -263,12 +263,16 @@ label { display:block; margin:8px 0; font-size:14px } label input,label select {
 .jd-doc-text { white-space:pre-wrap; margin:12px 0 4px; font-size:14px; line-height:1.6 } .jd-report { text-align:right; margin:10px 0 }
 .jd-aside { position:fixed; left:10px; right:10px; bottom:calc(84px + env(safe-area-inset-bottom)); max-width:500px; margin:0 auto; z-index:9; background:var(--surface); border:1px solid var(--line); border-radius:16px; padding:8px; box-shadow:0 4px 18px rgba(40,50,30,.16) }
 .jd-aside-co, .jd-aside small, .jd-sq-t { display:none }
-.jd-actions { display:flex; gap:8px } .jd-actions .btn { flex:1; text-align:center; padding:10px 6px; white-space:nowrap; font-size:15px; overflow:hidden; text-overflow:ellipsis } .jd-actions .jd-sq { flex:0 0 44px } .jd-call { background:#d84315 }
+.jd-actions, .jd-nones { display:flex; flex-wrap:wrap; gap:8px } .jd-actions .btn, .jd-nones .btn { flex:1 1 auto; text-align:center; padding:10px 10px; white-space:nowrap; font-size:15px; overflow:hidden; text-overflow:ellipsis } .jd-actions .jd-sq { flex:0 0 44px } .jd-call { background:#d84315 }
+/* Zalo·카톡 버튼: 적힌 것은 각 앱 색, 안 적힌 것은 아래 줄에 회색(대표 2026-12-24) */
+.jd-zalo { background:#0068ff } .jd-kakao { background:#fee500; color:#191919 } .jd-nones { margin-top:8px } .jd-nones .btn { background:#eceff1; color:#607d8b; font-size:13px; padding:7px 6px } /* 폭 360 휴대폰: 베트남어 머리 줄이 넘치고 아래 메뉴가 두 줄이 되던 것 */
+@media (max-width:380px) { .top { padding:10px; gap:4px } .top .brand { font-size:14px } .top .lang { gap:3px } .top .pill { padding-left:5px } .top .pill select { font-size:12px } .tabs span { white-space:nowrap; font-size:11px } }
+.jd-hint { margin:2px 4px 8px; font-size:14px; line-height:1.4 }
 @media (min-width:900px) {
   .jd { padding-bottom:40px } .jd-grid { display:grid; grid-template-columns:minmax(0,1fr) 280px; gap:20px; align-items:start }
   .jd-head { display:grid; grid-template-columns:240px 1fr; column-gap:20px } .jd-head .jd-img { grid-row:span 6; aspect-ratio:4/3 } .jd-sum { grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); grid-column:1 / -1 }
   .jd-tabs { margin:14px 0 0; background:#fff } .jd-sq-t { display:inline } .jd-kv:not(.jd-doc-kv) { display:grid; grid-template-columns:1fr 1fr; column-gap:24px } .jd-kv:not(.jd-doc-kv) .jd-row:nth-last-child(2):nth-child(odd) { border-bottom:0 }
-  .jd-aside { position:sticky; top:110px; left:auto; right:auto; bottom:auto; max-width:none; margin:22px 0 0; display:flex; flex-direction:column; gap:8px; padding:16px } .jd-aside-co, .jd-aside small { display:block } .jd-actions { flex-direction:column } .jd-actions .jd-sq { flex:1 }
+  .jd-aside { position:sticky; top:110px; left:auto; right:auto; bottom:auto; max-width:none; margin:22px 0 0; display:flex; flex-direction:column; gap:8px; padding:16px } .jd-aside-co, .jd-aside small { display:block } .jd-actions { flex-direction:column } .jd-actions .btn, .jd-actions .jd-sq { flex:none } .jd-nones { margin-top:0 }
 }
 .jd-chip--part { background:#fff0e6; color:#e8590c }
 .jd-map { display:block; width:100%; height:220px; border:0; border-radius:10px; margin:10px 0 }
