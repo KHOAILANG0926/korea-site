@@ -2,6 +2,7 @@
 // 값이 없는 칸은 '미기재'로 두고 지어내지 않는다. 역·동네 이름은 한국어가 아닌 화면에서 로마자와 한글을 함께 보인다(placeName.ts).
 import { registerMessages } from '../i18n'
 import type { Listing } from '../data/types'
+import { KIND_NAMES, kindName } from './jobWords.mjs'
 import { placeShort, placeText } from './placeName'
 
 export interface JobHours { days: number[]; from: string; to: string }
@@ -11,16 +12,8 @@ export interface JobFactsRow {
 }
 export const factsOf = (l: Pick<Listing, 'attrs'>): JobFactsRow | null => { const f = l.attrs?.facts as JobFactsRow | undefined; return f && typeof f === 'object' && typeof f.kind === 'string' ? f : null }
 
-/** 직종 이름: [베트남어(제목에 저장되는 글자 — jobi-app korea_fb_survey.JOB_KINDS와 같음), 영어]. 열쇠가 한국어 이름. */
-export const KIND_NAMES: Record<string, readonly [string, string]> = {
-  홀서빙: ['Phục vụ quán ăn', 'Restaurant server'], '주방 조리': ['Làm bếp', 'Cook'], '주방 보조': ['Phụ bếp, rửa bát', 'Kitchen helper'], '카페 음료': ['Nhân viên quán cà phê', 'Café staff'],
-  '매장 직원': ['Nhân viên cửa hàng', 'Shop staff'], '공장 생산': ['Công nhân nhà máy', 'Factory worker'], '물류 창고': ['Kho hàng, bốc xếp', 'Warehouse'], 청소: ['Dọn dẹp, vệ sinh', 'Cleaning'],
-  '호텔 객실 청소': ['Dọn phòng khách sạn', 'Hotel housekeeping'], 농장: ['Làm nông trại', 'Farm work'], 수산: ['Thủy sản', 'Fishery'], 건설: ['Xây dựng', 'Construction'], 용접: ['Thợ hàn', 'Welder'],
-  '미용 네일': ['Làm tóc, nail', 'Hair & nails'], 배달: ['Giao hàng', 'Delivery'], 사무: ['Nhân viên văn phòng', 'Office'], '통역 번역': ['Phiên dịch, biên dịch', 'Interpreter'],
-  '식당 직원': ['Nhân viên quán ăn', 'Restaurant staff'], '직원 모집': ['Tuyển nhân viên', 'Staff wanted'],
-}
-const pick = (lang: string) => (lang === 'vi' ? 0 : lang === 'en' ? 1 : -1)
-export const kindName = (kind: string, lang: string): string => { const i = pick(lang); return i < 0 ? kind : KIND_NAMES[kind]?.[i as 0 | 1] ?? kind }
+/** 직종 이름표는 jobWords.mjs 한 곳(서버도 같이 씀). */
+export { KIND_NAMES, kindName } from './jobWords.mjs'
 const BY_VI = new Map(Object.entries(KIND_NAMES).map(([ko, [vi]]) => [vi, ko]))
 /** 저장된 제목 '직종 – 곳'을 화면 언어로. 정해진 모양이 아니면 null(다른 글 — 기존 번역 방식). */
 export function factTitle(title: string, lang: string): string | null {
