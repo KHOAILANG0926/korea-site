@@ -308,3 +308,21 @@ label { display:block; margin:8px 0; font-size:14px } label input,label select {
 .hero-bar[data-tight] .pill-ic { margin-right:.15em; flex-shrink:0 } .hero-bar[data-tight] .pill-ic svg { width:1.1em; height:1.1em } .hero-bar[data-tight] .pill::after { width:.4em; height:.4em; margin:0 .45em 0 .1em }
 .hero-bar[data-tight] .bell.round { width:calc(var(--u)*.056); min-width:0; flex-shrink:0 } .hero-bar[data-tight] .login-pill, .hero-bar[data-tight] .remit { padding:0 .5em } .hero-bar[data-tight] .remit { gap:.15em } .hero-bar[data-tight] .remit svg { width:1.2em; height:1.2em }
 .hero-bar[data-tight="2"] { --f:clamp(9.5px,calc(var(--u)*.029),16px) } .hero-bar[data-tight="2"] .login-pill, .hero-bar[data-tight="2"] .remit { font-size:var(--f) }
+
+/* 생활 목록(대표 2026-12-24): 중고 = 당근 방식 사진 카드, 방 = 다방 방식(사진 카드 + 지도). 일자리 목록은 그대로 */
+.shell:has(.jb--photo) { max-width:1200px }
+.jb--photo .jb-list { grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px 12px } @media (min-width:700px) { .jb--photo .jb-list { grid-template-columns:repeat(3,minmax(0,1fr)); gap:24px 16px } } @media (min-width:1000px) { .jb--photo:not(.jb--room) .jb-list { grid-template-columns:repeat(4,minmax(0,1fr)) } }
+.jb-pcard { background:none; box-shadow:none; border-radius:0; overflow:visible } .jb-pcard .jb-star { top:8px; right:8px; color:#fff; text-shadow:0 0 4px rgba(0,0,0,.7); font-size:22px }
+.jb-plink { display:flex; flex-direction:column; gap:2px; color:var(--ink); text-decoration:none; min-width:0 }
+.jb-pimg { aspect-ratio:4/3; border-radius:12px; background:#f4f2ed; overflow:hidden; display:flex; align-items:center; justify-content:center; color:var(--muted); font-size:13px; margin-bottom:8px } .jb-pimg img { width:100%; height:100%; object-fit:cover }
+.jb--photo:not(.jb--room) .jb-pimg { aspect-ratio:1 }
+.jb-price { font-size:17px; line-height:1.3 } .jb-vnd { color:var(--pay); font-size:12px } .jb-ptitle { font-size:14px; line-height:1.35; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden } .jb-pfacts { font-size:13px; color:var(--ink) } .jb-pwhere { color:var(--muted); font-size:12px }
+.jb--photo:not(.jb--room) .jb-plink { gap:3px } .jb--photo:not(.jb--room) .jb-ptitle { order:-1 } .jb--photo:not(.jb--room) .jb-pimg { order:-2 }
+.jb-cols { display:block } .jb-side .lb-map { height:300px }
+@media (min-width:900px) { .jb--room .jb-cols { display:grid; grid-template-columns:minmax(0,1fr) 400px; gap:28px; align-items:start } .jb--room .jb-main { order:1 } .jb--room .jb-side { order:2; position:sticky; top:70px } .jb--room .jb-side .lb-map { height:520px; margin-top:0 } }
+/* 사진 여러 장(등록 칸·상세) */
+.pf-photos { display:flex; flex-wrap:wrap; gap:8px; margin-top:6px } .pf-photos > * { width:76px; height:76px; border-radius:10px; position:relative; overflow:hidden } .pf-photos img { width:100%; height:100%; object-fit:cover }
+.pf-photos .pf-add { border:1.5px dashed var(--line); display:flex; align-items:center; justify-content:center; color:var(--muted); font-size:13px; cursor:pointer; margin:0 } .pf-photos .pf-add input { position:absolute; inset:0; opacity:0; cursor:pointer; height:100% }
+.pf-photos button { position:absolute; top:2px; right:2px; width:22px; height:22px; padding:0; border-radius:50%; background:rgba(0,0,0,.6); color:#fff; font-size:12px; line-height:22px } .pf-photos .pf-cover { position:absolute; left:0; right:0; bottom:0; background:rgba(0,0,0,.6); color:#fff; font-size:11px; text-align:center }
+.jd-thumbs { display:flex; gap:6px; overflow-x:auto; margin-top:6px } .jd-thumbs button { flex:none; width:64px; height:48px; padding:0; border-radius:8px; overflow:hidden; border:2px solid transparent; background:none } .jd-thumbs button.on { border-color:var(--primary) } .jd-thumbs img { width:100%; height:100%; object-fit:cover }
+.jd-gal { min-width:0 } @media (min-width:900px) { .jd-head .jd-gal { grid-row:span 6 } .jd-head .jd-gal .jd-img { grid-row:auto } }

@@ -19,12 +19,13 @@ import { WageText, useRates, samePay } from './WageText'
 import { WAGE_KEYS } from './wage'
 import { ApplyBox, ExpiryLine } from './Applications'
 import { EligTags } from './EligTags'
+import { hasRoomPrice, photosOf, roomPriceText, roomVnd } from './roomInfo'
 import './jobMessages'
 
 /** 등록물 상세: 대화하기·관심·신고. 일자리·생활이 같은 화면을 쓴다. */
 export default function ListingDetail({ basePath, variant }: { basePath: string; variant?: 'job' }) {
   const { id = '' } = useParams(); const { t, language } = useI18n(); const repo = useRepo(); const nav = useNavigate(); const { me } = useSession(); const kindOf = useKindDef(); const imageOf = useListingImage(); const fav = useFavorites()
-  const [msg, setMsg] = useState(''); const [applyOpen, setApplyOpen] = useState(false); const rates = useRates()
+  const [msg, setMsg] = useState(''); const [applyOpen, setApplyOpen] = useState(false); const rates = useRates(); const [shot, setShot] = useState(0)
   // 목록의 '지원하기'(?apply=1)로 들어오면 지원 칸으로 내려가 바로 연다(알바몬처럼 목록에서 지원 시작).
   const [sp] = useSearchParams(); const wantApply = sp.get('apply') === '1'; const scrolled = useRef(false)
   const toApply = (el: HTMLDivElement | null) => { if (el && wantApply && !scrolled.current) { scrolled.current = true; el.scrollIntoView({ block: 'center' }) } }
@@ -167,7 +168,12 @@ export default function ListingDetail({ basePath, variant }: { basePath: string;
   }
   // 생활(방·중고·상점) 상세: 일자리와 같은 모양(머리 → 기본 정보 → 위치 → 설명, 폰 아래·PC 오른쪽 연락 상자). 적힌 값만 보인다
   const label = (k: string) => t(k).replace(/\s*\(.*\)/, '')
-  const info = [[t('listing.price'), x.price], [t('common.city'), krText(x.city, language)], ...(kind?.fields ?? []).filter((f) => !WAGE_KEYS.includes(f.key)).map((f) => [label(f.labelKey), fieldText(f.key)])].filter(([, v]) => v)
+  // 숫자 칸은 이름표 괄호의 단위를 값에 붙인다(보증금(만원) 300 → 보증금 · 300 만원)
+  const valueText = (f: { key: string; labelKey: string; type?: string }) => { const v = fieldText(f.key); const unit = /\(([^)]*)\)/.exec(t(f.labelKey))?.[1] ?? ''; return v && f.type === 'number' && unit ? `${v}${/^[㎡만]/.test(unit) ? '' : ' '}${unit}` : v }
+  const priced = x.kind === 'room' && hasRoomPrice(x); const priceText = priced ? roomPriceText(x, (k) => t(`living.deal.${k}`)) : x.price
+  const vnd = priced ? roomVnd(x, rates, language) : null; const vndText = vnd && [vnd.deposit, vnd.rent].filter(Boolean).join(' · ')
+  const info = [[t('listing.price'), priceText], [t('common.city'), krText(x.city, language)], ...(kind?.fields ?? []).filter((f) => !WAGE_KEYS.includes(f.key)).map((f) => [label(f.labelKey), valueText(f)])].filter(([, v]) => v)
+  const shots = photosOf(x); const cur = shots[Math.min(shot, shots.length - 1)] ?? imageOf(x)
   const pt = validCoord(x.lat, x.lng) ? { lat: x.lat as number, lng: x.lng as number } : null
   const contact = (
     <>
@@ -179,10 +185,11 @@ export default function ListingDetail({ basePath, variant }: { basePath: string;
     <section className="jd" data-testid="listing-detail">
       <Link className="jd-back" to={`/${basePath}`}>← {t('common.back')}</Link>
       <div className="jd-head">
-        <div className="jd-img">{imageOf(x) ? <img className="contain" src={imageOf(x)!} alt="" data-testid="detail-photo" /> : <span className="jd-cat">{t(kind?.labelKey ?? x.kind)}</span>}</div>
+        <div className="jd-gal"><div className="jd-img">{cur ? <img className="contain" src={cur} alt="" data-testid="detail-photo" /> : <span className="jd-cat">{t(kind?.labelKey ?? x.kind)}</span>}</div>
+          {shots.length > 1 && <div className="jd-thumbs" data-testid="detail-thumbs">{shots.map((u, i) => <button key={u} type="button" className={i === shot ? 'on' : ''} onClick={() => setShot(i)}><img src={u} alt="" loading="lazy" /></button>)}</div>}</div>
         <div className="jd-chips"><span className="jd-chip">{t(kind?.labelKey ?? x.kind)}</span></div>
         <h2 data-testid="detail-title">{title}</h2>
-        {x.price && <p className="jd-pay" data-testid="detail-wage"><b>{x.price}</b></p>}
+        {priceText && <p className="jd-pay" data-testid="detail-wage"><b>{priceText}</b>{vndText && <small> ≈ {vndText}</small>}</p>}
         <EligTags l={x} testid="detail-elig" />
       </div>
       <div className="jd-grid">
