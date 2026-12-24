@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import handler, { textHash, reserveMicro, requesterKey } from '../../api/listing-translate.js'
+import handler, { listingTextHash, textHash, reserveMicro, requesterKey } from '../../api/listing-translate.js'
 import { costUsd, untranslated } from '../../api/_lib/translateAi.js'
 
 const res = () => { const r: any = { code: 0, body: null }; r.status = (c: number) => { r.code = c; return r }; r.json = (b: unknown) => { r.body = b; return r }; return r }
@@ -46,6 +46,11 @@ describe('api/listing-translate', () => {
     expect(r.code).toBe(200); expect(r.body).toEqual({ title: 'Bản dịch tiếng Việt của tin: 창고 포장', desc: 'Bản dịch tiếng Việt của tin: 월 250만원' }); expect(s.ai).toHaveLength(2)
     expect(s.store.get(`${textHash('창고 포장')}:vi`)?.body).toBe('Bản dịch tiếng Việt của tin: 창고 포장')
     r = res(); await handler(req(), r); expect(r.body.title).toBe('Bản dịch tiếng Việt của tin: 창고 포장'); expect(s.ai).toHaveLength(2) // 두 번째 조회는 AI 0번
+  })
+  it('쇼트 용어의 잘못된 베트남어 캐시만 새 키로 다시 번역한다', () => {
+    expect(listingTextHash('금속 쇼트 작업', 'vi')).not.toBe(textHash('금속 쇼트 작업'))
+    expect(listingTextHash('금속 쇼트 작업', 'en')).toBe(textHash('금속 쇼트 작업'))
+    expect(listingTextHash('용접 작업', 'vi')).toBe(textHash('용접 작업'))
   })
   it('베트남어 금속 가공 공고에서 쇼트는 표면 처리 용어로 안내한다', async () => {
     const s = fake({ title: '금속 쇼트 작업', description: '' }); const r = res(); await handler(req(), r)

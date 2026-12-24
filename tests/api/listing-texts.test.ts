@@ -12,10 +12,10 @@ const ROWS = [
 ]
 // 가짜 서버: 등록물 읽기(공개 권한)·번역 저장 표(해시+언어)·예산·AI(JSON 배열 답). AI 호출 횟수를 센다.
 function fake(opt: { cap?: number; bad?: boolean } = {}) {
-  const store = new Map<string, { body: string | null; cid: string }>(); let n = 0; const ai: string[] = []; let spent = 0
+  const store = new Map<string, { body: string | null; cid: string }>(); let n = 0; const ai: string[] = []; const systems: string[] = []; let spent = 0
   vi.stubGlobal('fetch', vi.fn(async (u: string, init?: any) => {
     if (u.includes('/rest/v1/listings')) return { ok: true, json: async () => ROWS }
-    if (u.includes('api.anthropic.com')) { const t = JSON.parse(init.body).messages[0].content; ai.push(t); const arr = JSON.parse(t) as string[]; return { ok: true, json: async () => ({ content: [{ type: 'text', text: opt.bad ? 'xx' : JSON.stringify(arr.map((s) => `Bản dịch tiếng Việt của tin: ${s}`)) }], usage: { input_tokens: 50, output_tokens: 30 } }) } }
+    if (u.includes('api.anthropic.com')) { const b = JSON.parse(init.body); systems.push(b.system); const t = b.messages[0].content; ai.push(t); const arr = JSON.parse(t) as string[]; return { ok: true, json: async () => ({ content: [{ type: 'text', text: opt.bad ? 'xx' : JSON.stringify(arr.map((s) => `Bản dịch tiếng Việt của tin: ${s}`)) }], usage: { input_tokens: 50, output_tokens: 30 } }) } }
     const a = JSON.parse(init.body); const k = `${a.h}:${a.l}`
     if (u.includes('translate_request_hit')) return { ok: true, json: async () => true }
     if (u.includes('record_translation_usage')) return { ok: true, json: async () => null }
@@ -26,7 +26,7 @@ function fake(opt: { cap?: number; bad?: boolean } = {}) {
     if (u.includes('release_text_translation')) { store.delete(k); return { ok: true, json: async () => null } }
     return { ok: false }
   }))
-  return { store, ai }
+  return { store, ai, systems }
 }
 
 describe('api/listing-texts — 목록 글 묶음 번역', () => {
@@ -36,6 +36,12 @@ describe('api/listing-texts — 목록 글 묶음 번역', () => {
   it('AI 답은 같은 개수의 글 배열일 때만', () => { expect(parseList('["a","b"]', 2)).toEqual(['a', 'b']); expect(parseList('["a"]', 2)).toBeNull(); expect(parseList('nope', 1)).toBeNull() })
   it('형식이 틀리면 400(공고 30건 넘음 포함)', async () => {
     fake(); const r = res(); await handler(req({ ids: Array.from({ length: MAX_IDS + 1 }, () => A), to: 'vi' }), r); expect(r.code).toBe(400)
+  })
+  it('금속 가공 쇼트 용어가 목록 제목 번역에도 적용된다', async () => {
+    const s = fake(); const r = res(); await handler(req(), r)
+    expect(r.code).toBe(200)
+    expect(s.systems[0]).toContain('shot blasting for metal surface treatment')
+    expect(s.systems[0]).toContain('phun bi xử lý bề mặt')
   })
   it('여러 공고의 제목을 AI 한 번에, 같은 제목은 한 번만, 저장해 다시 부르지 않음', async () => {
     const s = fake(); let r = res(); await handler(req(), r)
