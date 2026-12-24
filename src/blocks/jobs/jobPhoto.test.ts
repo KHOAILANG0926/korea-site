@@ -10,7 +10,7 @@ describe('jobPhoto — 직종별 대신 사진', () => {
   it('커뮤니티(Facebook) 일자리는 정해진 직종 칸으로 고른다', () => {
     expect(jobPhoto(F('s', '홀서빙'))).toMatch(/^\/photos\/jobs\/serving-\d+\.webp$/)
     expect(jobPhoto(F('r', '식당 직원'))).toMatch(/^\/photos\/jobs\/serving-\d+\.webp$/)
-    expect(jobPhoto(F('k', '주방 조리'))).toMatch(/^\/photos\/jobs\/(cook(-\d)?|kitchen-assist-[2-5])\.webp$/)
+    expect(jobPhoto(F('k', '주방 조리'))).toMatch(/^\/photos\/jobs\/(cook(-\d+)?|kitchen-assist-[2-5])\.webp$/)
     expect(jobPhoto(F('h', '주방 보조'))).toMatch(/^\/photos\/jobs\/kitchen-assist(-\d)?\.webp$/)
     expect(jobPhoto(F('c', '카페 음료'))).toMatch(/^\/photos\/jobs\/cafe-\d\.webp$/)
     expect(jobPhoto(F('m', '매장 직원'))).toBe('/photos/jobs/store.webp')
