@@ -20,6 +20,31 @@ const BRANDS: { words: RegExp; photo: string }[] = [
   { words: /(^|[^a-z])bhc([^a-z]|$)|비에이치씨/i, photo: 'brand-bhc' },
   // BBQ는 '고기 BBQ' 같은 일반 말과 겹치므로 가게 이름이 BBQ뿐이거나 치킨이 붙었을 때만
   { words: /^\s*bb\.?q(\s|$)|bb\.?q\s*(치킨|chicken)|비비큐/i, photo: 'brand-bbq' },
+  // 알바 공고가 많은 체인을 미리 등록(대표 2026-12-25). 일반 말과 겹치는 이름(CU·subway)은 글 맨 앞이거나 뜻이 분명할 때만
+  { words: /이디야|ediya/i, photo: 'brand-ediya' },
+  { words: /메가\s*(mgc\s*|엠지씨\s*)?커피|mega\s*(mgc\s*)?coffee/i, photo: 'brand-mega' },
+  { words: /컴포즈|compose\s*coffee/i, photo: 'brand-compose' },
+  { words: /빽\s*다방|paik['’]?s?\s*(dabang|coffee)/i, photo: 'brand-paik' },
+  { words: /투썸|twosome/i, photo: 'brand-twosome' },
+  { words: /스타벅스|starbucks/i, photo: 'brand-starbucks' },
+  { words: /파리\s*바게[뜨트]|paris\s*baguette/i, photo: 'brand-paris' },
+  { words: /던킨|dunkin/i, photo: 'brand-dunkin' },
+  { words: /배스킨|베스킨|baskin/i, photo: 'brand-baskin' },
+  { words: /맘스\s*터치|mom['’]?s\s*touch/i, photo: 'brand-momstouch' },
+  { words: /맥도날드|mc\s*donald/i, photo: 'brand-mcdonalds' },
+  { words: /버거킹|burger\s*king/i, photo: 'brand-burgerking' },
+  { words: /롯데리아|lotteria/i, photo: 'brand-lotteria' },
+  { words: /(^|[^a-z])kfc([^a-z]|$)/i, photo: 'brand-kfc' },
+  { words: /[서써]브웨이|^\s*subway(?!\s*(station|line))(\s|$)/i, photo: 'brand-subway' },
+  { words: /굽네|goobne/i, photo: 'brand-goobne' },
+  { words: /네네\s*치킨|nene\s*chicken/i, photo: 'brand-nene' },
+  { words: /^\s*CU(\s|$)|CU\s*편의점|편의점\s*CU|(^|\s)씨유(\s|$|편의점)/, photo: 'brand-cu' },
+  { words: /gs\s*25|지에스\s*25/i, photo: 'brand-gs25' },
+  { words: /세븐\s*일레븐|(7|seven)[\s-]*eleven/i, photo: 'brand-seveneleven' },
+  { words: /올리브\s*영|olive\s*young/i, photo: 'brand-oliveyoung' },
+  { words: /쿠팡(?!\s*이츠)|coupang(?!\s*eats)/i, photo: 'brand-coupang' },
+  { words: /본죽|본도시락|bon\s*juk/i, photo: 'brand-bonjuk' },
+  { words: /한솥|hansot/i, photo: 'brand-hansot' },
 ]
 
 const RULES: { words: RegExp; photos: string[] }[] = [
@@ -45,9 +70,11 @@ const RULES: { words: RegExp; photos: string[] }[] = [
   { words: /제조|생산|조립|포장|조작원|단순 종사원|공장/, photos: ['factory', 'packing', 'sorting'] },
 ]
 
-const shopText = (l: Listing): string => {
+// '스타벅스 옆 식당'·'gần Starbucks'처럼 길 안내로 나온 이름은 그 가게 공고가 아니다
+const NEARBY = /\S+\s*(옆|앞|뒤|근처|부근|건너편|맞은편)(에|의|에서)?(?=\s|$)|(gần|cạnh|đối diện|near|next to)\s+\S+(\s+\S+)?/gi
+const shopTexts = (l: Listing): string[] => {
   const f = (l.attrs?.facts ?? null) as { shop?: unknown } | null
-  return `${typeof f?.shop === 'string' ? f.shop : ''} ${l.title}`
+  return [typeof f?.shop === 'string' ? f.shop : '', l.title].map((t) => t.normalize('NFC').replace(NEARBY, ' '))
 }
 const factKind = (l: Listing): string => {
   const f = (l.attrs?.facts ?? null) as { kind?: unknown } | null
@@ -66,7 +93,8 @@ const hash = (s: string) => {
 }
 
 export function jobPhoto(l: Listing): string | null {
-  const brand = BRANDS.find((b) => b.words.test(shopText(l)))
+  const texts = shopTexts(l)
+  const brand = BRANDS.find((b) => texts.some((t) => b.words.test(t)))
   if (brand) return `/photos/jobs/${brand.photo}.webp`
   for (const text of [factKind(l), jobName(l), l.title]) {
     // 괄호 안(일하는 곳 예시: '건물 청소원(…사무실,병원…)')은 직종이 아니라서 보지 않는다

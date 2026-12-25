@@ -20,3 +20,11 @@ Việc gần Bạn(jobi-app) 사진 목록(`data/industry-photos`)에서 가져�
   (https://commons.wikimedia.org/wiki/File:IMG_bb.q_Chicken.jpg) — 간판 부분만 잘라 가운데에 놓고 둘레는 같은 사진을 흐리게 채움
 - 체인 공식 로고(자유 이용 사진이 없는 체인, 대표 2026-12-25). 각 회사의 상표이며 어느 가게 공고인지 알리는 용도로만 쓴다. 내려 달라는 요청이 오면 파일과 `BRANDS` 줄을 지운다:
   brand-norang(www.norangtongdak.co.kr 사이트 아이콘), brand-ssada(www.ssadagb.com), brand-hoocham(www.hoocham.com), brand-misssaigon(miss420.net), brand-goban(gobanglobal.co.kr)
+  brand-ediya(ediya.com), brand-mega(www.mega-mgccoffee.com BI 화면), brand-compose(composecoffee.com), brand-paik(paikdabang.com), brand-twosome(www.twosome.co.kr), brand-starbucks(www.starbucks.co.kr),
+  brand-paris(www.paris.co.kr), brand-dunkin(www.dunkindonuts.co.kr), brand-baskin(www.baskinrobbins.co.kr), brand-goobne(www.goobne.co.kr), brand-nene(nenechicken.com), brand-oliveyoung(www.oliveyoung.co.kr),
+  brand-coupang(www.coupang.com), brand-bonjuk(www.bonif.co.kr), brand-hansot(www.hsd.co.kr)
+  위키미디어 공용에 올라온 로고 파일: brand-momstouch("Mom's Touch logo (2020).svg"), brand-mcdonalds("McDonald's Golden Arches.svg"), brand-burgerking("Burger King 2020.svg"), brand-subway("Subway 2016 logo.svg"), brand-seveneleven("7-eleven logo.svg"), brand-kfc("KFC Logo.svg"), brand-cu("CU BI (2017).svg")
+- brand-gs25.webp — "GS25 S-Madeul-yeok branch 20181122 133828", LERK, CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+  (https://commons.wikimedia.org/wiki/File:GS25_S-Madeul-yeok_branch_20181122_133828.jpg) — 800×500으로 잘라 줄임
+- brand-lotteria.webp — "Lotteria Okcheon Branch 20240730", LandAndTree, CC0
+  (https://commons.wikimedia.org/wiki/File:Lotteria_Okcheon_Branch_20240730.jpg) — 800×500으로 잘라 줄임

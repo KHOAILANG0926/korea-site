@@ -29,6 +29,14 @@ describe('jobPhoto — 직종별 대신 사진', () => {
     expect(jobPhoto(shop('b2', 'BBQ'))).toBe('/photos/jobs/brand-bbq.webp')
     expect(jobPhoto(shop('b3', 'BBQ치킨 논현점'))).toBe('/photos/jobs/brand-bbq.webp')
     expect(String(jobPhoto(shop('b4', '강남 고기 BBQ 식당')))).not.toContain('brand-')
+    const chains: [string, string][] = [['이디야커피 구로점', 'ediya'], ['메가MGC커피 신촌점', 'mega'], ['MEGA COFFEE', 'mega'], ['컴포즈커피', 'compose'], ['빽다방', 'paik'], ['투썸플레이스', 'twosome'], ['스타벅스', 'starbucks'], ['파리바게트 잠실점', 'paris'], ['던킨', 'dunkin'], ['배스킨라빈스', 'baskin'], ["Mom's Touch", 'momstouch'], ['맘스터치 안산점', 'momstouch'], ['맥도날드', 'mcdonalds'], ['버거킹', 'burgerking'], ['Lotteria', 'lotteria'], ['KFC 강남점', 'kfc'], ['Subway', 'subway'], ['써브웨이', 'subway'], ['굽네치킨', 'goobne'], ['네네치킨', 'nene'], ['CU 역삼점', 'cu'], ['CU', 'cu'], ['GS25 마들역점', 'gs25'], ['7-Eleven', 'seveneleven'], ['올리브영', 'oliveyoung'], ['쿠팡 풀필먼트', 'coupang'], ['본죽&비빔밥', 'bonjuk'], ['한솥도시락', 'hansot']]
+    const files = new Set(Object.keys(import.meta.glob('/public/photos/jobs/*.webp')))
+    for (const [name, f] of chains) {
+      expect(jobPhoto(shop(name, name, '주방 조리')), name).toBe(`/photos/jobs/brand-${f}.webp`)
+      expect(files.has(`/public/photos/jobs/brand-${f}.webp`), f).toBe(true)
+    }
+    // 길 안내로 나온 체인 이름·일반 말은 그 체인 공고가 아니다
+    for (const title of ['스타벅스 옆 식당 서빙', '맥도날드 건너편 고깃집', 'Quán ăn gần Starbucks tuyển phục vụ', 'Near subway station', 'Tuyển cu li', '쿠팡이츠 배달']) expect(String(jobPhoto(L(title, title))), title).not.toContain('brand-')
     const seen = new Set(Array.from({ length: 40 }, (_, i) => jobPhoto(F('v' + i, '홀서빙'))))
     expect(seen.size).toBeGreaterThanOrEqual(10)
   })
