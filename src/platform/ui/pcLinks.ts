@@ -2,5 +2,5 @@ import type { PcKey } from './pcText'
 
 /** 아직 열지 않은 서비스. 열리면 여기서 빼고 LINK에 주소를 적는다(메뉴·사진·바닥글이 모두 이 표를 쓴다). */
 export const SOON: PcKey[] = ['shopping', 'phone', 'move', 'clean', 'hospital', 'visa', 'korean', 'flight', 'car', 'qna', 'tips', 'reviews', 'events', 'ads']
-const LINK: Partial<Record<PcKey, string>> = { jobs: '/jobs', part: '/jobs?type=part', room: '/living?kind=room', used: '/living?kind=used', shop: '/living?kind=shop', remit: '/finance' }
+const LINK: Partial<Record<PcKey, string>> = { jobs: '/jobs', part: '/jobs?type=part', full: '/jobs?type=full', room: '/living?kind=room', used: '/living?kind=used', shop: '/living?kind=shop', remit: '/finance' }
 export const linkOf = (id: PcKey) => LINK[id] ?? `/soon/${id}`

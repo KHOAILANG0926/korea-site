@@ -17,7 +17,7 @@ describe('PC 일자리 고르는 칸', () => {
     expect(ids({ ...NO_PICKS, korean: ['basic', 'high'] })).toBe('ac')
     expect(ids({ ...NO_PICKS, korean: ['basic', 'high'], fit: ['vietnamese'] })).toBe('a')
   })
-  it('근무 형태가 안 적힌 공고는 정규로 넣지 않는다', () => { expect(ids({ ...NO_PICKS, work: ['full'] })).toBe('b'); expect(ids({ ...NO_PICKS, work: ['part'] })).toBe('a') })
+  it('알바와 직장은 겹치지 않고 합하면 전체', () => { expect(ids({ ...NO_PICKS, work: ['full'] })).toBe('b'); expect(ids({ ...NO_PICKS, work: ['part'] })).toBe('ac') })
   it('내 비자: 적어 둔 비자와 맞는 공고만', () => { expect(ids({ ...NO_PICKS, fit: ['visa'] })).toBe(''); expect(ids({ ...NO_PICKS, fit: ['visa'] }, { nationality: 'VN', visas: ['F-4'] })).toBe('b') })
   it('다시 누르면 풀린다', () => expect(togglePick(togglePick(NO_PICKS, 'cat', 'food'), 'cat', 'food')).toEqual(NO_PICKS))
 })

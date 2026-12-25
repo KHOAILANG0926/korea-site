@@ -1,20 +1,20 @@
-// PC 일자리 목록의 왼쪽 고르는 칸(대표 2026-12-25 시안). 원문에 적힌 값으로만 거르고, 적히지 않은 공고는 어느 칸에도 넣지 않는다.
+// PC 일자리 목록의 왼쪽 고르는 칸(대표 2026-12-25 시안). 원문에 적힌 값으로만 거르고, 적히지 않은 공고는 어느 칸에도 넣지 않는다(알바·직장만 jobInfo.isPartTime 규칙으로 모두 나눔).
 // 같은 묶음 안에서는 하나라도 맞으면, 묶음끼리는 모두 맞아야 남는다.
 import type { Listing } from '../data/types'
 import { eligibilityOf, type Viewer } from './eligibility'
 import { factsOf } from './factsView'
-import { isPartTime, jobCategory, jobFacts } from './jobInfo'
+import { isPartTime, jobCategory } from './jobInfo'
 
 export type JobPicks = Record<'fit' | 'work' | 'cat' | 'korean', string[]>
 export const NO_PICKS: JobPicks = { fit: [], work: [], cat: [], korean: [] }
 export const FIT = ['vietnamese', 'foreigner', 'visa'] as const
-export const WORK = ['full', 'part'] as const
+export const WORK = ['part', 'full'] as const
 export const KOREAN = ['none', 'basic', 'mid', 'high'] as const
 
 export function hasPick(l: Listing, group: keyof JobPicks, id: string, v: Viewer): boolean {
   if (group === 'cat') return jobCategory(l).id === id
   if (group === 'korean') return factsOf(l)?.korean === id
-  if (group === 'work') return id === 'part' ? isPartTime(l) : !isPartTime(l) && (l.attrs?.employ === 'full' || /정규|상용|기간의 정함이 없는/.test(jobFacts(l.desc ?? '')['고용형태'] ?? ''))
+  if (group === 'work') return isPartTime(l) === (id === 'part') // 알바와 직장은 겹치지 않는다
   const e = eligibilityOf(l); if (!e) return false
   if (id === 'vietnamese') return e.level === 'vietnamese'
   if (id === 'foreigner') return e.level === 'foreigner' || !!e.eps || e.visas.length > 0
