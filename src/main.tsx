@@ -1,3 +1,4 @@
+import '@fontsource-variable/inter/wght.css' // PC 글꼴: 한글 윈도우 기본 글꼴에 베트남어 글자(ệ·ứ·ờ)가 없어 섞여 보이던 것을 막는다(OFL)
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
