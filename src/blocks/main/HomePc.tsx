@@ -13,18 +13,15 @@ import { krText } from '../../platform/listings/krTerms'
 import { useFavorites } from '../../platform/listings/useFavorites'
 import { useJobTitles } from '../../platform/listings/useJobTitles'
 import ErrorBoundary from '../../platform/ui/ErrorBoundary'
-import LangCountry from '../../platform/ui/LangCountry'
 import { Icon } from '../../platform/ui/icons'
 import { PcIcon, PcIconDefs } from './PcIcons'
 import SearchBox from './SearchBox'
-import { pcText, type PcKey } from './pcText'
-import { linkOf } from './services'
+import { pcText, type PcKey } from '../../platform/ui/pcText'
+import { linkOf } from '../../platform/ui/pcLinks'
 
 const POPULAR = 6
 const CATS = 4
 type Loaded = { data?: Listing[]; loading: boolean; error: Error | null; reload: () => void }
-const INFO: PcKey[] = ['qna', 'tips', 'reviews', 'events', 'ads']
-const NAV: PcKey[] = ['jobs', 'room', 'used', 'phone', 'remit', 'move', 'clean', 'hospital', 'visa', 'korean', 'flight', 'car', 'shop']
 const PHOTOS: { id: PcKey; img: string; pos: string }[] = [{ id: 'jobs', img: '/photos/jobs/warehouse.webp', pos: '42% center' }, { id: 'hospital', img: '/photos/jobs/nurse.webp', pos: 'right center' }, { id: 'move', img: '/photos/home/used.webp', pos: '30% center' }]
 /** 그림 메뉴 세 묶음. 3D 그림이 있는 것은 그 그림(mi-*), 나머지는 PcIcon. */
 const GROUPS: { t: PcKey; ids: PcKey[] }[] = [{ t: 'gWork', ids: ['jobs', 'part'] }, { t: 'gHome', ids: ['room', 'used', 'shop'] }, { t: 'gLife', ids: ['phone', 'remit', 'move', 'clean', 'hospital', 'visa', 'korean', 'flight'] }]
@@ -85,21 +82,11 @@ function Side() {
   )
 }
 
-/** PC 메인 — 대표 2026-12-25 확정 시안 '첫화면 B' 그대로. 구역을 빼거나 더하지 않는다(바꾸려면 그림으로 먼저 여쭙는다). */
+/** PC 메인 — 대표 2026-12-25 확정 시안 '첫화면 B' 그대로. 구역을 빼거나 더하지 않는다(바꾸려면 그림으로 먼저 여쭙는다). 머리 줄·바닥글·바로가기는 모든 PC 화면 공통(platform/ui/PcChrome). */
 export default function HomePc() {
-  const { t, language } = useI18n(); const x = pcText(language); const { me } = useSession(); const blocks = useBlocks()
-  const unread = useAsync(async (r) => (me ? (await r.notices()).filter((n) => !n.read).length : 0), [me?.id]).data ?? 0
-  const kinds = popularsOf(blocks).flatMap((p) => p.kinds); const res = useAsync((r) => r.listings({ kinds }), [kinds.join()]); const n = res.data?.length ?? 0
-  const mine = [['/me', 'nav.me'], ['/chat', 'nav.chat'], ['/favorites', 'nav.favorites'], ['/notices', 'nav.notices'], ['/post', 'home.post']] as const
+  const { language } = useI18n(); const x = pcText(language); const kinds = popularsOf(useBlocks()).flatMap((p) => p.kinds); const res = useAsync((r) => r.listings({ kinds }), [kinds.join()])
   return (
     <div className="pc"><PcIconDefs />
-      <Link to="/jobs" className="pc-strip">{n > 0 && x('strip', n).split(/(\d+개?)/).map((w, i) => (i % 2 ? <b key={i}>{w}</b> : w))}</Link>
-      <header className="pc-top"><Link to="/" className="pc-logo">{t('app.name')}</Link>
-        <nav className="pc-info">{INFO.map((k) => <Link key={k} to={linkOf(k)}>{x(k)}</Link>)}</nav>
-        <div className="pc-top-r"><LangCountry className="pills" /><Link to="/notices" className="bell round" aria-label={t('nav.notices')}>{Icon.bell({ size: 22 })}{unread > 0 && <i className="dot" data-testid="unread-badge" />}</Link>
-          {me ? <Link to="/me" className="login-pill">{t('nav.me')}</Link> : <Link to="/auth" className="login-pill" data-testid="home-login">{x('login')}</Link>}</div></header>
-      <nav className="pc-nav">{NAV.map((k) => <Link key={k} to={linkOf(k)}>{x(k)}</Link>)}
-        <details className="pc-all"><summary aria-label={x('menu')}><i /><i /><i /></summary><div>{mine.map(([to, k]) => <Link key={to} to={to}>{t(k)}</Link>)}</div></details></nav>
       <section className="pc-hero">
         <div><h1>{x('title')}</h1><p>{x('sub')}</p><SearchBox wide />
           <div className="pc-words"><b>{x('hot')}</b>{WORDS.map(([w, to]) => <Link key={w} to={linkOf(to)}>{x(w)}</Link>)}</div></div>
@@ -109,11 +96,6 @@ export default function HomePc() {
       <div className="pc-cols"><ErrorBoundary><Jobs res={res} /></ErrorBoundary><Side /></div>
       <section className="pc-cmp"><div className="pc-hh"><h2>{x('cmp')}</h2><Link to="/living">{x('allSvc')} ›</Link></div>
         <div>{COMPARE.map((c) => <div key={c.id} className="pc-s4"><h3><PcIcon id={c.id} />{x(c.name)}</h3><p>{x(c.p)}</p><ul>{c.li.map((k) => <li key={k}>{x(k)}</li>)}</ul><Link to={linkOf(c.id)}>{x('cmpBtn')}</Link></div>)}</div></section>
-      <footer className="pc-foot"><div><div><b className="pc-logo">{t('app.name')}</b><p>{x('fNote')}</p></div>
-        <nav><b>{x('fFind')}</b>{(['jobs', 'room', 'used', 'shop'] as PcKey[]).map((k) => <Link key={k} to={linkOf(k)}>{x(k)}</Link>)}</nav>
-        <nav><b>{x('fLife')}</b>{(['phone', 'remit', 'hospital', 'moveClean'] as PcKey[]).map((k) => <Link key={k} to={linkOf(k === 'moveClean' ? 'move' : k)}>{x(k)}</Link>)}</nav>
-        <nav><b>{x('fInfo')}</b><Link to={linkOf('qna')}>{x('qna')}</Link><Link to={linkOf('ads')}>{x('ads')}</Link><Link to="/terms">{t('auth.viewTerms')}</Link><Link to="/privacy">{t('auth.viewPrivacy')}</Link></nav></div></footer>
-      <nav className="pc-quick"><Link to="/search" aria-label={t('home.search')}>{Icon.search({ size: 21 })}</Link><Link to="/chat" aria-label={t('nav.chat')}>{Icon.chat({ size: 21 })}</Link><Link to="/post" aria-label={t('home.post')}>{Icon.plus({ size: 21 })}</Link><Link to="/favorites" aria-label={t('nav.favorites')}>{Icon.heart({ size: 21 })}</Link></nav>
     </div>
   )
 }

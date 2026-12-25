@@ -70,6 +70,11 @@ try {
   await B.getByTestId('home-region').selectOption('서울'); await B.getByTestId('home-search-btn').click(); ok('PC 지역만 골라 찾기', new URL(B.url()).searchParams.get('city') === '서울' && await B.locator('[data-testid=search-hit], [data-testid=search-empty]').first().waitFor({ timeout: 5000 }).then(() => true, () => false))
   await B.goto(base + '/'); await seen(B, 'home-job'); ok('PC 메인에는 광장 입구 없음', (await B.getByTestId('svc-plaza').count()) === 0)
   await B.getByTestId('menu-part').click(); ok('PC 그림 메뉴 알바 → 알바 목록', B.url().endsWith('/jobs?type=part'))
+  await B.goto(base + '/jobs'); ok('PC 일자리 목록: 머리 줄·고르는 칸·목록', await seen(B, 'pick-work-part') && await seen(B, 'listing') && await B.locator('.pc-nav a.on').count() === 1 && await B.getByTestId('tab-me').count() === 0)
+  const all0 = await B.getByTestId('listing').count(); await B.getByTestId('listing-type-part').click(); ok('PC 알바만 고르기 = 왼쪽 칸과 같은 값', await B.getByTestId('pick-work-part').isChecked() && await B.getByTestId('listing').count() <= all0)
+  await B.getByTestId('listing-type-all').click(); ok('PC 전체로 되돌리기', await B.getByTestId('listing').count() === all0)
+  await B.locator('.pc-nav a', { hasText: /^(방·숙소|Phòng ở)$/ }).click(); await B.waitForTimeout(200); await B.locator('.pc-nav a[href="/living?kind=used"]').click(); await B.waitForTimeout(300)
+  ok('PC 머리 줄: 방 → 중고거래로 목록이 바뀜', (await B.getByTestId('listing-kind-used').getAttribute('aria-selected')) === 'true')
   await B.goto(base + '/jobs?city=' + encodeURIComponent('부산')); ok('지역 주소로 연 목록은 그 지역만', await seen(B, 'listing-empty'))
   await B.goto(base + '/'); await B.setViewportSize({ width: 390, height: 800 }); ok('폭을 줄이면 폰 메인', await B.locator('.home .hero').waitFor({ timeout: 5000 }).then(() => true, () => false))
   // 검색 → 서비스 → 상세

@@ -1,5 +1,5 @@
-import React, { useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import React, { useEffect, useRef, useState } from 'react'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { lazyRetry } from '../ui/lazyRetry'
 import { Icon } from '../ui/icons'
 import { useAsync, useRepo, useSession } from '../data/provider'
@@ -20,14 +20,17 @@ import { useI18n, type TextKey } from '../i18n'
 import { errorKey } from '../ui/errorText'
 import { RateSource, WageText, useRates } from './WageText'
 import { distanceLabel, requestPosition, sortByDistance, type Coord } from '../geo/geo'
+import { useIsPc } from '../ui/useIsPc'
+import { NO_PICKS, pickJobs, type JobPicks } from './jobFilters'
 import { areaCounts, areaOf, hasRoomPrice, roomPriceText, roomVnd } from './roomInfo'
 
+const JobBoardPc = lazyRetry(() => import('./JobBoardPc'))
 const ListingMap = lazyRetry(() => import('../geo/ListingMap'))
 
 /** 일자리·생활이 같이 쓰는 등록물 목록. 서비스는 종류(kinds)와 주소만 다르다. */
 export default function ListingBoard({ kinds, basePath, titleKey, variant }: { kinds: ListingKind[]; basePath: string; titleKey: TextKey; variant?: 'job' }) {
   const { t, language } = useI18n(); const nav = useNavigate(); const [searching, setSearching] = useState(!!new URLSearchParams(window.location.search).get('q')); const fav = useFavorites(); const kindOf = useKindDef(); const kindName = (k: string) => t(kindOf(k)?.labelKey ?? k); const imageOf = useListingImage()
-  const [sp] = useSearchParams(); const k0 = sp.get('kind') as ListingKind | null
+  const [sp, setSp] = useSearchParams(); const k0 = sp.get('kind') as ListingKind | null
   const [kind, setKind] = useState<ListingKind | ''>(k0 && kinds.includes(k0) ? k0 : ''); const [q, setQ] = useState(sp.get('q') ?? ''); const [msg, setMsg] = useState(''); const [here, setHere] = useState<Coord | null>(null); const [city, setCity] = useState(sp.get('city') ?? ''); const [area, setArea] = useState(''); const [af, setAf] = useState<Record<string, string>>(() => Object.fromEntries([...sp].filter(([k]) => !['kind', 'q', 'type'].includes(k))))
   // 검색어·종류·지역은 서버에서 거르고(공고가 많아도 빠짐 없이), 한 쪽(100건)씩 받는다. '더보기'로 다음 쪽을 붙인다.
   // 보고 있는 종류 그대로 등록 화면을 연다(중고 → 물건 칸). 종류를 안 골랐으면 등록 고르기 화면으로.
@@ -61,8 +64,14 @@ export default function ListingBoard({ kinds, basePath, titleKey, variant }: { k
   const shown = here ? sortByDistance(inCity, here) : rankByEligibility(inCity, viewer).map((l) => ({ ...l, km: null as number | null }))
   // 일자리 탭(전체 / 알바·시간제): 지도·건수·목록이 같은 줄(list)을 쓴다. 주소 ?type=part로 바로 열 수 있다.
   const [part, setPart] = useState(sp.get('type') === 'part')
+  const pc = useIsPc() && variant === 'job'; const [picks, setPicks] = useState<JobPicks>(sp.get('type') === 'part' ? { ...NO_PICKS, work: ['part'] } : NO_PICKS) // PC 왼쪽 고르는 칸
+  // PC 머리 줄에서 같은 화면의 다른 메뉴를 누르면(방 → 중고거래, 일자리 다시 누르기) 주소 값으로 다시 맞춘다
+  const { key: visit } = useLocation(); const seen = useRef(visit)
+  useEffect(() => { if (seen.current === visit) return; seen.current = visit
+    if (variant === 'job') { setQ(sp.get('q') ?? ''); setCity(sp.get('city') ?? ''); setPart(sp.get('type') === 'part'); setPicks(sp.get('type') === 'part' ? { ...NO_PICKS, work: ['part'] } : NO_PICKS) } else setKind(k0 && kinds.includes(k0) ? k0 : '')
+  }, [visit]) // eslint-disable-line react-hooks/exhaustive-deps
   const parts = variant === 'job' ? shown.filter(isPartTime) : []
-  const list = variant === 'job' && part ? parts : shown
+  const list = pc ? pickJobs(shown, picks, viewer) : variant === 'job' && part ? parts : shown
   const tx = useJobTitles(list) // 일자리 제목을 화면 언어로
   const nearby = () => { if (here) { setHere(null); return } requestPosition(navigator.geolocation, (c) => { setMsg(''); setHere(c) }, () => setMsg(t('geo.denied'))) }
   const job = variant === 'job'; const tt = t as (k: string, v?: Record<string, string | number>) => string
@@ -74,6 +83,18 @@ export default function ListingBoard({ kinds, basePath, titleKey, variant }: { k
   const dealName = (k: string) => t(`living.deal.${k}` as TextKey)
   const mapEl = <React.Suspense fallback={<div className="lb-map" />}><ListingMap items={list.map((l) => ({ ...l, title: job ? tx(l.title) : `${roomPriceText(l, dealName)} ${l.title}`.trim(), near: !!l.attrs.near }))} focus={area1 || city} onPick={(id) => nav(`/${basePath}/${id}`)} /></React.Suspense>
   const map = (cls = '') => (cls ? <div className={cls}>{mapEl}</div> : mapEl)
+  const status = <>
+    {msg && <p className="muted">{msg}</p>}
+    {items.loading && <p className="muted">{t('common.loading')}</p>}
+    {items.error && !items.loading && <p className="muted" role="alert" data-testid="listing-error">{t('err.unknown')} <button type="button" className="chip" onClick={items.reload}>{t('err.retry')}</button></p>}
+    {!items.loading && !items.error && list.length === 0 && <p className="muted" data-testid="listing-empty">{t('common.none')}{!job && <> <Link className="jb-first" to={newTo}>{t('listing.new')}</Link></>}</p>}</>
+  const foot = <>
+    {(job || room) && list.length > 0 && rates.length > 0 && <p className="jb-rate"><RateSource /></p>}
+    {canMore && <p><button type="button" className="btn btn--ghost" data-testid="listing-more" onClick={loadMore}>{t('home.more')}</button></p>}</>
+  const legend = job && list.some((l) => l.attrs.near) && <p className="lm-legend" data-testid="map-legend"><span className="spot--exact">● {t('fact.exactLegend' as TextKey)}</span><span className="spot--near">◎ {t('fact.nearLegend' as TextKey)}</span></p>
+  const onFav = (id: string) => { fav.toggle(id).catch((e) => setMsg(t(errorKey(e)))) }
+  if (pc) return <React.Suspense fallback={<p className="muted">{t('common.loading')}</p>}><JobBoardPc title={t(titleKey)} rows={list} base={shown} picks={picks} setPicks={setPicks} viewer={viewer} q={q} setQ={setQ} city={city} setCity={setCity} cities={cities}
+    near={!!here} onNear={'geolocation' in navigator ? nearby : undefined} rates={rates} titleOf={tx} isFav={fav.has} onFav={onFav} map={mapEl} legend={legend} extra={attrChips.length > 0 && <div className="chips">{attrChips}</div>} status={status} foot={foot} /></React.Suspense>
   // 일자리·생활이 같은 모양을 쓴다. 다른 것: 탭(전체·알바 / 종류), 지도(일자리만), 카드 줄 내용
   return (
     <section className={`jb${job ? '' : ' jb--photo'}${room ? ' jb--room' : ''}`}>
@@ -87,10 +108,10 @@ export default function ListingBoard({ kinds, basePath, titleKey, variant }: { k
         <button type="button" role="tab" aria-selected={!part} className={part ? '' : 'on'} data-testid="listing-type-all" onClick={() => setPart(false)}>{t('jobd.all')} <small>{shown.length}</small></button>
         <button type="button" role="tab" aria-selected={part} className={part ? 'on' : ''} data-testid="listing-type-part" onClick={() => setPart(true)}>{t('jobd.part')} <small>{parts.length}</small></button>
       </div> : kinds.length > 1 && <div className="jb-tabs" role="tablist" data-testid="listing-kinds">
-        {(['', ...kinds] as const).map((k) => <button key={k} type="button" role="tab" aria-selected={kind === k} className={kind === k ? 'on' : ''} data-testid={`listing-kind-${k || 'all'}`} onClick={() => setKind(k)}>{k ? kindName(k) : t('common.all')}</button>)}
+        {(['', ...kinds] as const).map((k) => <button key={k} type="button" role="tab" aria-selected={kind === k} className={kind === k ? 'on' : ''} data-testid={`listing-kind-${k || 'all'}`} onClick={() => { setKind(k); setSp((o) => { const n = new URLSearchParams(o); if (k) n.set('kind', k); else n.delete('kind'); return n }, { replace: true }) }}>{k ? kindName(k) : t('common.all')}</button>)}
       </div>}
       {job && map()}
-      {job && list.some((l) => l.attrs.near) && <p className="lm-legend" data-testid="map-legend"><span className="spot--exact">● {t('fact.exactLegend' as TextKey)}</span><span className="spot--near">◎ {t('fact.nearLegend' as TextKey)}</span></p>}
+      {legend}
       <div className="chips" data-testid="listing-chips">
         <select className={`chip${city ? ' on' : ''}`} value={city} onChange={(e) => setCity(e.target.value)} aria-label={t('listing.city')}>
           <option value="">{t('listing.city')}</option>{cities.map((c) => <option key={c} value={c}>{krText(c, language)}</option>)}
@@ -104,16 +125,13 @@ export default function ListingBoard({ kinds, basePath, titleKey, variant }: { k
       </div>}
       <div className="jb-cols">{room && map('jb-side')}<div className="jb-main">
       {!items.loading && !items.error && <div className="jb-count"><b data-testid="listing-count">{list.length} {t('listing.unit')}</b><span>{here ? t('geo.nearby') : t('listing.latest')}</span></div>}
-      {msg && <p className="muted">{msg}</p>}
-      {items.loading && <p className="muted">{t('common.loading')}</p>}
-      {items.error && !items.loading && <p className="muted" role="alert" data-testid="listing-error">{t('err.unknown')} <button type="button" className="chip" onClick={items.reload}>{t('err.retry')}</button></p>}
-      {!items.loading && !items.error && list.length === 0 && <p className="muted" data-testid="listing-empty">{t('common.none')}{!job && <> <Link className="jb-first" to={newTo}>{t('listing.new')}</Link></>}</p>}
+      {status}
       {/* 카드(알바몬 순서): 회사 → 제목 → 채용 대상 → 지역·근무요일·시간 → 급여. 원문에 없는 값은 자리도 만들지 않는다 */}
       <ul className="jb-list">{list.map((l) => { const f = job ? factsOf(l) : null; const spot = f && spotOf(l, language, tt)
         // 생활 카드(방 = 다방, 중고 = 당근): 사진 → 가격 → 제목 → 조건 → 동네·올린 때
         if (!job) { const priced = l.kind === 'room' && hasRoomPrice(l); const vnd = priced ? roomVnd(l, rates, language) : null; const vndText = vnd && [vnd.deposit, vnd.rent].filter(Boolean).join(' · '); const where = [krText(areaOf(l), language), l.km !== null ? distanceLabel(l.km) : ''].filter(Boolean).join(' · '); return (
         <li key={l.id} className="jb-card jb-pcard" data-testid="listing">
-          <button type="button" className="jb-star" aria-label="favorite" onClick={() => { fav.toggle(l.id).catch((e) => setMsg(t(errorKey(e)))) }}>{fav.has(l.id) ? '♥' : '♡'}</button>
+          <button type="button" className="jb-star" aria-label="favorite" onClick={() => onFav(l.id)}>{fav.has(l.id) ? '♥' : '♡'}</button>
           <Link to={`/${basePath}/${l.id}`} className="jb-plink" data-testid="listing-link">
             <div className="jb-pimg">{imageOf(l) ? <img src={imageOf(l)!} alt="" loading="lazy" /> : <span>{t('living.noPhoto' as TextKey)}</span>}</div>
             {(priced || l.price) && <b className="jb-price" data-testid="listing-price">{priced ? roomPriceText(l, dealName) : l.price}</b>}
@@ -125,7 +143,7 @@ export default function ListingBoard({ kinds, basePath, titleKey, variant }: { k
         </li>) }
         return (
         <li key={l.id} className="jb-card" data-testid="listing">
-          <button type="button" className="jb-star" aria-label="favorite" onClick={() => { fav.toggle(l.id).catch((e) => setMsg(t(errorKey(e)))) }}>{fav.has(l.id) ? '★' : '☆'}</button>
+          <button type="button" className="jb-star" aria-label="favorite" onClick={() => onFav(l.id)}>{fav.has(l.id) ? '★' : '☆'}</button>
           <Link to={`/${basePath}/${l.id}`} className="jb-link" data-testid="listing-link">
             <div className="jb-img">{imageOf(l) ? <img className={l.imageUrl ? undefined : 'cover'} src={imageOf(l)!} alt="" loading="lazy" /> : <span>{f ? jobKindName(f.kind, language) : job ? t(`jobcat.${jobCategory(l).id}` as TextKey) : kindName(l.kind)}</span>}</div>
             <span className="jb-co" data-testid="listing-company">{f ? f.shop || companyOf(l) || t('fact.noShop' as TextKey) : (job && companyOf(l)) || kindName(l.kind)}</span>
@@ -142,8 +160,7 @@ export default function ListingBoard({ kinds, basePath, titleKey, variant }: { k
           </Link>
         </li>
       ) })}</ul>
-      {(job || room) && list.length > 0 && rates.length > 0 && <p className="jb-rate"><RateSource /></p>}
-      {canMore && <p><button type="button" className="btn btn--ghost" data-testid="listing-more" onClick={loadMore}>{t('home.more')}</button></p>}
+      {foot}
       </div></div>
     </section>
   )
