@@ -8,9 +8,15 @@ import type { Listing } from '../../platform/data/types'
 // 같은 사진이 줄줄이 나오지 않게 직종마다 여러 장(대표 2026-12-24 "같은 사진이 왜 이렇게 많냐"). 첫 장은 이름에 번호 없음(kitchen-assist·cook).
 const n = (name: string, count: number) => Array.from({ length: count }, (_, i) => (i === 0 && (name === 'kitchen-assist' || name === 'cook') ? name : `${name}-${i + 1}`))
 const SERVING = n('serving', 15)
-/** 이름난 가게(가게 이름 칸·제목에 브랜드)는 그 가게 사진을 먼저 쓴다(대표 2026-12-24 "교촌은 유명한데 사진 넣어"). 자유 이용 허락 사진만(SOURCES.md). */
+/** 이름난 가게(가게 이름 칸·제목에 브랜드)는 그 가게 사진을 먼저 쓴다(대표 2026-12-24 "교촌은 유명한데 사진 넣어"). 
+ *  체인은 음식 사진이 아니라 체인점 사진(대표 2026-12-25 "통닭 사진 올리지 말고 체인점 사진을 올려"): 자유 이용 매장 사진 → 없으면 공식 사이트 로고(SOURCES.md). */
 const BRANDS: { words: RegExp; photo: string }[] = [
   { words: /교촌|kyochon/i, photo: 'brand-kyochon' },
+  { words: /노랑\s*통닭|norang\s*tongda[kc]/i, photo: 'brand-norang' },
+  { words: /싸다\s*김밥|ss?ada\s*[gk]im[bp]a[pb]/i, photo: 'brand-ssada' },
+  { words: /후라이드\s*참\s*잘\s*하는\s*집|후참잘|hoocham/i, photo: 'brand-hoocham' },
+  { words: /미스\s*사이공|miss\s*saigon/i, photo: 'brand-misssaigon' },
+  { words: /고반\s*식당|goban\s*sik\s*dang/i, photo: 'brand-goban' },
   { words: /(^|[^a-z])bhc([^a-z]|$)|비에이치씨/i, photo: 'brand-bhc' },
   // BBQ는 '고기 BBQ' 같은 일반 말과 겹치므로 가게 이름이 BBQ뿐이거나 치킨이 붙었을 때만
   { words: /^\s*bb\.?q(\s|$)|bb\.?q\s*(치킨|chicken)|비비큐/i, photo: 'brand-bbq' },

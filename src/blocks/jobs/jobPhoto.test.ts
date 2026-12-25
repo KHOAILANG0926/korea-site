@@ -24,6 +24,7 @@ describe('jobPhoto — 직종별 대신 사진', () => {
     expect(jobPhoto(shop('k1', '교촌'))).toBe('/photos/jobs/brand-kyochon.webp')
     expect(jobPhoto(shop('k2', '교촌치킨 다산신도시2호점', '주방 조리'))).toBe('/photos/jobs/brand-kyochon.webp')
     expect(jobPhoto(L('k3', 'kyochon'))).toBe('/photos/jobs/brand-kyochon.webp')
+    for (const [name, f] of [['노랑통닭', 'norang'], ['싸다김밥 청담역점', 'ssada'], ['후라이드참잘하는집 사당점', 'hoocham'], ['미스사이공 이수점', 'misssaigon'], ['GOBAN SIKDANG (고반식당)', 'goban']]) expect(jobPhoto(shop(name, name, '주방 조리'))).toBe(`/photos/jobs/brand-${f}.webp`)
     expect(jobPhoto(shop('b1', 'BHC'))).toBe('/photos/jobs/brand-bhc.webp')
     expect(jobPhoto(shop('b2', 'BBQ'))).toBe('/photos/jobs/brand-bbq.webp')
     expect(jobPhoto(shop('b3', 'BBQ치킨 논현점'))).toBe('/photos/jobs/brand-bbq.webp')
