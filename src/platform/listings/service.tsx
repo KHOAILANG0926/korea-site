@@ -4,6 +4,7 @@ import { lazyRetry } from '../ui/lazyRetry'
 import type { BlockDef, BlockKind } from '../blocks'
 import type { TextKey } from '../i18n'
 import { fold } from '../data/searchText'
+import { KR_REGIONS } from './regions'
 import './wageMessages'
 
 const Board = lazyRetry(() => import('./ListingBoard'))
@@ -30,7 +31,7 @@ export function listingService(def: ListingServiceDef): BlockDef {
     // 추가 조건(AI 검색): 종류는 DB에서, 지역(글자 포함)·선택 칸(값 일치)은 받은 목록에서 거른다
     search: async (repo, q, o) => {
       const ks = o?.kinds?.length ? ids.filter((i) => o.kinds!.includes(i)) : ids; const city = (o?.city ?? []).map(fold); const attrs = Object.entries(o?.attrs ?? {})
-      return (await repo.listings({ kinds: ks, query: q }))
+      return (await repo.listings({ kinds: ks, query: q, city: KR_REGIONS.find((r) => o?.city?.length === 1 && r === o.city[0]) }))
         .filter((l) => (!city.length || city.some((c) => fold(l.city ?? '').includes(c))) && attrs.every(([k, v]) => String(l.attrs?.[k] ?? '') === v))
         .map((l) => ({ id: l.id, title: l.title, subtitle: l.city, to: `/${def.path}/${l.id}`, kind: l.kind }))
     },
