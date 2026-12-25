@@ -18,8 +18,8 @@ import SearchBox from './SearchBox'
 const POPULAR = 6
 const PHOTOS: { id: PcKey; img: string; pos: string }[] = [{ id: 'jobs', img: '/photos/jobs/warehouse.webp', pos: '42% center' }, { id: 'hospital', img: '/photos/jobs/nurse.webp', pos: 'right center' }, { id: 'move', img: '/photos/home/used.webp', pos: '30% center' }]
 /** 그림 메뉴 세 묶음. 3D 그림이 있는 것은 그 그림(mi-*), 나머지는 PcIcon. */
-const GROUPS: { t: PcKey; ids: PcKey[] }[] = [{ t: 'gWork', ids: ['jobs', 'part'] }, { t: 'gHome', ids: ['room', 'used', 'shop', 'shopping'] }, { t: 'gLife', ids: ['phone', 'remit', 'move', 'clean', 'hospital', 'visa', 'korean', 'flight'] }]
-const ART: Partial<Record<PcKey, string>> = { jobs: 'jobs', room: 'room', used: 'used', shop: 'living' }
+const GROUPS: { t: PcKey; ids: PcKey[] }[] = [{ t: 'gWork', ids: ['part', 'full'] }, { t: 'gHome', ids: ['room', 'used', 'shop', 'shopping'] }, { t: 'gLife', ids: ['phone', 'remit', 'move', 'clean', 'hospital', 'visa', 'korean', 'flight'] }]
+const ART: Partial<Record<PcKey, string>> = { full: 'jobs', room: 'room', used: 'used', shop: 'living' }
 const DEPTS: PcKey[] = ['d1', 'd2', 'd3', 'd4', 'd5']
 const SERVICES: [PcKey, PcKey][] = [['phone', 'p1'], ['remit', 'p2'], ['move', 'p3'], ['visa', 'p4']]
 

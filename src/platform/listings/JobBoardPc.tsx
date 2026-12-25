@@ -28,7 +28,7 @@ export default function JobBoardPc(p: Props) {
   const { t, language } = useI18n(); const x = pcText(language); const tt = t as (k: string, v?: Record<string, string | number>) => string; const imageOf = useListingImage()
   const count = (g: keyof JobPicks, id: string) => p.base.filter((l) => hasPick(l, g, id, p.viewer)).length
   const cats = [...new Set(p.base.map((l) => jobCategory(l).id))].filter((c) => c !== 'other').sort((a, b) => count('cat', b) - count('cat', a))
-  const parts = count('work', 'part'); const onlyPart = p.picks.work.length === 1 && p.picks.work[0] === 'part'
+  const parts = count('work', 'part'); const only = (id: string) => p.picks.work.length === 1 && p.picks.work[0] === id; const onlyPart = only('part')
   const group = (title: PcKey, g: keyof JobPicks, ids: readonly string[], label: (id: string) => string) => (
     <fieldset><legend>{x(title)}</legend>{ids.map((id) => { const n = count(g, id); const on = p.picks[g].includes(id); const ask = g === 'fit' && id === 'visa' && !p.viewer.visas.length
       return ask ? <Link key={id} to="/me" className="pj-ask"><span>{label(id)}</span><small>{x('visaAsk')}</small></Link>
@@ -53,7 +53,7 @@ export default function JobBoardPc(p: Props) {
           {p.extra}
         </div>
         <div className="pj-l">
-          <div className="pj-t"><span role="tablist" data-testid="listing-type">{tab(!p.picks.work.length, t('common.all'), p.base.length, 'all', [])}{tab(onlyPart, t('jobd.part' as TextKey), parts, 'part', ['part'])}</span>
+          <div className="pj-t"><span role="tablist" data-testid="listing-type">{tab(!p.picks.work.length, t('common.all'), p.base.length, 'all', [])}{tab(onlyPart, t('jobd.part' as TextKey), parts, 'part', ['part'])}{tab(only('full'), x('full'), p.base.length - parts, 'full', ['full'])}</span>
             <span><button type="button" className={p.near ? '' : 'on'} aria-pressed={!p.near} onClick={() => p.near && p.onNear?.()}>{t('listing.latest')}</button>{p.onNear && <button type="button" className={p.near ? 'on' : ''} aria-pressed={p.near} data-testid="listing-nearby" onClick={() => !p.near && p.onNear?.()}>{t('geo.nearby')}</button>}</span></div>
           {p.status}
           <ul className="jb-list">{p.rows.map((l) => { const f = factsOf(l); const spot = f && spotOf(l, language, tt); const img = imageOf(l); const fav = p.isFav(l.id)

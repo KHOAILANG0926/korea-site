@@ -27,6 +27,9 @@ import { areaCounts, areaOf, hasRoomPrice, roomPriceText, roomVnd } from './room
 const JobBoardPc = lazyRetry(() => import('./JobBoardPc'))
 const ListingMap = lazyRetry(() => import('../geo/ListingMap'))
 
+/** 주소의 ?type=part(알바)·full(직장)로 PC 목록을 바로 연다. */
+const picksOf = (sp: URLSearchParams): JobPicks => ({ ...NO_PICKS, work: ['part', 'full'].filter((x) => x === sp.get('type')) })
+
 /** 일자리·생활이 같이 쓰는 등록물 목록. 서비스는 종류(kinds)와 주소만 다르다. */
 export default function ListingBoard({ kinds, basePath, titleKey, variant }: { kinds: ListingKind[]; basePath: string; titleKey: TextKey; variant?: 'job' }) {
   const { t, language } = useI18n(); const nav = useNavigate(); const [searching, setSearching] = useState(!!new URLSearchParams(window.location.search).get('q')); const fav = useFavorites(); const kindOf = useKindDef(); const kindName = (k: string) => t(kindOf(k)?.labelKey ?? k); const imageOf = useListingImage()
@@ -64,11 +67,11 @@ export default function ListingBoard({ kinds, basePath, titleKey, variant }: { k
   const shown = here ? sortByDistance(inCity, here) : rankByEligibility(inCity, viewer).map((l) => ({ ...l, km: null as number | null }))
   // 일자리 탭(전체 / 알바·시간제): 지도·건수·목록이 같은 줄(list)을 쓴다. 주소 ?type=part로 바로 열 수 있다.
   const [part, setPart] = useState(sp.get('type') === 'part')
-  const pc = useIsPc() && variant === 'job'; const [picks, setPicks] = useState<JobPicks>(sp.get('type') === 'part' ? { ...NO_PICKS, work: ['part'] } : NO_PICKS) // PC 왼쪽 고르는 칸
+  const pc = useIsPc() && variant === 'job'; const [picks, setPicks] = useState<JobPicks>(picksOf(sp)) // PC 왼쪽 고르는 칸
   // PC 머리 줄에서 같은 화면의 다른 메뉴를 누르면(방 → 중고거래, 일자리 다시 누르기) 주소 값으로 다시 맞춘다
   const { key: visit } = useLocation(); const seen = useRef(visit)
   useEffect(() => { if (seen.current === visit) return; seen.current = visit
-    if (variant === 'job') { setQ(sp.get('q') ?? ''); setCity(sp.get('city') ?? ''); setPart(sp.get('type') === 'part'); setPicks(sp.get('type') === 'part' ? { ...NO_PICKS, work: ['part'] } : NO_PICKS) } else setKind(k0 && kinds.includes(k0) ? k0 : '')
+    if (variant === 'job') { setQ(sp.get('q') ?? ''); setCity(sp.get('city') ?? ''); setPart(sp.get('type') === 'part'); setPicks(picksOf(sp)) } else setKind(k0 && kinds.includes(k0) ? k0 : '')
   }, [visit]) // eslint-disable-line react-hooks/exhaustive-deps
   const parts = variant === 'job' ? shown.filter(isPartTime) : []
   const list = pc ? pickJobs(shown, picks, viewer) : variant === 'job' && part ? parts : shown

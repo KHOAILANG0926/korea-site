@@ -60,6 +60,14 @@ describe('알바(시간제)·근무시간', () => {
     expect(isPartTime({ ...L('서빙', ''), attrs: { employ: 'part' } })).toBe(true); expect(isPartTime({ ...L('알바 모집', ''), attrs: { employ: 'full' } })).toBe(false)
     expect(isPartTime(L('생산직', '임금: 시급 10,320원 이상\n고용형태: 기간의 정함이 없는 근로계약'))).toBe(false)
   })
+  it('글에 안 적혀 있으면 하는 일과 급여로 나눈다: 가게 일은 알바, 공장·월급제는 직장(대표 2026-12-25)', async () => {
+    const { isPartTime } = await import('./jobInfo')
+    const F = (kind: string, unit?: string) => ({ title: `${kind} – 강남역`, desc: '', attrs: { facts: { v: 1, kind, pay: unit ? { unit, min: 1 } : undefined } } })
+    expect(['홀서빙', '주방 조리', '식당 직원'].map((k) => isPartTime(F(k)))).toEqual([true, true, true]); expect(isPartTime(F('주방 보조', 'hour'))).toBe(true)
+    expect(isPartTime(F('주방 조리', 'month'))).toBe(false); expect(isPartTime(F('공장 생산', 'hour'))).toBe(false); expect(isPartTime(F('농장'))).toBe(false)
+    expect(isPartTime(F('직원 모집', 'hour'))).toBe(true); expect(isPartTime(F('직원 모집', 'month'))).toBe(false); expect(isPartTime(F('직원 모집'))).toBe(false)
+    expect(isPartTime(L('Phục vụ quán ăn – 금천구청', ''))).toBe(true)
+  })
   it('근무시간: 근무시간 칸 → 본문 첫 시간 범위, 없으면 빈 글자 / 근무 요일', async () => {
     const { workDays } = await import('./jobInfo')
     expect(workTime('근무시간: 09:00~18:00\n▣근무시간: (13:00~16:00)')).toBe('09:00~18:00')

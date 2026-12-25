@@ -72,6 +72,7 @@ try {
   await B.getByTestId('menu-part').click(); ok('PC 그림 메뉴 알바 → 알바 목록', B.url().endsWith('/jobs?type=part'))
   await B.goto(base + '/jobs'); ok('PC 일자리 목록: 머리 줄·고르는 칸·목록', await seen(B, 'pick-work-part') && await seen(B, 'listing') && await B.locator('.pc-nav a.on').count() === 1 && await B.getByTestId('tab-me').count() === 0)
   const all0 = await B.getByTestId('listing').count(); await B.getByTestId('listing-type-part').click(); ok('PC 알바만 고르기 = 왼쪽 칸과 같은 값', await B.getByTestId('pick-work-part').isChecked() && await B.getByTestId('listing').count() <= all0)
+  const part0 = await B.getByTestId('listing').count().catch(() => 0); await B.getByTestId('listing-type-full').click(); ok('PC 알바 + 직장 = 전체(겹치지 않음)', part0 + await B.getByTestId('listing').count() === all0)
   await B.getByTestId('listing-type-all').click(); ok('PC 전체로 되돌리기', await B.getByTestId('listing').count() === all0)
   await B.locator('.pc-nav a', { hasText: /^(방·숙소|Phòng ở)$/ }).click(); await B.waitForTimeout(200); await B.locator('.pc-nav a[href="/living?kind=used"]').click(); await B.waitForTimeout(300)
   ok('PC 머리 줄: 방 → 중고거래로 목록이 바뀜', (await B.getByTestId('listing-kind-used').getAttribute('aria-selected')) === 'true')

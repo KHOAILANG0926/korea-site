@@ -1,6 +1,7 @@
 // 일자리 목록·상세가 같이 쓰는 읽기: 직무 종류(대표 그림 칸)와 원문 '항목: 값' 줄.
 // 화면만 위한 읽기다 — 공개 판정·저장 값은 바꾸지 않는다.
 import type { Listing } from '../data/types'
+import { KIND_NAMES } from './jobWords.mjs'
 
 /** 직무 종류: 대표 그림 칸에 쓴다. 앞에 있는 것이 먼저(용접이 생산보다, 식당이 판매보다 먼저). */
 export const JOB_CATEGORIES = [
@@ -63,13 +64,21 @@ export function descBlocks(desc: string, title = ''): DescBlock[] {
   return out
 }
 
-/** 알바(시간제) 공고인지: 원문 고용형태가 시간(선택)제·시간제·단시간이거나, 제목·직무에 알바·아르바이트·파트타임·làm thêm·bán thời gian이 적힌 글.
- *  급여가 시급이라는 것만으로는 알바로 보지 않는다(전일제 시급 공고가 있음). */
+/** 알바인지 직장인지 나누는 한 곳(대표 2026-12-25 "치킨집은 알바, 공장은 알바가 거의 없다"). 모든 공고가 둘 중 하나다. 위에서부터 먼저 맞는 것:
+ *  ① 등록자가 고른 값 ② 글에 적힌 말(고용형태 시간제, 제목·직무의 알바·파트타임·làm thêm → 알바 / 고용형태 정규·상용·기간의 정함이 없는 → 직장)
+ *  ③ 월급·연봉이면 직장 ④ 식당·카페·매장·배달·청소 같은 가게 일은 알바 ⑤ 무슨 일인지 안 적힌 글('직원 모집')은 시급·일급이면 알바 ⑥ 공장·농장·건설 등 나머지는 직장. */
 const PART_RE = /시간\s*\(?선택\)?\s*제|시간제|단시간|아르바이트|알바|파트\s?타임|part[- ]?time|làm\s+thêm|bán\s+thời\s+gian/i
+const SHOP_KINDS = ['홀서빙', '주방 조리', '주방 보조', '카페 음료', '매장 직원', '식당 직원', '배달', '청소', '미용 네일']
+const KIND_BY_VI = new Map(Object.entries(KIND_NAMES).map(([ko, [vi]]) => [vi, ko]))
 export function isPartTime(l: Pick<Listing, 'title' | 'desc' | 'attrs'>): boolean {
-  if (l.attrs?.employ === 'part' || l.attrs?.employ === 'full') return l.attrs.employ === 'part' // 직접 등록 글은 등록자가 고른 값
-  const f = jobFacts(l.desc ?? ''); const ex = (l.attrs?.extracted ?? {}) as { job?: unknown }
-  return PART_RE.test(f['고용형태'] ?? '') || PART_RE.test(`${l.title} ${typeof ex.job === 'string' ? ex.job : ''}`.normalize('NFC'))
+  if (l.attrs?.employ === 'part' || l.attrs?.employ === 'full') return l.attrs.employ === 'part'
+  const form = jobFacts(l.desc ?? '')['고용형태'] ?? ''; const ex = (l.attrs?.extracted ?? {}) as { job?: unknown }
+  if (PART_RE.test(form) || PART_RE.test(`${l.title} ${typeof ex.job === 'string' ? ex.job : ''}`.normalize('NFC'))) return true
+  if (/정규|상용|기간의 정함/.test(form)) return false
+  const f = l.attrs?.facts as { kind?: string; pay?: { unit?: string } } | undefined; const unit = f?.pay?.unit ?? l.attrs?.wageUnit
+  if (unit === 'month' || unit === 'year') return false
+  const kind = f?.kind ?? KIND_BY_VI.get(l.title.split(' – ')[0]) ?? '' // 정해진 칸이 없는 글은 제목 앞의 직종 이름으로
+  return SHOP_KINDS.includes(kind) || (kind === '직원 모집' && (unit === 'hour' || unit === 'day'))
 }
 /** 시각 하나: '08:30' '09시' '(오후) 5시 00분'. '3시간' 같은 길이는 시각이 아니다. */
 const CLOCK = '\\(?(오전|오후)?\\)?\\s*([01]?\\d|2[0-4])\\s*(?::\\s*([0-5]\\d)|시(?!간)(?:\\s*([0-5]?\\d)\\s*분)?)'
