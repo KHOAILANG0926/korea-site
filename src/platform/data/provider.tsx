@@ -48,5 +48,7 @@ export function useAsync<T>(fn: (repo: Repo) => Promise<T>, deps: readonly unkno
   }, [repo, skip]) // eslint-disable-line react-hooks/exhaustive-deps
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => run(), [run, version, ...deps])
-  return s
+  /** 못 불러왔을 때 화면의 '다시 시도'가 부른다. */
+  const reload = useCallback(() => { setS((p) => ({ data: p.data, loading: true, error: null })); run() }, [run])
+  return { ...s, reload }
 }
