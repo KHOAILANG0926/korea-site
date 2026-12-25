@@ -24,7 +24,7 @@ const CATS = 4
 type Loaded = { data?: Listing[]; loading: boolean; error: Error | null; reload: () => void }
 const PHOTOS: { id: PcKey; img: string; pos: string }[] = [{ id: 'jobs', img: '/photos/jobs/warehouse.webp', pos: '42% center' }, { id: 'hospital', img: '/photos/jobs/nurse.webp', pos: 'right center' }, { id: 'move', img: '/photos/home/used.webp', pos: '30% center' }]
 /** 그림 메뉴 세 묶음. 3D 그림이 있는 것은 그 그림(mi-*), 나머지는 PcIcon. */
-const GROUPS: { t: PcKey; ids: PcKey[] }[] = [{ t: 'gWork', ids: ['jobs', 'part'] }, { t: 'gHome', ids: ['room', 'used', 'shop'] }, { t: 'gLife', ids: ['phone', 'remit', 'move', 'clean', 'hospital', 'visa', 'korean', 'flight'] }]
+const GROUPS: { t: PcKey; ids: PcKey[] }[] = [{ t: 'gWork', ids: ['jobs', 'part'] }, { t: 'gHome', ids: ['room', 'used', 'shop', 'shopping'] }, { t: 'gLife', ids: ['phone', 'remit', 'move', 'clean', 'hospital', 'visa', 'korean', 'flight'] }]
 const ART: Partial<Record<PcKey, string>> = { jobs: 'jobs', room: 'room', used: 'used', shop: 'living' }
 const WORDS: [PcKey, PcKey][] = [['kwPart', 'part'], ['kwRoom', 'room'], ['kwDental', 'hospital'], ['kwSim', 'phone']]
 const DEPTS: PcKey[] = ['d1', 'd2', 'd3', 'd4', 'd5', 'd6']
