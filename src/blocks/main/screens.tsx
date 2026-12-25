@@ -68,7 +68,7 @@ function RecCard({ pick }: { pick: PickDef }) {
   )
 }
 
-/** 메인: 폰은 확정 시안, PC(900px 이상)는 당근식 두 칸 구성(대표 2026-12-25). 글·메뉴·공고는 같은 데이터를 쓴다. */
+/** 메인: 폰은 확정 시안, PC(900px 이상)는 따로 만든 화면(대표 2026-12-25). 글·메뉴·공고는 같은 데이터를 쓴다. */
 export function Home() { return useIsPc() ? <HomePc /> : <HomePhone /> }
 
 function HomePhone() {
@@ -111,17 +111,18 @@ function HomePhone() {
  *  메인 AI 검색(대표 2026-12-14): 기본 검색이 0건이거나 문장형 검색어일 때만 AI에게 '찾을 조건'을 묻고, 그 조건으로 같은 통합 검색을 다시 한다(platform/search/intent).
  *  AI를 쓸 수 없으면(한도·장애·횟수) 기본 검색 결과만 보인다. 조건 칩을 지우면 AI 없이 다시 검색한다. */
 export function Search() {
-  const { t, language } = useI18n(); const [p] = useSearchParams(); const q = p.get('q') ?? ''; const blocks = useBlocks()
-  const base = useAsync((repo) => searchAll(blocks, repo, q), [q, blocks.length])
+  const { t, language } = useI18n(); const [p] = useSearchParams(); const q = p.get('q') ?? ''; const city = p.get('city') ?? ''; const blocks = useBlocks()
+  // 지역을 골랐으면(PC 메인) 지역이 있는 등록물 서비스만 그 지역으로 찾는다
+  const base = useAsync((repo) => searchAll(blocks, repo, q, undefined, city ? { kinds: blocks.flatMap((b) => (b.kinds ?? []).map((k) => k.id)), city: [city] } : undefined), [q, city, blocks.length])
   const baseHits = base.data?.sections.reduce((n, s) => n + s.hits.length, 0) ?? 0
   // AI 조건(검색어마다 한 번). 칩을 지우면 edited가 그 자리를 대신한다.
   const ai = useAsync(async (repo): Promise<{ intent: SearchIntent | null; paused: boolean }> => {
     if (!base.data || !repo.searchIntent || !needsAi(q, baseHits)) return { intent: null, paused: false }
-    try { return { intent: await repo.searchIntent(q, intentSchema(blocks)), paused: false } }
+    try { const got = await repo.searchIntent(q, intentSchema(blocks)); return { intent: got && city ? { ...got, city: [city] } : got, paused: false } }
     catch (e) { const c = (e as { code?: string; message?: string }); return { intent: null, paused: c.code === 'rate_limited' || /budget_exhausted/.test(c.message ?? '') } }
-  }, [q, !!base.data, blocks.length])
+  }, [q, city, !!base.data, blocks.length])
   const [edited, setEdited] = useState<{ q: string; intent: SearchIntent } | null>(null)
-  const asked = edited?.q === q ? edited.intent : ai.data?.intent ?? null
+  const asked = edited?.q === `${q}|${city}` ? edited.intent : ai.data?.intent ?? null
   const smart = useAsync((repo) => (asked ? searchByIntent(blocks, repo, asked) : Promise.resolve(null)), [JSON.stringify(asked), blocks.length])
   const intent = asked
   // AI 조건 결과가 있으면 그것, 없으면 기본 검색(검색어 낱말이 모두 든 글 — 조건을 빼지 않은 결과) 그대로. 둘 다 0건이면 0건과 조건 칩을 보이고,
@@ -135,9 +136,9 @@ export function Search() {
   const more = (b: (typeof sections)[number]['block']) => { if (!b.kinds?.length) return null; const term = intent ? (intent.terms[language as IntentLang] || termsOf(intent)[0] || '') : q; const kind = intent?.kinds.find((k) => b.kinds!.some((x) => x.id === k)); const s = new URLSearchParams(); if (term) s.set('q', term); if (kind && b.kinds.length > 1) s.set('kind', kind); return `/${b.path}${s.toString() ? `?${s}` : ''}` }
   return (
     <section>
-      <h2>“{q}”</h2>
+      <h2>{q && `“${q}”`} {city && krText(city, language)}</h2>
       {intent && !isEmptyIntent(intent) && <div className="chips" data-testid="search-intent"><span className="muted">{t('search.understood')}</span>
-        {chipsOf(intent, language).map((c) => <button key={c.type + c.key + c.value} type="button" className="chip on" data-testid="intent-chip" onClick={() => setEdited({ q, intent: dropChip(intent, c) })}>{label(c)} ✕</button>)}
+        {chipsOf(intent, language).map((c) => <button key={c.type + c.key + c.value} type="button" className="chip on" data-testid="intent-chip" onClick={() => setEdited({ q: `${q}|${city}`, intent: dropChip(intent, c) })}>{label(c)} ✕</button>)}
       </div>}
       {ai.loading && baseHits === 0 && <p className="muted" data-testid="search-ai-wait">{t('search.aiWait')}</p>}
       {ai.data?.paused && <p className="muted" data-testid="search-ai-paused">{t('search.aiPaused')}</p>}

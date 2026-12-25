@@ -15,6 +15,7 @@ import type { ListingKind } from '../data/types'
 import { companyOf, isPartTime, jobCategory, workDays, workTime } from './jobInfo'
 import { factTags, factsOf, kindName as jobKindName, spotOf, whenText } from './factsView'
 import { krText } from './krTerms'
+import { ago } from '../ui/ago'
 import { useI18n, type TextKey } from '../i18n'
 import { errorKey } from '../ui/errorText'
 import { RateSource, WageText, useRates } from './WageText'
@@ -22,7 +23,6 @@ import { distanceLabel, requestPosition, sortByDistance, type Coord } from '../g
 import { areaCounts, areaOf, hasRoomPrice, roomPriceText, roomVnd } from './roomInfo'
 
 const ListingMap = lazyRetry(() => import('../geo/ListingMap'))
-const ago = (ms: number, lang: string) => { const m = Math.max(1, Math.round((Date.now() - ms) / 60000)); const f = new Intl.RelativeTimeFormat(lang, { numeric: 'always', style: 'narrow' }); return m < 60 ? f.format(-m, 'minute') : m < 1440 ? f.format(-Math.round(m / 60), 'hour') : f.format(-Math.round(m / 1440), 'day') }
 
 /** 일자리·생활이 같이 쓰는 등록물 목록. 서비스는 종류(kinds)와 주소만 다르다. */
 export default function ListingBoard({ kinds, basePath, titleKey, variant }: { kinds: ListingKind[]; basePath: string; titleKey: TextKey; variant?: 'job' }) {
