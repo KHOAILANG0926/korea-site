@@ -6,6 +6,8 @@
 * { box-sizing: border-box }
 body { margin:0; background:var(--bg); color:var(--ink) }
 .shell { min-height:100vh; max-width:720px; margin:0 auto; display:flex; flex-direction:column }
+/* 베트남 사이트(Việc gần tôi)로 돌아가기: 모든 화면 맨 위(대화 화면 제외) */
+.back-vn { display:block; padding:9px 14px; background:#fff; border-bottom:1px solid var(--line); color:#C2410C; font-size:14px; font-weight:700; text-decoration:none }
 .top { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:10px 14px; background:var(--surface); border-bottom:1px solid var(--line); position:sticky; top:0; z-index:5 }
 .brand { font-weight:800; color:var(--primary); text-decoration:none }
 .lang { display:flex; gap:6px; align-items:center }

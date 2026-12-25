@@ -26,6 +26,8 @@ export default function Layout() {
   useEffect(() => { if (repo.mode === 'supabase' && me && !me.termsAcceptedAt && !['/welcome', '/auth/reset', '/terms', '/privacy'].includes(path)) nav('/welcome', { replace: true }) }, [repo.mode, me, path, nav])
   const unread = useAsync(async (r) => (me ? (await r.notices()).filter((n) => !n.read).length : 0), [me?.id]).data ?? 0
   return (
+    <>
+    {!chat && <a className="back-vn" href="https://viecganban.vn/" data-testid="back-vn"><span aria-hidden>←</span> {t('app.backVn')}</a>}
     <div className={`shell${chat ? ' shell--chat' : ''}${room ? ' shell--room' : ''}`}>
       {!home && !chat && (
         <header className="top">
@@ -47,5 +49,6 @@ export default function Layout() {
         {NAV.map((n) => <NavLink key={n.id} to={n.to} end={n.end} className={({ isActive }) => (isActive ? 'on' : '')} data-testid={`tab-${n.id}`}>{n.icon()}<span>{t(n.key)}</span></NavLink>)}
       </nav>
     </div>
+    </>
   )
 }
