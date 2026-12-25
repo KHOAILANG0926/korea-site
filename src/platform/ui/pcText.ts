@@ -1,5 +1,5 @@
-// PC 메인과 '준비 중' 화면에서만 쓰는 글자.
-import type { Lang } from '../../platform/i18n'
+// PC 화면(머리 줄·메인·일자리 목록·'준비 중')에서만 쓰는 글자.
+import type { Lang } from '../i18n'
 const ko = {
   strip: '지금 한국 일자리 {n}개가 올라와 있어요',
   qna: '질문/답변',
@@ -78,6 +78,20 @@ const ko = {
   soon: '준비 중입니다',
   soonSub: '열리면 이 자리에서 바로 쓸 수 있어요.',
   toHome: '메인으로',
+  jobPh: '하는 일, 가게 이름, 역 이름',
+  allArea: '전체 지역',
+  find: '찾기',
+  detail: '자세히',
+  fFit: '나에게 맞는 일',
+  myVisa: '내 비자로 가능',
+  visaAsk: '비자 적기',
+  fWork: '근무 형태',
+  full: '정규·장기',
+  fCat: '하는 일',
+  ko_none: '몰라도 됨',
+  ko_basic: '기초',
+  ko_mid: '대화 가능',
+  ko_high: '잘하는 분',
 }
 export type PcKey = keyof typeof ko
 const vi: Record<PcKey, string> = {
@@ -158,6 +172,20 @@ const vi: Record<PcKey, string> = {
   soon: 'Đang chuẩn bị',
   soonSub: 'Khi mở, bạn dùng được ngay tại đây.',
   toHome: 'Về trang chủ',
+  jobPh: 'Công việc, tên quán, tên ga',
+  allArea: 'Tất cả khu vực',
+  find: 'Tìm',
+  detail: 'Chi tiết',
+  fFit: 'Việc hợp với tôi',
+  myVisa: 'Hợp visa của tôi',
+  visaAsk: 'Nhập visa',
+  fWork: 'Hình thức',
+  full: 'Chính thức·Lâu dài',
+  fCat: 'Loại việc',
+  ko_none: 'Không cần',
+  ko_basic: 'Cơ bản',
+  ko_mid: 'Giao tiếp được',
+  ko_high: 'Thành thạo',
 }
 const en: Record<PcKey, string> = {
   strip: '{n} jobs in Korea right now',
@@ -237,6 +265,20 @@ const en: Record<PcKey, string> = {
   soon: 'Coming soon',
   soonSub: 'It will open right here.',
   toHome: 'Home',
+  jobPh: 'Job, shop or station name',
+  allArea: 'All areas',
+  find: 'Find',
+  detail: 'Details',
+  fFit: 'Fits me',
+  myVisa: 'My visa works',
+  visaAsk: 'Add visa',
+  fWork: 'Work type',
+  full: 'Full-time·Long-term',
+  fCat: 'Type of work',
+  ko_none: 'Not needed',
+  ko_basic: 'Basic',
+  ko_mid: 'Conversational',
+  ko_high: 'Fluent',
 }
 const ALL: Record<Lang, Record<PcKey, string>> = { ko, vi, en }
 export const pcText = (lang: Lang) => (k: PcKey, n?: number) => ALL[lang][k].replace('{n}', String(n ?? ''))
