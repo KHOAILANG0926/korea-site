@@ -64,9 +64,9 @@ try {
   await B.goto(base + '/'); await B.getByTestId('svc-plaza').click({ position: { x: 150, y: 400 } }).catch(() => {}); await B.waitForTimeout(300)
   ok('미니어처 클릭 → 광장 진입', B.url().endsWith('/plaza'))
   await B.getByTestId('tab-me').click(); ok('하단 내 정보', B.url().endsWith('/me'))
-  // PC 메인(대표 2026-12-25 '첫화면 B' 그대로): 같은 공고·검색이 있고, 지역을 골라 찾을 수 있다. 그림 메뉴는 시안대로 13개, 아직 없는 서비스는 '준비 중'. 광장 입구는 없다. 폰 폭으로 줄이면 폰 메인
+  // PC 메인(대표 2026-12-25 '첫화면 B' 그대로): 같은 공고·검색이 있고, 지역을 골라 찾을 수 있다. 그림 메뉴는 시안대로 13개 + 한국 쇼핑, 아직 없는 서비스는 '준비 중'. 광장 입구는 없다. 폰 폭으로 줄이면 폰 메인
   await B.setViewportSize({ width: 1440, height: 900 }); await B.goto(base + '/'); ok('PC 메인: 공고·검색·지역', (await seen(B, 'home-job')) && (await seen(B, 'home-search')) && (await seen(B, 'home-region')))
-  ok('PC 그림 메뉴 13개', (await B.locator('.pc-groups a').count()) === 13); await B.getByTestId('menu-hospital').click(); ok('아직 없는 서비스 → 준비 중 안내', B.url().endsWith('/soon/hospital') && await seen(B, 'soon')); await B.goto(base + '/')
+  ok('PC 그림 메뉴 14개', (await B.locator('.pc-groups a').count()) === 14); await B.getByTestId('menu-hospital').click(); ok('아직 없는 서비스 → 준비 중 안내', B.url().endsWith('/soon/hospital') && await seen(B, 'soon')); await B.goto(base + '/')
   await B.getByTestId('home-region').selectOption('서울'); await B.getByTestId('home-search-btn').click(); ok('PC 지역만 골라 찾기', new URL(B.url()).searchParams.get('city') === '서울' && await B.locator('[data-testid=search-hit], [data-testid=search-empty]').first().waitFor({ timeout: 5000 }).then(() => true, () => false))
   await B.goto(base + '/'); await seen(B, 'home-job'); ok('PC 메인에는 광장 입구 없음', (await B.getByTestId('svc-plaza').count()) === 0)
   await B.getByTestId('menu-part').click(); ok('PC 그림 메뉴 알바 → 알바 목록', B.url().endsWith('/jobs?type=part'))

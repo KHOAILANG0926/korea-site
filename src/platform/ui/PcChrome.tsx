@@ -9,7 +9,7 @@ import { pcText, type PcKey } from './pcText'
 
 // PC의 모든 화면이 같이 쓰는 머리 줄·바닥글·오른쪽 바로가기(대표 2026-12-25 '첫화면 B'). 대화 화면은 자체 머리(확정 시안 v2)를 쓴다.
 const INFO: PcKey[] = ['qna', 'tips', 'reviews', 'events', 'ads']
-const NAV: PcKey[] = ['jobs', 'room', 'used', 'phone', 'remit', 'move', 'clean', 'hospital', 'visa', 'korean', 'flight', 'car', 'shop']
+const NAV: PcKey[] = ['jobs', 'room', 'used', 'shopping', 'phone', 'remit', 'move', 'clean', 'hospital', 'visa', 'korean', 'flight', 'car', 'shop']
 const MINE = [['/me', 'nav.me'], ['/chat', 'nav.chat'], ['/favorites', 'nav.favorites'], ['/notices', 'nav.notices'], ['/post', 'home.post']] as const
 
 export function PcHead({ unread }: { unread: number }) {
