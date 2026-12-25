@@ -27,7 +27,7 @@ export default function Layout() {
   const unread = useAsync(async (r) => (me ? (await r.notices()).filter((n) => !n.read).length : 0), [me?.id]).data ?? 0
   return (
     <>
-    {!chat && <a className="back-vn" href="https://viecganban.vn/" data-testid="back-vn"><span aria-hidden>←</span> {t('app.backVn')}</a>}
+    {!chat && <a className="back-vn" href="https://viecgantoi.vn/" data-testid="back-vn"><span aria-hidden>←</span> {t('app.backVn')}</a>}
     <div className={`shell${chat ? ' shell--chat' : ''}${room ? ' shell--room' : ''}`}>
       {!home && !chat && (
         <header className="top">
