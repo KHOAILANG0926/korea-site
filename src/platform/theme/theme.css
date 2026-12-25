@@ -174,7 +174,7 @@ label { display:block; margin:8px 0; font-size:14px } label input,label select {
 .lm-pop { display:grid; gap:4px } .lm-pop button { text-align:left; background:#fff; border:1px solid #dadce0; border-radius:8px; padding:6px 8px; font-size:13px; cursor:pointer }
 .jb-count { display:flex; justify-content:space-between; align-items:center; padding:8px 2px; border-bottom:1px solid var(--line); color:var(--muted) } .jb-count b { color:var(--ink) }
 .jb-list { list-style:none; padding:0; margin:12px 0 0; display:grid; grid-template-columns:1fr; gap:10px } @media (min-width:700px) { .jb-list { grid-template-columns:1fr 1fr; gap:12px } }
-.jb-card { position:relative; background:var(--surface); border-radius:16px; box-shadow:0 1px 6px rgba(0,0,0,.08); overflow:hidden }
+.jb-card { position:relative; background:var(--surface); border:1px solid #d8ccb4; border-radius:16px; box-shadow:0 1px 6px rgba(0,0,0,.08); overflow:hidden }
 .jb-link { display:flex; flex-direction:column; gap:4px; padding:12px; color:var(--ink); text-decoration:none; height:100% }
 .jb-img { height:72px; border-radius:10px; background:#f4f2ed; display:flex; align-items:center; justify-content:center; overflow:hidden; color:var(--muted); font-weight:700; margin-bottom:6px } .jb-img img { width:100%; height:100%; object-fit:contain } .jb-img img.cover { object-fit:cover }
 .jb-co { color:var(--muted); font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
@@ -312,7 +312,7 @@ label { display:block; margin:8px 0; font-size:14px } label input,label select {
 /* 생활 목록(대표 2026-12-24): 중고 = 당근 방식 사진 카드, 방 = 다방 방식(사진 카드 + 지도). 일자리 목록은 그대로 */
 .shell:has(.jb--photo) { max-width:1200px }
 .jb--photo .jb-list { grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px 12px } @media (min-width:700px) { .jb--photo .jb-list { grid-template-columns:repeat(3,minmax(0,1fr)); gap:24px 16px } } @media (min-width:1000px) { .jb--photo:not(.jb--room) .jb-list { grid-template-columns:repeat(4,minmax(0,1fr)) } }
-.jb-pcard { background:none; box-shadow:none; border-radius:0; overflow:visible } .jb-pcard .jb-star { top:8px; right:8px; color:#fff; text-shadow:0 0 4px rgba(0,0,0,.7); font-size:22px }
+.jb-pcard { background:none; border:0; box-shadow:none; border-radius:0; overflow:visible } .jb-pcard .jb-star { top:8px; right:8px; color:#fff; text-shadow:0 0 4px rgba(0,0,0,.7); font-size:22px }
 .jb-plink { display:flex; flex-direction:column; gap:2px; color:var(--ink); text-decoration:none; min-width:0 }
 .jb-pimg { aspect-ratio:4/3; border-radius:12px; background:#f4f2ed; overflow:hidden; display:flex; align-items:center; justify-content:center; color:var(--muted); font-size:13px; margin-bottom:8px } .jb-pimg img { width:100%; height:100%; object-fit:cover }
 .jb--photo:not(.jb--room) .jb-pimg { aspect-ratio:1 }
