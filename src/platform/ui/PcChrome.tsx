@@ -1,6 +1,5 @@
 import { Link, useLocation } from 'react-router-dom'
-import { popularsOf, useBlocks } from '../blocks'
-import { useAsync, useSession } from '../data/provider'
+import { useSession } from '../data/provider'
 import { useI18n } from '../i18n'
 import LangCountry from './LangCountry'
 import { Icon } from './icons'
@@ -16,11 +15,9 @@ const MINE = [['/me', 'nav.me'], ['/chat', 'nav.chat'], ['/favorites', 'nav.favo
 
 export function PcHead({ unread }: { unread: number }) {
   const { t, language } = useI18n(); const x = pcText(language); const { me } = useSession(); const { pathname, search } = useLocation()
-  const kinds = popularsOf(useBlocks()).flatMap((p) => p.kinds); const n = useAsync((r) => r.listings({ kinds }), [kinds.join()]).data?.length ?? 0
   const here = (k: PcKey) => { const [path, q] = linkOf(k).split('?'); return q ? pathname === path && search.includes(q) : pathname === path || pathname.startsWith(`${path}/`) }
   return (
     <div className="pc">
-      <Link to="/jobs" className="pc-strip">{n > 0 && x('strip', n).split(/(\d+개?)/).map((w, i) => (i % 2 ? <b key={i}>{w}</b> : w))}</Link>
       <header className="pc-top"><Link to="/" className="pc-logo">{t('app.name')}</Link>
         <nav className="pc-info">{INFO.map((k) => <Link key={k} to={linkOf(k)} className={here(k) ? 'on' : ''}>{x(k)}</Link>)}</nav>
         <div className="pc-top-r"><LangCountry className="pills" /><Link to="/notices" className="bell round" aria-label={t('nav.notices')}>{Icon.bell({ size: 22 })}{unread > 0 && <i className="dot" data-testid="unread-badge" />}</Link>

@@ -2,13 +2,11 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Icon } from '../../platform/ui/icons'
 import { useI18n } from '../../platform/i18n'
-import { krText } from '../../platform/listings/krTerms'
-import { KR_REGIONS } from '../../platform/listings/regions'
 
-/** 메인 통합 검색 칸(글자·음성). 폰·PC 메인이 같이 쓰고, PC(wide)는 지역 칸과 찾기 버튼이 더 있다. */
+/** 메인 통합 검색 칸(글자·음성). 폰·PC 메인이 같이 쓰고, PC(wide)는 글자 칸과 찾기 버튼만 있다(대표 2026-12-25 '메인정리'). */
 export default function SearchBox({ wide }: { wide?: boolean }) {
-  const { t, language } = useI18n(); const nav = useNavigate(); const [q, setQ] = useState(''); const [note, setNote] = useState(''); const [city, setCity] = useState('')
-  const go = (v: string) => { const s = new URLSearchParams(); if (v.trim()) s.set('q', v.trim()); if (city) s.set('city', city); if (s.toString()) nav(`/search?${s}`) }
+  const { t, language } = useI18n(); const nav = useNavigate(); const [q, setQ] = useState(''); const [note, setNote] = useState('')
+  const go = (v: string) => { if (v.trim()) nav(`/search?${new URLSearchParams({ q: v.trim() })}`) }
   const voice = () => {
     const SR = (window as unknown as { SpeechRecognition?: new () => any; webkitSpeechRecognition?: new () => any }).SpeechRecognition ?? (window as unknown as { webkitSpeechRecognition?: new () => any }).webkitSpeechRecognition
     if (!SR) { setNote(t('home.voiceNo')); return }
@@ -22,8 +20,7 @@ export default function SearchBox({ wide }: { wide?: boolean }) {
       <form className="sbar" onSubmit={(e) => { e.preventDefault(); go(q) }}>
         <span className="s-ic">{Icon.search({ size: 22 })}</span>
         {input}
-        <button type="button" className="ic" aria-label={t('home.voice')} data-testid="home-voice" onClick={voice}>{Icon.mic({ size: 24 })}</button>
-        {wide && <select className="pc-region" aria-label={t('home.region')} data-testid="home-region" value={city} onChange={(e) => setCity(e.target.value)}><option value="">{t('home.regionAll')}</option>{KR_REGIONS.map((r) => <option key={r} value={r}>{krText(r, language)}</option>)}</select>}
+        {!wide && <button type="button" className="ic" aria-label={t('home.voice')} data-testid="home-voice" onClick={voice}>{Icon.mic({ size: 24 })}</button>}
         <button className={wide ? 'pc-find' : 'sr-only'} data-testid="home-search-btn">{t(wide ? 'home.find' : 'home.search')}</button>
       </form>
       {note && <p className="hero-note" data-testid="home-note">{note}</p>}

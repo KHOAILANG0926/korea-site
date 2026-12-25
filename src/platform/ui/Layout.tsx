@@ -26,6 +26,7 @@ export default function Layout() {
   // 대화 화면은 확정 시안 v2의 자체 머리(대화 허브·대화방)를 쓴다 → 사이트 머리를 숨기고, 휴대폰 대화방에서는 아래 메뉴도 숨긴다(입력줄 자리).
   const chat = path === '/chat' || path.startsWith('/chat/'); const room = path.startsWith('/chat/')
   const pc = useIsPc() && !chat // PC는 모든 화면이 같은 머리 줄·바닥글(대표 2026-12-25). 대화 화면만 자체 머리
+  useEffect(() => { if (pc) void import('../theme/pcFonts') }, [pc])
   useEffect(() => { if (repo.mode === 'supabase' && me && !me.termsAcceptedAt && !['/welcome', '/auth/reset', '/terms', '/privacy'].includes(path)) nav('/welcome', { replace: true }) }, [repo.mode, me, path, nav])
   const unread = useAsync(async (r) => (me ? (await r.notices()).filter((n) => !n.read).length : 0), [me?.id]).data ?? 0
   return (
