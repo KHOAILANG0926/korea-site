@@ -28,7 +28,7 @@ const ListingMap = lazyRetry(() => import('../geo/ListingMap'))
 export default function ListingBoard({ kinds, basePath, titleKey, variant }: { kinds: ListingKind[]; basePath: string; titleKey: TextKey; variant?: 'job' }) {
   const { t, language } = useI18n(); const nav = useNavigate(); const [searching, setSearching] = useState(!!new URLSearchParams(window.location.search).get('q')); const fav = useFavorites(); const kindOf = useKindDef(); const kindName = (k: string) => t(kindOf(k)?.labelKey ?? k); const imageOf = useListingImage()
   const [sp] = useSearchParams(); const k0 = sp.get('kind') as ListingKind | null
-  const [kind, setKind] = useState<ListingKind | ''>(k0 && kinds.includes(k0) ? k0 : ''); const [q, setQ] = useState(sp.get('q') ?? ''); const [msg, setMsg] = useState(''); const [here, setHere] = useState<Coord | null>(null); const [city, setCity] = useState(''); const [area, setArea] = useState(''); const [af, setAf] = useState<Record<string, string>>(() => Object.fromEntries([...sp].filter(([k]) => !['kind', 'q', 'type'].includes(k))))
+  const [kind, setKind] = useState<ListingKind | ''>(k0 && kinds.includes(k0) ? k0 : ''); const [q, setQ] = useState(sp.get('q') ?? ''); const [msg, setMsg] = useState(''); const [here, setHere] = useState<Coord | null>(null); const [city, setCity] = useState(sp.get('city') ?? ''); const [area, setArea] = useState(''); const [af, setAf] = useState<Record<string, string>>(() => Object.fromEntries([...sp].filter(([k]) => !['kind', 'q', 'type'].includes(k))))
   // 검색어·종류·지역은 서버에서 거르고(공고가 많아도 빠짐 없이), 한 쪽(100건)씩 받는다. '더보기'로 다음 쪽을 붙인다.
   // 보고 있는 종류 그대로 등록 화면을 연다(중고 → 물건 칸). 종류를 안 골랐으면 등록 고르기 화면으로.
   const newTo = kind ? `/${basePath}/new?kind=${kind}` : kinds.length > 1 ? '/post' : `/${basePath}/new`
@@ -103,10 +103,11 @@ export default function ListingBoard({ kinds, basePath, titleKey, variant }: { k
         {areas.map(([a, n]) => <button key={a} type="button" className={`chip${area1 === a ? ' on' : ''}`} data-testid="listing-area" onClick={() => setArea(area1 === a ? '' : a)}>{krText(a, language)} {n}</button>)}
       </div>}
       <div className="jb-cols">{room && map('jb-side')}<div className="jb-main">
-      {!items.loading && <div className="jb-count"><b data-testid="listing-count">{list.length} {t('listing.unit')}</b><span>{here ? t('geo.nearby') : t('listing.latest')}</span></div>}
+      {!items.loading && !items.error && <div className="jb-count"><b data-testid="listing-count">{list.length} {t('listing.unit')}</b><span>{here ? t('geo.nearby') : t('listing.latest')}</span></div>}
       {msg && <p className="muted">{msg}</p>}
       {items.loading && <p className="muted">{t('common.loading')}</p>}
-      {!items.loading && list.length === 0 && <p className="muted" data-testid="listing-empty">{t('common.none')}{!job && <> <Link className="jb-first" to={newTo}>{t('listing.new')}</Link></>}</p>}
+      {items.error && !items.loading && <p className="muted" role="alert" data-testid="listing-error">{t('err.unknown')} <button type="button" className="chip" onClick={items.reload}>{t('err.retry')}</button></p>}
+      {!items.loading && !items.error && list.length === 0 && <p className="muted" data-testid="listing-empty">{t('common.none')}{!job && <> <Link className="jb-first" to={newTo}>{t('listing.new')}</Link></>}</p>}
       {/* 카드(알바몬 순서): 회사 → 제목 → 채용 대상 → 지역·근무요일·시간 → 급여. 원문에 없는 값은 자리도 만들지 않는다 */}
       <ul className="jb-list">{list.map((l) => { const f = job ? factsOf(l) : null; const spot = f && spotOf(l, language, tt)
         // 생활 카드(방 = 다방, 중고 = 당근): 사진 → 가격 → 제목 → 조건 → 동네·올린 때

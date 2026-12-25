@@ -20,11 +20,11 @@ export default function SearchBox({ wide }: { wide?: boolean }) {
   return (
     <>
       <form className="sbar" onSubmit={(e) => { e.preventDefault(); go(q) }}>
-        {!wide && <span className="s-ic">{Icon.search({ size: 22 })}</span>}
-        {wide ? <label className="pc-f pc-f-q"><b>{t('home.what')}</b>{input}</label> : input}
+        <span className="s-ic">{Icon.search({ size: 22 })}</span>
+        {input}
         <button type="button" className="ic" aria-label={t('home.voice')} data-testid="home-voice" onClick={voice}>{Icon.mic({ size: 24 })}</button>
-        {wide && <label className="pc-f"><b>{t('home.region')}</b><select data-testid="home-region" value={city} onChange={(e) => setCity(e.target.value)}><option value="">{t('home.regionAll')}</option>{KR_REGIONS.map((r) => <option key={r} value={r}>{krText(r, language)}</option>)}</select></label>}
-        <button className={wide ? 'pc-find' : 'sr-only'} data-testid="home-search-btn">{wide ? <>{Icon.search({ size: 20 })}{t('home.find')}</> : t('home.search')}</button>
+        {wide && <select className="pc-region" aria-label={t('home.region')} data-testid="home-region" value={city} onChange={(e) => setCity(e.target.value)}><option value="">{t('home.regionAll')}</option>{KR_REGIONS.map((r) => <option key={r} value={r}>{krText(r, language)}</option>)}</select>}
+        <button className={wide ? 'pc-find' : 'sr-only'} data-testid="home-search-btn">{t(wide ? 'home.find' : 'home.search')}</button>
       </form>
       {note && <p className="hero-note" data-testid="home-note">{note}</p>}
     </>

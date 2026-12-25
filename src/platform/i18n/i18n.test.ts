@@ -12,6 +12,6 @@ describe('i18n', () => {
   })
   it('칸이 없으면 영어→한국어 순으로 대신하고 값을 끼워 넣는다', () => {
     expect(translate('vi', 'nav.home')).toBe('Trang chủ')
-    expect(translate('en', 'app.name')).toBe('Global Hub (가칭)')
+    expect(translate('en', 'app.name')).toBe('Global Hub')
   })
 })
