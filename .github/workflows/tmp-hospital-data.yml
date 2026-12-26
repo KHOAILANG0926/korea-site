@@ -13,9 +13,11 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
-      - run: node scripts/hospitals/fetch.mjs out 15051059 3050000 3077892 15043949 15152186 15055027 15131292 15142089
+      - run: node scripts/hospitals/fetch.mjs out 15051059 15040223
+      - run: node scripts/hospitals/_probe.mjs
+        if: always()
       - run: |
-          cd out; ls -la
+          cd out; ls -la; rm -f _big
           for c in *.csv; do echo "== $c"; (iconv -f cp949 -t utf-8 "$c" 2>/dev/null || cat "$c") | head -4 | cut -c1-600; done
       - uses: actions/upload-artifact@v4
         with: { name: hospital-raw, path: "out/*.*", retention-days: 3 }
