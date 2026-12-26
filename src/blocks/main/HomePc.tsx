@@ -16,7 +16,6 @@ import { PcIcon, PcIconDefs } from './PcIcons'
 import SearchBox from './SearchBox'
 
 const POPULAR = 6
-const PHOTOS: { id: PcKey; img: string; pos: string }[] = [{ id: 'jobs', img: '/photos/jobs/warehouse.webp', pos: '42% center' }, { id: 'hospital', img: '/photos/jobs/nurse.webp', pos: 'right center' }, { id: 'move', img: '/photos/home/used.webp', pos: '30% center' }]
 /** 그림 메뉴 세 묶음. 3D 그림이 있는 것은 그 그림(mi-*), 나머지는 PcIcon. */
 const GROUPS: { t: PcKey; ids: PcKey[] }[] = [{ t: 'gWork', ids: ['part', 'full'] }, { t: 'gHome', ids: ['room', 'used', 'shop', 'shopping'] }, { t: 'gLife', ids: ['phone', 'remit', 'move', 'clean', 'hospital', 'visa', 'korean', 'flight'] }]
 const ART: Partial<Record<PcKey, string>> = { full: 'jobs', room: 'room', used: 'used', shop: 'living' }
@@ -51,14 +50,14 @@ function Jobs() {
   )
 }
 
-/** PC 메인 — 대표 2026-12-25 시안 '메인정리'(아정당 기준: 글은 적고 가볍게, 여백은 넓게). 구역을 빼거나 더하지 않는다(바꾸려면 그림으로 먼저 여쭙는다). 머리 줄·바닥글·바로가기는 모든 PC 화면 공통(platform/ui/PcChrome). */
+/** PC 메인 — 대표 2026-12-25 시안 '메인정리'(아정당 기준: 글은 적고 가볍게, 여백은 넓게). 맨 위 그림은 광장 입구(대표 2026-12-26, 사진 세 칸 대신). 구역을 빼거나 더하지 않는다(바꾸려면 그림으로 먼저 여쭙는다). 머리 줄·바닥글·바로가기는 모든 PC 화면 공통(platform/ui/PcChrome). */
 export default function HomePc() {
-  const { language } = useI18n(); const x = pcText(language)
+  const { t, language } = useI18n(); const x = pcText(language)
   return (
     <div className="pc"><PcIconDefs />
       <section className="pc-hero">
         <div><h1>{x('title')}</h1><p>{x('sub')}</p><SearchBox wide /></div>
-        <div className="pc-photos">{PHOTOS.map((p) => <Link key={p.id} to={linkOf(p.id)} data-testid="home-photo-link" style={{ backgroundImage: `url(${p.img})`, backgroundPosition: p.pos }}><b>{x(p.id)}</b></Link>)}</div>
+        <Link to="/plaza" className="pc-plaza" data-testid="home-plaza"><b>{t('nav.plaza')}</b></Link>
       </section>
       <div className="pc-groups">{GROUPS.map((g) => <nav key={g.t} style={{ flexGrow: g.ids.length }} aria-label={x(g.t)}><em>{x(g.t)}</em>{g.ids.map((id) => <Link key={id} to={linkOf(id)} data-testid={`menu-${id}`}>{ART[id] ? <span className={`mi mi-${ART[id]}`} /> : <PcIcon id={id} />}{x(id === 'shopping' ? 'shoppingS' : id)}</Link>)}</nav>)}</div>
       <ErrorBoundary><Jobs /></ErrorBoundary>
