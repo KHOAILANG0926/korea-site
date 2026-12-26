@@ -1,0 +1,14 @@
+name: tmp-hospital-photos
+on: { push: { branches: ['tmp/hospital-photos'] } }
+permissions: { contents: read }
+jobs:
+  get:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - run: node tmpphoto/run.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: photos, path: out, retention-days: 2 }
