@@ -13,3 +13,6 @@
 }
 /* 상세 — 일자리·방 상세(.jd)와 같은 틀 */
 .hd .jd-img { position:relative } .hd .jd-img em { position:absolute; left:12px; bottom:12px; padding:4px 9px; border-radius:6px; background:rgba(0,0,0,.55); color:#fff; font-size:13px; font-style:normal } .hd .jd-chip.on { background:#e7f5ec; color:#157347 } .hd .jd-row.now dt, .hd .jd-row.now dd { color:var(--primary); font-weight:700 } .hd .hs-tel { font-size:24px; font-weight:700; letter-spacing:-.02em; color:var(--ink); text-decoration:none } .hd .hs-note { margin-top:30px }
+.hs .pj-l { scroll-margin-top:20px } .hs-pages { display:flex; justify-content:center; align-items:center; gap:6px; margin:26px 0 4px } .hs-pages button { min-width:40px; height:40px; padding:0 8px; border:1px solid #e0e3e7; border-radius:10px; background:#fff; color:var(--ink); font-size:15px; font-weight:600 } .hs-pages button:hover:not(:disabled) { border-color:var(--primary); color:var(--primary) } .hs-pages button[aria-current] { background:var(--primary); border-color:var(--primary); color:#fff } .hs-pages button:disabled { opacity:.35 } .hs-pages span { width:20px; text-align:center; color:#8b9098 }
+@media (max-width:899px) { .hs .pj-l { scroll-margin-top:60px } }
+@media (max-width:480px) { .hs-pages { gap:3px } .hs-pages button { min-width:34px; padding:0 4px; font-size:14px } .hs-pages span { width:14px } }

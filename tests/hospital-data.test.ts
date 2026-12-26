@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { arrange, deptOf, filesFor, fits, hoursText, koreaNow, NO_PICKS, pageId, unpack, type Hospital, type Index } from '../src/blocks/hospital/data'
+import { arrange, deptOf, filesFor, fits, hoursText, koreaNow, NO_PICKS, pageId, pageNumbers, unpack, type Hospital, type Index } from '../src/blocks/hospital/data'
 import { photosFor } from '../src/blocks/hospital/photos'
 import { DEPTS, KINDS } from '../src/blocks/hospital/text'
 const H = (x: Partial<Hospital>): Hospital => ({ id: 'a', name: '가', en: '', kind: 3, sido: '서울', gu: '중구', addr: '', tel: '', lat: 37.5, lng: 127, depts: [0], hours: null, er: false, langs: [], nations: [], reg: false, ...x })
@@ -14,6 +14,7 @@ describe('병원 찾기', () => {
     const now = koreaNow(Date.UTC(2026, 11, 28, 1, 0)); expect(now).toEqual({ day: 0, min: 600 })
     const p = { ...NO_PICKS, open: ['now' as const] }; expect(fits(H({ hours: [[540, 1080], 0, 0, 0, 0, 0, 0] }), p, now)).toBe(true); expect(fits(H({}), p, now)).toBe(false)
   })
+  it('쪽 번호', () => { expect(pageNumbers(1, 3)).toEqual([1, 2, 3]); expect(pageNumbers(1, 171)).toEqual([1, 2, 3, 4, 5, 0, 171]); expect(pageNumbers(9, 171)).toEqual([1, 0, 8, 9, 10, 0, 171]); expect(pageNumbers(170, 171)).toEqual([1, 0, 167, 168, 169, 170, 171]) })
   it('진료 시간 글', () => { const w: [number, number] = [540, 1080]; expect(hoursText([w, w, w, w, w, [540, 780], 0], 'ko', '평일')).toBe('평일 09:00~18:00, 토 09:00~13:00'); expect(hoursText(null, 'ko', '평일')).toBe('') })
   it('아픈 곳·과 이름을 과로', () => { expect(deptOf('치과')).toBe(17); expect(deptOf('đau răng')).toBe(17); expect(deptOf('허리 아파요')).toBe(3); expect(deptOf('서울아산병원')).toBeNull() })
   it('읽는 파일: 처음은 가벼운 것 하나, 지역은 그 지역, 이름은 전국', () => { const head = (a: string[]) => [...new Set(a.map((f) => f.split('-')[0]))]; expect(head(filesFor(idx, '', '', null))).toEqual(['intl']); expect(head(filesFor(idx, '서울', '', null))).toEqual(['r0']); expect(head(filesFor(idx, '', '아산', null))).toHaveLength(17); expect(filesFor(idx, '', '', { lat: 37.32, lng: 126.83 })[0]).toBe('r8-0') })
