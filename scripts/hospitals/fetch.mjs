@@ -13,7 +13,7 @@ for (const id of ids) {
   try {
     const r = await fetch(`${base}/data/${id}/fileData.do`, { headers: H }); const html = await r.text(); const cookie = (r.headers.getSetCookie?.() ?? []).map((c) => c.split(';')[0]).join('; ')
     const uddi = /uddi:[0-9a-zA-Z_-]+/.exec(html)?.[0]
-    const j = await (await fetch(`${base}/tcs/dss/selectFileDataDownload.do?publicDataPk=${id}&publicDataDetailPk=${encodeURIComponent(uddi ?? '')}&fileExtsn=csv`, { headers: { ...H, cookie, referer: `${base}/data/${id}/fileData.do` } })).json()
+    const j = await (await fetch(`${base}/tcs/dss/selectFileDataDownload.do?publicDataPk=${id}&publicDataDetailPk=${encodeURIComponent(uddi ?? '')}&atchFileId=&fileDetailSn=1&fileExtsn=${/\bZIP\b|병의원 및 약국/.test(html) ? 'zip' : 'csv'}`, { headers: { ...H, cookie, referer: `${base}/data/${id}/fileData.do` } })).json()
     const file = j.atchFileId ?? j.fileDataRegistVO?.atchFileId; const sn = j.fileDetailSn ?? j.fileDataRegistVO?.fileDetailSn ?? 1; const name = j.dataSetFileDetailInfo?.dataNm ?? j.fileDataRegistVO?.orginlFileNm ?? id
     const d = await fetch(`${base}/cmm/cmm/fileDownload.do?atchFileId=${file}&fileDetailSn=${sn}&insertDataPrcus=N`, { headers: { ...H, cookie, referer: `${base}/data/${id}/fileData.do` } })
     const buf = await body(d, `${base}/cmm/cmm/fileDownload.do?atchFileId=${file}&fileDetailSn=${sn}&insertDataPrcus=N`, cookie); const zip = buf.subarray(0, 2).toString() === 'PK'
