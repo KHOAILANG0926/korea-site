@@ -1,28 +1,16 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-const L = JSON.parse(readFileSync('tmpphoto/list.json', 'utf8')); mkdirSync('out/h', { recursive: true }); mkdirSync('out/d', { recursive: true })
-const UA = { 'user-agent': 'korea-site-photo-research/1.0 (https://korea-site-psi.vercel.app)' }; const wait = (ms) => new Promise((r) => setTimeout(r, ms))
-const js = async (u, h = UA) => { for (let i = 0; i < 4; i++) { try { const r = await fetch(u, { headers: h }); if (r.ok) return await r.json(); console.log(r.status, u.slice(0, 120)); if (r.status === 403 || r.status === 404) return null } catch (e) { console.log(String(e)) } await wait(4000 * (i + 1)) } return null }
-const C = 'https://commons.wikimedia.org/w/api.php?format=json&formatversion=2&action=query&prop=imageinfo%7Ccoordinates&iiprop=url%7Cextmetadata%7Csize%7Cmime&iiurlwidth=640'
-const ok = (p) => { const m = p.imageinfo?.[0]; return m && /jpe?g|png|webp/.test(m.mime) && m.width >= 600 && /^(cc|public|pd|kogl|no restr)/i.test(m.extmetadata?.LicenseShortName?.value ?? '') }
-const rec = (p) => { const m = p.imageinfo[0]; const e = m.extmetadata; const t = (x) => (e[x]?.value ?? '').replace(/<[^>]+>/g, '').trim().slice(0, 200); return { title: p.title, page: m.descriptionurl, thumb: m.thumburl, w: m.width, h: m.height, lic: t('LicenseShortName'), licUrl: t('LicenseUrl'), by: t('Artist'), desc: t('ImageDescription'), cat: t('Categories'), at: p.coordinates?.[0] ? [p.coordinates[0].lat, p.coordinates[0].lon] : null } }
-const save = async (r, f) => { for (let i = 0; i < 3; i++) { const x = await fetch(r.thumb, { headers: UA }).catch(() => null); if (x?.ok) { writeFileSync(f, Buffer.from(await x.arrayBuffer())); return true } await wait(3000) } return false }
-
-const D = { internal: ['doctor stethoscope','doctor patient consultation'], child: ['pediatrician child','baby doctor'], obgyn: ['ultrasound pregnancy','pregnant woman'], ortho: ['x-ray bone','knee pain'], skin: ['facial treatment','skin care clinic'], ent: ['otoscope ear','throat exam'], eye: ['eye exam','ophthalmology'], surgery: ['operating room','surgeon'], brain: ['mri scanner','ct scan'], rehab: ['physical therapy','physiotherapy'], dental: ['dentist chair','dental clinic'], oriental: ['acupuncture','herbal medicine'], inside: ['hospital corridor','hospital reception','hospital waiting room','medical clinic interior'], needle: ['syringe injection','vaccine'], mental: ['counseling talk','psychotherapy'], lab: ['medical laboratory','blood test'] }
-const ds = []
-const ov = async (q, extra) => (await js(`https://api.openverse.org/v1/images/?page_size=20&license_type=commercial,modification&q=${encodeURIComponent(q)}${extra}`))?.results ?? []
-for (const [k, ws] of Object.entries(D)) { let i = 0; for (const w of ws) { const seen = new Set(ds.map((x) => x.id)); const a = await ov(w, '&source=stocksnap,rawpixel,wordpress,nappy&aspect_ratio=wide'); await wait(3500); const b = await ov(w, '&source=flickr,wikimedia&aspect_ratio=wide&size=large&license=cc0,pdm,by'); await wait(3500)
-  for (const x of [...a.slice(0, 12), ...b.slice(0, 8)]) { if (seen.has(x.id) || i >= 34) continue; seen.add(x.id); const r = { k, id: x.id, title: x.title, by: x.creator, page: x.foreign_landing_url, lic: `${x.license} ${x.license_version}`, src: x.source, url: x.url, thumb: `https://api.openverse.org/v1/images/${x.id}/thumb/` }; r.f = `d/${k}-${i}.jpg`; if (await save({ thumb: x.url }, 'out/' + r.f) ) { ds.push(r); i++ } await wait(150) } } }
-console.log('dept', ds.length); writeFileSync('out/dept.json', JSON.stringify(ds, null, 1))
-const res = []; let n = 0; const got = new Set()
-const put = async (h, p, src) => { if (got.has(h.n + p.title)) return; got.add(h.n + p.title); const r = { src, name: h.n, g: h.g, lat: h.lat, lng: h.lng, ...rec(p) }; r.f = `h/x${n++}.jpg`; if (await save(r, 'out/' + r.f)) res.push(r) }
-const strip = (x) => x.replace(/^.*(대학교|대학)(의과대학|의료원)?(부속|부설)?\s*/, '').trim()
-for (const h of L) { if (h.lat) { const d = await js(`${C}&generator=geosearch&ggsnamespace=6&ggslimit=30&ggsradius=250&ggscoord=${h.lat}%7C${h.lng}`); for (const p of (d?.query?.pages ?? []).filter(ok)) { const m = p.imageinfo[0].extmetadata; if (/병원|의료원|hospital|medical|clinic|의원/i.test(p.title + (m.ImageDescription?.value ?? '') + (m.Categories?.value ?? ''))) await put(h, p, 'geo') } await wait(120) }
-  const s = strip(h.n); const e = (h.en ?? '').replace(/[,.()]/g, ' '); const ws = []; if (s.length >= 5 && s !== h.n) ws.push(`"${s}"`); if (/\s/.test(h.n)) ws.push(`"${h.n.replace(/\s+/g, '')}"`); if (e && h.k <= 1) ws.push(e + ' Korea')
-  for (const w of ws) { const d = await js(`${C}&generator=search&gsrnamespace=6&gsrlimit=4&gsrsearch=${encodeURIComponent(w)}`); for (const p of (d?.query?.pages ?? []).filter(ok)) await put(h, p, 'name2'); await wait(150) } }
-// 분류 나무: 한국의 병원
-const cats = ['Category:Hospitals in South Korea']; const seen = new Set(cats); let files = []
-while (cats.length && seen.size < 500) { const c = cats.shift(); let cont = ''; do { const d = await js(`https://commons.wikimedia.org/w/api.php?format=json&formatversion=2&action=query&list=categorymembers&cmlimit=500&cmtype=file%7Csubcat&cmtitle=${encodeURIComponent(c)}${cont}`); for (const m of d?.query?.categorymembers ?? []) { if (m.ns === 14) { if (!seen.has(m.title)) { seen.add(m.title); cats.push(m.title) } } else files.push([c, m.title]) } cont = d?.continue ? `&cmcontinue=${encodeURIComponent(d.continue.cmcontinue)}` : '' } while (cont); await wait(150) }
-console.log('cats', seen.size, 'files', files.length); writeFileSync('out/cats.json', JSON.stringify({ cats: [...seen], files }, null, 0))
-const per = {}; for (const [c, t] of files) (per[c] ??= []).push(t)
-for (const [c, ts] of Object.entries(per)) for (const t of ts.slice(0, c.endsWith('Hospitals in South Korea') || /in (Seoul|Busan|Gyeonggi|Daegu|Incheon)/.test(c) ? 80 : 4)) { const d = await js(`${C}&titles=${encodeURIComponent(t)}`); const p = d?.query?.pages?.[0]; if (p && ok(p)) await put({ n: c.replace('Category:', '') }, p, 'cat'); await wait(120) }
-console.log('all', res.length); writeFileSync('out/hosp.json', JSON.stringify(res, null, 1))
+import { mkdirSync, writeFileSync } from 'node:fs'
+mkdirSync('out/d', { recursive: true })
+const D = { dental: 'e7MJLM5VGjY Bg81yWKZlMg LOgBp87WzIk v_2FRXEba94 VckdJzo7ig0 BiknMFl7iOw I-kDEBUMAaQ XJptUS8nbhs aFqSRokmw2E z8BIWPwV3zo Fdku_oMrDvk QA9fRIi6sFw',
+skin: 'g-m8EDc4X6Q Pe9IXUuC6QU HtXyytr9304 RJCslxmvBcs qJ1mYraktLg hX9V80PDxrQ 6LIGxWPrAUM UXJES8yvUrc PqyzuzFiQfY MGKzomg0Dts 16mHHrY3PUk HXsYayB33a8 n1fRY4nWg7o 2LxO1Wef8wQ lA0SfyzUo3w',
+eye: '7H41oiADqqg Y0D5L-qKUcw aMmDIsdnUro okfR2olVQys yhTtJm0E_hk tRIx_NfMNYA aVvZJC0ynBQ QSqphOrPako XbPhaw-x0i0 OmCH8sh_UcM fiHQ3-D45zo 3r0Mv2Muvyk 3USbpwY7vdc',
+oriental: 'QgcdtM9rA5s g2hNOyN18tY Pdea8oxLHkU jwCx_YPY7so kvlMWbViWfc 0MoF-Fe0w0A jmRbgqXLCI0 hrUsSlUvAN4 GXsgFMDZ04g KfNxFzUU2IU',
+inside: 'nMyM7fxpokE zbpgmGe27p8 Pk-KuizxQv8 pQ5hSOrkYgE dNFqy2M5-_0 3EIraOmufG4 cTH0dAHdqtQ Pd4lRfKo16U XwguHkKQqSA HuWm7malJ18 zwZpdhoTbU0 RYs4g_FFlAo O1P5tssOjsQ UoemfTGzD7g -4JVGXz1x8g',
+rehab: 'pbUWW-CBoqY wGFibXDQlBI vIb5HzilzBs uLWW09LLG04 0d6R1iCh1SE hBLf2nvp-Yc 8qwYA4INVCk LYn0koTX-oo inoZpsBQRqk mvHuY-t4QII 4e017fuMeXE vKbG-Ab-OuY CexT3n-04iw J1trUf0Lj3Q',
+obgyn: '87ev1NvhDsU pqfyq0Iur-U WwlLQ9lNv1I PodK1s6yMSE d4BvB5Yu5gg fXSJIpKQ0sI 6SffGzd-tTg gNScIkhJjtg RqcmYrJowIY -25Yf5DvSKs IE8KfewAp-w',
+child: 'fx9RJgZYRUE iKCuym5Kt5o kinSYGfBSzc ibZ2QiKkEsg zzUkskBxJMM C5zb9PE9Ccc EiL21cqvo58 VoaS85wEfDQ d5NFf1SLguY oCqGFVUpgm4 TDoPeUSOD1c 3c_yz2YIJbQ YgY1ITp8PMM',
+surgery: 'U4FyCp3-KzY LPurJnihmQI vfy71fExF7g KrsoedfRAf4 y5hQCIn1c6o b3y2aiqfbE4 j55TmqkzQ4k d7BwTSp3uQs P9w9U_VyshQ DE6rYp1nAho 0m4ZNiUcFy8 YzyXrKkTDG0 L2R8hKBXFak',
+brain: 'QTP8UKW_PgI ibdJjGbrgxI Wl3hAbxMF80 AB0r9z7eRYg tHS9j3HWT1s MhM8LiIzmZw Wz4Mx3JbnzE rUfUd-7WW78 BDKid0yJcAk 8Ls2cnZwAaM m38GHirfWfw 8HkEfVdZdbA Jg89tuvB1iQ X_tBkG0U9yM f2aDTqfnqfE',
+doctor: 'hIgeoQjS_iE NFvdKIhxYlU QxkvMblcaJ0 tl447mekwuQ ThpS0DVkPBs E0xu1n9yiPk XjpH81N6rDc DK--4VWK1tw hLxFKjTtv9M 8WYkI3cEZm8 J5UTvRgse7Q iyeUwItlIPk rG5elqddGzo IDM3n0LfNCY 3ewkNkfJj2k NDOYHZ_98Rw JJEOuvnY1Tw MJmsLpeHPfg GBcLdqOBbXE yo01Z-9HQAw zsKFQs2kDpM' }
+let ok = 0, bad = 0
+for (const [k, v] of Object.entries(D)) for (const id of v.split(' ')) { for (let t = 0; t < 3; t++) { const r = await fetch(`https://unsplash.com/photos/${id}/download?force=true&w=800`, { headers: { 'user-agent': 'Mozilla/5.0' } }).catch(() => null); if (r?.ok && /image/.test(r.headers.get('content-type') ?? '')) { writeFileSync(`out/d/${k}~${id}.jpg`, Buffer.from(await r.arrayBuffer())); ok++; break } if (t === 2) { bad++; console.log(id, r?.status, r?.url?.slice(0, 80)) } await new Promise((s) => setTimeout(s, 1500)) } await new Promise((s) => setTimeout(s, 250)) }
+console.log({ ok, bad })
