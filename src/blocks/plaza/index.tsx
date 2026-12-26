@@ -1,11 +1,12 @@
 import { lazyRetry } from '../../platform/ui/lazyRetry'
 import type { BlockDef } from '../../platform/blocks'
+import { messages } from './messages'
 
 const PlazaHome = lazyRetry(() => import('./screens').then((m) => ({ default: m.PlazaHome })))
 const People = lazyRetry(() => import('./screens').then((m) => ({ default: m.People })))
 
 export const plazaBlock: BlockDef = {
-  id: 'plaza', path: 'plaza', labelKey: 'nav.plaza', icon: '⛲',
+  id: 'plaza', path: 'plaza', labelKey: 'nav.plaza', icon: '⛲', messages,
   search: async (repo, q) => {
     const [people, rooms] = await Promise.all([repo.findPeople({ name: q }), repo.rooms()])
     return [

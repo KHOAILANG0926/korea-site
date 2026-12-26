@@ -4,7 +4,7 @@ import { openChat } from '../../platform/chat/openChat'
 import { useAsync, useRepo, useSession } from '../../platform/data/provider'
 import type { Gender } from '../../platform/data/types'
 import { useI18n } from '../../platform/i18n'
-import { DESIGN } from '../../platform/theme/designAssets'
+import PlazaStage from './PlazaStage'
 import Gate from '../../platform/ui/Gate'
 import { errorKey } from '../../platform/ui/errorText'
 
@@ -30,7 +30,7 @@ function CharacterForm() {
 export function PlazaHome() {
   const { t } = useI18n(); const repo = useRepo(); const nav = useNavigate()
   const mine = useAsync((r) => r.myCharacter(), [], { needsLogin: true }); const online = useAsync((r) => r.onlinePeople(), [], { needsLogin: true }); const rooms = useAsync((r) => r.rooms(), [], { needsLogin: true })
-  const [roomName, setRoomName] = useState(''); const [err, setErr] = useState('')
+  const [roomName, setRoomName] = useState(''); const [err, setErr] = useState(''); const [pick, setPick] = useState<string | null>(null)
   const go = (p: Promise<unknown>) => p.catch((e) => setErr(t(errorKey(e))))
   return (
     <Gate>
@@ -39,11 +39,14 @@ export function PlazaHome() {
         <div className="row"><Link to="/plaza/people" className="btn" data-testid="people-link">{t('plaza.people')}</Link></div>
         {mine.loading ? <p className="muted">{t('common.loading')}</p> : !mine.data ? <><p className="muted">{t('plaza.needChar')}</p><CharacterForm /></> : (
           <>
-            {/* 무대 배경 이미지는 platform/theme/designAssets에서 나중에 끼운다(지금은 색 바탕만). */}
-            <div className="stage" aria-label={t('plaza.stage')} data-testid="stage" style={DESIGN.plazaBackdrop ? { backgroundImage: `url(${DESIGN.plazaBackdrop})` } : undefined}>
-              <span className="avatar me" title={mine.data.name}>{mine.data.name.slice(0, 1)}</span>
-              {(online.data ?? []).map((p, i) => <button key={p.character.memberId} className="avatar" style={{ left: `${12 + ((i * 23) % 70)}%`, top: `${20 + ((i * 31) % 55)}%` }} title={p.character.name} onClick={() => go(openChat(repo, nav, p.character.memberId))} data-testid="avatar">{p.character.name.slice(0, 1)}</button>)}
-            </div>
+            <PlazaStage name={mine.data.name}>
+              {(online.data ?? []).map((p, i) => <button key={p.character.memberId} className="avatar pa-drift" style={{ left: `${12 + ((i * 23) % 70)}%`, top: `${20 + ((i * 31) % 55)}%`, zIndex: 3000, animationDelay: `${-(i * 2.3) % 9}s`, animationDuration: `${8 + (i % 4)}s` }} title={p.character.name} onClick={(e) => { e.stopPropagation(); setPick(p.character.memberId) }} data-testid="avatar">{p.character.name.slice(0, 1)}</button>)}
+            </PlazaStage>
+            {(() => { const c = (online.data ?? []).find((p) => p.character.memberId === pick)?.character; return c && (
+              <div className="card" data-testid="profile-card">
+                <h3>{c.name}</h3><p className="muted">{c.age} · {t(`gender.${c.gender}` as const)} · {c.city}</p>
+                <div className="row"><button data-testid="profile-dm" onClick={() => void go(openChat(repo, nav, c.memberId))}>{t('plaza.dm')}</button><button className="link" onClick={() => setPick(null)}>{t('common.cancel')}</button></div>
+              </div>) })()}
             <h3>{t('plaza.online')} ({(online.data ?? []).length})</h3>
             {(online.data ?? []).length === 0 && <p className="muted">{t('plaza.empty')}</p>}
             <ul className="list">{(online.data ?? []).map((p) => <li key={p.character.memberId}><span>{p.character.name} · {p.character.city}</span><button onClick={() => go(openChat(repo, nav, p.character.memberId))}>{t('plaza.dm')}</button></li>)}</ul>
