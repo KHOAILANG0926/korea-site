@@ -32,7 +32,11 @@ function fake(opt: { cap?: number; bad?: boolean } = {}) {
 describe('api/listing-texts — 목록 글 묶음 번역', () => {
   beforeEach(() => { vi.stubEnv('ANTHROPIC_API_KEY', 'k'); vi.stubEnv('VITE_SUPABASE_URL', 'https://x.supabase.co'); vi.stubEnv('VITE_SUPABASE_ANON_KEY', 'a'); vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 's') })
   afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals() })
-  it('번역할 글 = 한글이 있는 제목만', () => { expect(cardTexts({ title: ' 용접 ' })).toEqual(['용접']); expect(cardTexts({ title: 'GS25' })).toEqual([]) })
+  it('번역할 글 = 화면 언어가 아닌 글', () => { expect(cardTexts({ title: ' 용접 ' }, 'vi')).toEqual(['용접']); expect(cardTexts({ title: 'GS25' }, 'vi')).toEqual([]) })
+  it('한국어 화면: 베트남어 중고 글의 제목과 물건 상태도, 한국어 글은 그대로', () => {
+    expect(cardTexts({ kind: 'used', title: 'Khuôn làm giò, dao chặt', attrs: { condition: 'qua sử dụng' } }, 'ko')).toEqual(['Khuôn làm giò, dao chặt', 'qua sử dụng'])
+    expect(cardTexts({ kind: 'used', title: 'LG 냉장고', attrs: { condition: '사용감 적음' } }, 'ko')).toEqual([]); expect(cardTexts({ kind: 'used', title: 'Nồi cơm điện' }, 'vi')).toEqual([]); expect(cardTexts({ kind: 'used', title: 'Nồi cơm điện' }, 'en')).toEqual(['Nồi cơm điện'])
+  })
   it('AI 답은 같은 개수의 글 배열일 때만', () => { expect(parseList('["a","b"]', 2)).toEqual(['a', 'b']); expect(parseList('["a"]', 2)).toBeNull(); expect(parseList('nope', 1)).toBeNull() })
   it('형식이 틀리면 400(공고 30건 넘음 포함)', async () => {
     fake(); const r = res(); await handler(req({ ids: Array.from({ length: MAX_IDS + 1 }, () => A), to: 'vi' }), r); expect(r.code).toBe(400)

@@ -30,7 +30,7 @@ export function reserveMicro(input, model, env = process.env, maxOut = MAX_OUT) 
 export function untranslated(src, out, to) {
   const count = (s, re) => (String(s ?? '').match(re) ?? []).length
   const ko = count(out, /[가-힣]/g); const letters = ko + count(out, /[A-Za-z\u00C0-\u1EF9]/g)
-  if (to === 'ko') return letters >= 20 && ko === 0 && String(out).trim() === String(src).trim()
+  if (to === 'ko') return ko === 0 && String(out).trim() === String(src).trim() && (letters >= 20 || /[ăâđêôơư\u1ea0-\u1ef9]/i.test(String(out)))
   return ko >= 4 && ko > letters * 0.5
 }
 

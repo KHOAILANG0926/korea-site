@@ -9,6 +9,8 @@ import { directionsUrl, validCoord } from '../geo/geo'
 import SpotMap from '../geo/SpotMap'
 import { factTitle, factsOf, hoursLines, kindName, koreanText, noteLines, periodText, spotOf, workDaysText } from './factsView'
 import { krText } from './krTerms'
+import { needsTranslation } from './jobWords.mjs'
+import { useJobTitles } from './useJobTitles'
 import { placeText } from './placeName'
 import { companyOf, descBlocks, descRest, jobCategory, jobFacts, mobileOf, phoneOf, isPartTime, smsLink, translatedFacts, workTime } from './jobInfo'
 import ContactButtons from './ContactButtons'
@@ -33,6 +35,7 @@ export default function ListingDetail({ basePath, variant }: { basePath: string;
   const toApply = (el: HTMLDivElement | null) => { if (el && wantApply && !scrolled.current) { scrolled.current = true; el.scrollIntoView({ block: 'center' }) } }
   const [tr, setTr] = useState<{ title: string; desc: string } | null>(null); const [showTr, setShowTr] = useState(false); const [trBusy, setTrBusy] = useState(false)
   const l = useAsync((r) => r.listing(id), [id]); const owner = useAsync(async (r) => (l.data ? r.member(l.data.ownerId) : null), [l.data?.ownerId], { needsLogin: true }) // 회원 정보는 로그인한 사람만 읽을 수 있다(비회원이면 묻지 않음 — '권한이 없습니다' 알림 방지)
+  const words = useJobTitles(l.data && l.data.kind !== 'job' ? [l.data] : []) // 물건 상태·분류처럼 사람이 적은 칸
   const turn = useRef(0) // 번역을 기다리는 사이 공고·언어가 바뀌면 늦게 온 결과를 버린다
   const runTranslate = async (lid: string) => {
     if (!repo.translateListing) { setMsg(t('common.translateOff')); return }
@@ -40,11 +43,11 @@ export default function ListingDetail({ basePath, variant }: { basePath: string;
     try { const r = await repo.translateListing(lid, language); if (my === turn.current) { setTr(r); setShowTr(true) } }
     catch (e) { if (my !== turn.current) return; const m = String((e as Error)?.message ?? ''); setMsg(t(m.endsWith('budget_exhausted') ? 'common.translatePaused' : (e as { code?: string })?.code === 'unsupported' ? 'common.translateOff' : errorKey(e))) } finally { if (my === turn.current) setTrBusy(false) }
   }
-  // 일자리 상세는 열 때 제목·담당 업무를 내 표시 언어로 자동 번역한다(대표 2026-12-21). 같은 글은 저장된 번역을 다시 쓰고, 월 예산을 넘거나 실패하면 원문을 그대로 보인다.
+  // 상세는 열 때 제목·내용을 내 표시 언어로 자동 번역한다(대표 2026-12-21, 방·중고·상점과 한국어 화면은 2026-12-26). 같은 글은 저장된 번역을 다시 쓰고, 월 예산을 넘거나 실패하면 원문을 그대로 보인다.
   useEffect(() => {
     turn.current++; setTr(null); setShowTr(false); setTrBusy(false); const d = l.data
     // 커뮤니티 일자리는 원문이 베트남어라 베트남어 화면은 그대로, 다른 언어 화면만 번역한다
-    if (variant === 'job' && d && repo.translateListing && (factsOf(d) ? language !== 'vi' : language !== 'ko' && /[가-힣]/.test(`${d.title}\n${d.desc}`))) void runTranslate(d.id)
+    if (d && repo.translateListing && (factsOf(d) ? language !== 'vi' : needsTranslation(d.title, language) || needsTranslation(d.desc, language))) void runTranslate(d.id)
   }, [l.data?.id, language]) // eslint-disable-line react-hooks/exhaustive-deps
   if (l.loading) return <p className="muted">{t('common.loading')}</p>
   if (!l.data) return <p className="muted" data-testid="not-found">{t('common.notFound')}</p>
@@ -54,7 +57,7 @@ export default function ListingDetail({ basePath, variant }: { basePath: string;
   const translate = async () => { if (showTr) { setShowTr(false); return } if (tr) { setShowTr(true); return } await runTranslate(x.id) }
   const title = factTitle(x.title, language) ?? (showTr && tr ? tr.title : x.title); const desc = showTr && tr ? tr.desc : x.desc
   const at = (k: string) => String(x.attrs[k] ?? '')
-  const fieldText = (key: string) => { const f = kind?.fields?.find((y) => y.key === key); const v = at(key); return !f || !v ? '' : f.type === 'select' ? t(`${f.labelKey}.${v}`) : v }
+  const fieldText = (key: string) => { const f = kind?.fields?.find((y) => y.key === key); const v = at(key); return !f || !v ? '' : f.type === 'select' ? t(`${f.labelKey}.${v}`) : showTr ? words(v) : v }
   // PC(대표 2026-12-26 시안): 급여·가격과 신고는 오른쪽 연락 상자 안, 돌아가는 곳은 보던 목록
   const px = pcText(language); const listKey = variant === 'job' ? 'jobs' : x.kind === 'room' || x.kind === 'used' || x.kind === 'shop' ? x.kind : ''
   const back = <Link className="jd-back" to={pc && variant !== 'job' ? `/${basePath}?kind=${x.kind}` : `/${basePath}`}>← {pc && listKey ? px('listOf').replace('%', px(listKey)) : t('common.back')}</Link>

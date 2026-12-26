@@ -15,6 +15,7 @@ import MessageBubble from './MessageBubble'
 import RoomMembers from './RoomMembers'
 import ForwardPicker from './ForwardPicker'
 import { ONLINE_MS, type Message, type ThreadKind } from '../../platform/data/types'
+import { useJobTitles } from '../../platform/listings/useJobTitles'
 import { errorKey } from '../../platform/ui/errorText'
 import './chat.css'
 
@@ -179,7 +180,7 @@ export function Conversation() {
   const count = conv.data?.messages.length ?? 0
   const otherId = conv.data && conv.data.thread.kind !== 'group' ? conv.data.thread.memberIds.find((x) => x !== me?.id) ?? '' : ''
   const refId = conv.data?.thread.ref?.startsWith('listing:') ? conv.data.thread.ref.slice(8) : ''
-  const about = useAsync(async (r) => (refId ? r.listing(refId) : null), [refId])
+  const about = useAsync(async (r) => (refId ? r.listing(refId) : null), [refId]); const tx = useJobTitles(about.data ? [about.data] : [])
   const fstatus = useAsync(async (r) => (otherId ? r.friendStatus(otherId) : 'none'), [otherId])
   const loaded = !!conv.data
   useEffect(() => { if (loaded) void repo.markRead(id).catch(() => undefined) }, [id, count, repo, loaded]) // 새 메시지가 올 때만 읽음 기록(다시 불러올 때마다 쓰지 않음)
@@ -217,7 +218,7 @@ export function Conversation() {
             <div className="cx-ctx">
               {about.data && (
                 <div className="cx-post" data-testid="chat-about">
-                  <div><span className="cx-poststate">{t(`chat.kind.${th.kind}` as const)}</span><small>{t('chat.linked')}</small><b>{about.data.title}</b>{(about.data.price || about.data.city) && <small className="cx-postmeta">{[about.data.price, about.data.city].filter(Boolean).join(' · ')}</small>}</div>
+                  <div><span className="cx-poststate">{t(`chat.kind.${th.kind}` as const)}</span><small>{t('chat.linked')}</small><b>{tx(about.data.title)}</b>{(about.data.price || about.data.city) && <small className="cx-postmeta">{[about.data.price, about.data.city].filter(Boolean).join(' · ')}</small>}</div>
                   <Link to={pathOf(about.data)} className="cx-postbtn">{t('chat.viewPost')}</Link>
                 </div>
               )}

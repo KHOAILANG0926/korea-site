@@ -59,11 +59,11 @@ function PopularSection({ def }: { def: ReturnType<typeof popularsOf>[number] })
 
 function RecCard({ pick }: { pick: PickDef }) {
   const { t, language } = useI18n(); const pathOf = useListingPath()
-  const item = useAsync((r) => r.listings({ kinds: [pick.kind] }), [pick.kind]).data?.[0]; const imageOf = useListingImage(); const img = item ? imageOf(item) : null
+  const item = useAsync((r) => r.listings({ kinds: [pick.kind] }), [pick.kind]).data?.[0]; const imageOf = useListingImage(); const img = item ? imageOf(item) : null; const tx = useJobTitles(item ? [item] : [])
   return (
     <div className={`rcard rcard--${pick.tone}${img ? ' has-img' : ''}`} style={img ? { backgroundImage: `url(${img})` } : undefined} data-testid="home-rec">
       {!item && <Link to={pick.newTo} className="rnew" data-testid="home-rec-new">+ {t('home.firstPost')}</Link>}
-      <Link to={item ? pathOf(item) : pick.to} className="rlabel">{Icon[pick.icon]({ size: 26 })}<span><b>{item ? item.title : t(pick.labelKey)}</b><small>{item ? `${krText(item.city, language)} · ${krText(item.price, language)}` : t(pick.subKey)}</small></span></Link>
+      <Link to={item ? pathOf(item) : pick.to} className="rlabel">{Icon[pick.icon]({ size: 26 })}<span><b>{item ? tx(item.title) : t(pick.labelKey)}</b><small>{item ? `${krText(item.city, language)} · ${krText(item.price, language)}` : t(pick.subKey)}</small></span></Link>
     </div>
   )
 }
@@ -144,7 +144,7 @@ export function Search() {
       {ai.data?.paused && <p className="muted" data-testid="search-ai-paused">{t('search.aiPaused')}</p>}
       {!loading && sections.length === 0 && <p className="muted" data-testid="search-empty">{t('search.empty')}</p>}
       {(res?.failed.length ?? 0) > 0 && <p className="muted" data-testid="search-partial">{t('search.partial')}</p>}
-      {sections.map(({ block, hits }) => { const to = useSmart ? more(block) : null; return <div key={block.id}><h3>{block.icon} {t(block.labelKey)}{to && <Link className="more" to={to} data-testid="search-more"> {t('home.more')} {Icon.chevron({ size: 14 })}</Link>}</h3><ul className="list">{hits.map((h) => <li key={block.id + h.id}><Link to={h.to} data-testid="search-hit">{h.kind === 'job' ? tx(h.title) : h.title}</Link><small>{h.subtitle}</small></li>)}</ul></div> })}
+      {sections.map(({ block, hits }) => { const to = useSmart ? more(block) : null; return <div key={block.id}><h3>{block.icon} {t(block.labelKey)}{to && <Link className="more" to={to} data-testid="search-more"> {t('home.more')} {Icon.chevron({ size: 14 })}</Link>}</h3><ul className="list">{hits.map((h) => <li key={block.id + h.id}><Link to={h.to} data-testid="search-hit">{tx(h.title)}</Link><small>{h.subtitle}</small></li>)}</ul></div> })}
     </section>
   )
 }
