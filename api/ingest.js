@@ -10,8 +10,10 @@ import { assessTrust } from './_lib/trust.js'
 import { senderSource } from './_lib/senderToken.js'
 import { hasLot } from './_lib/read.js'
 import { locateJob } from './_lib/place.js'
+import { storePhotos } from './_lib/used.js'
 import { isStale } from './_lib/stale.js'
 
+const JOB_ONLY_SUSPECT = new Set(['suspect_adult', 'suspect_unreported', 'suspect_proxy']) // 일자리에만 뜻이 있는 의심(중고 '안마기 máy massage'를 숨기지 않게)
 const MAX_ITEMS = 50, MAX_CHECK = 200
 const same = (a, b) => { const x = Buffer.from(a); const y = Buffer.from(b); return x.length === y.length && timingSafeEqual(x, y) }
 
@@ -21,9 +23,9 @@ export default async function handler(req, res) {
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY; const url = process.env.VITE_SUPABASE_URL
   if (!token || !owner || !key || !url) return res.status(503).json({ error: 'unavailable' })
   const given = /^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1] ?? ''
-  const only = given && !same(given, token) ? await senderSource(given) : '' // 수집 열쇠가 아니면 GitHub 신분증(정해진 워크플로)만 — 그 출처의 일자리 등록·같은 글 다시 보내기(칸 갱신)·마감만 된다
+  const only = given && !same(given, token) ? await senderSource(given) : '' // 수집 열쇠가 아니면 GitHub 신분증(정해진 워크플로)만 — 그 출처의 일자리·중고 등록·같은 글 다시 보내기(칸 갱신)·마감만 된다
   if (!given || (!same(given, token) && !only)) return res.status(401).json({ error: 'unauthorized' })
-  if (only && (req.body?.retry !== undefined || req.body?.check !== undefined || (Array.isArray(req.body?.items) && req.body.items.some((x) => x?.source !== only || (x?.status !== undefined && x.status !== 'closed') || (x?.kind ?? 'job') !== 'job')))) return res.status(403).json({ error: 'forbidden' })
+  if (only && (req.body?.retry !== undefined || req.body?.check !== undefined || (Array.isArray(req.body?.items) && req.body.items.some((x) => x?.source !== only || (x?.status !== undefined && x.status !== 'closed') || !['job', 'used'].includes(x?.kind ?? 'job'))))) return res.status(403).json({ error: 'forbidden' })
   const H = { apikey: key, Authorization: `Bearer ${key}`, 'content-type': 'application/json' }
   // 찾는 순서(대표 2026-12-14 "우리 주소 데이터베이스를 따로 관리"): ① 같은 묶음의 같은 사업장은 한 번만 ② 우리 주소 DB(address_points) ③ 카카오 주소 검색 ④ Google 장소 검색.
   // ③·④에서 찾은 좌표는 우리 주소 DB에 쌓아 다음부터 검색하지 않는다(기한 없이 재사용 — 베트남 JOBI 데이터 축적·재사용 원칙과 같음, 대표 2026-11-27).
@@ -97,7 +99,7 @@ export default async function handler(req, res) {
   const items = req.body?.items
   if (!Array.isArray(items) || items.length === 0 || items.length > MAX_ITEMS) return res.status(400).json({ error: 'bad_request', max: MAX_ITEMS })
 
-  const { rows, skipped, closed } = planBatch(items)
+  const { rows, photos, skipped, closed } = planBatch(items)
   // 이미 등록된 글(같은 출처·같은 글)은 다시 넣지 않는다.
   // 같은 글(출처+글 번호)과, 다른 출처의 같은 글(연락처+제목 내용 열쇠)을 함께 찾는다.
   const found = new Map() // 이미 있는 글의 열쇠 → attrs(원문 지문 비교용)
@@ -179,6 +181,10 @@ export default async function handler(req, res) {
       if (!r.attrs.extracted.job) why.push('no_job')
       if (!r.city) why.push('no_address')
       if (!r.attrs.apply.channels.some((c) => c === 'phone' || c === 'facebook')) why.push('no_phone')
+    } else if (r.kind === 'used') { // 개인 중고 물건: 사진(우리 보관함으로 옮긴 것)이나 값이 있어야 공개. 위치는 찾지 않고 적힌 지역만 보인다
+      const shots = await storePhotos(photos.get(r.attrs.source_key) ?? [], { url, key, owner, name: r.attrs.source_key })
+      if (shots.length) { r.image_url = shots[0]; r.attrs.images = shots }
+      if (!shots.length && !r.price) why.push('no_photo_price')
     } else {
       if (!r.attrs.extracted.company) why.push('no_company')
       if (!r.price) why.push('no_price')
@@ -196,7 +202,7 @@ export default async function handler(req, res) {
     // 수집원 목록에 없는 출처·허위 의심 문구는 숨김(이유를 남겨 관리자가 확인), 신뢰도는 확인된 사실만 기록
     if (!src) why.push('unknown_source')
     const trust = assessTrust({ source: src, company: r.attrs.extracted.company, located: r.lat != null && !r.attrs.near, contact: r.attrs.extracted.contact, text: r.description, deadline: !!r.expires_at })
-    why.push(...trust.suspect)
+    why.push(...trust.suspect.filter((w) => r.kind !== 'used' || !JOB_ONLY_SUSPECT.has(w)))
     r.attrs.trust = { level: trust.level, signals: trust.signals, ...(trust.biz_number ? { biz_number: trust.biz_number } : {}) }
     r.attrs.review = why
     r.hidden = why.length > 0
