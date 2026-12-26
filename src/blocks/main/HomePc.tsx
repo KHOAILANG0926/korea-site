@@ -12,7 +12,7 @@ import ErrorBoundary from '../../platform/ui/ErrorBoundary'
 import { Icon } from '../../platform/ui/icons'
 import { linkOf } from '../../platform/ui/pcLinks'
 import { pcText, type PcKey } from '../../platform/ui/pcText'
-import { PcIcon, PcIconDefs } from './PcIcons'
+import { PcIcon, PcIconDefs } from '../../platform/ui/PcIcons'
 import PlazaLife from './PlazaLife'
 import SearchBox from './SearchBox'
 
@@ -21,6 +21,7 @@ const POPULAR = 6
 const GROUPS: { t: PcKey; ids: PcKey[] }[] = [{ t: 'gWork', ids: ['part', 'full'] }, { t: 'gHome', ids: ['room', 'used', 'shop', 'shopping'] }, { t: 'gLife', ids: ['phone', 'remit', 'move', 'clean', 'hospital', 'visa', 'korean', 'flight'] }]
 const ART: Partial<Record<PcKey, string>> = { full: 'jobs', room: 'room', used: 'used', shop: 'living' }
 const DEPTS: PcKey[] = ['d1', 'd2', 'd3', 'd4', 'd5']
+const DEPT_NO: Partial<Record<PcKey, number>> = { d1: 0, d2: 17, d3: 2, d4: 3, d5: 4 } // 병원 찾기 과 번호(blocks/hospital/text.ts DEPTS)
 const SERVICES: [PcKey, PcKey][] = [['phone', 'p1'], ['remit', 'p2'], ['move', 'p3'], ['visa', 'p4']]
 
 /** 새 일자리 카드: 하는 일 · 위치 · 급여 세 줄만. 나머지는 상세에서 본다. */
@@ -62,7 +63,7 @@ export default function HomePc() {
       </section>
       <div className="pc-groups">{GROUPS.map((g) => <nav key={g.t} style={{ flexGrow: g.ids.length }} aria-label={x(g.t)}><em>{x(g.t)}</em>{g.ids.map((id) => <Link key={id} to={linkOf(id)} data-testid={`menu-${id}`}>{ART[id] ? <span className={`mi mi-${ART[id]}`} /> : <PcIcon id={id} />}{x(id === 'shopping' ? 'shoppingS' : id)}</Link>)}</nav>)}</div>
       <ErrorBoundary><Jobs /></ErrorBoundary>
-      <section className="pc-band"><small>{x('hospAsk')}</small><h2>{x('hospTitle')}</h2><div>{DEPTS.map((d) => <Link key={d} to={linkOf('hospital')}>{x(d)}</Link>)}</div><Link to={linkOf('hospital')} className="pc-go">{x('findHosp')}</Link></section>
+      <section className="pc-band"><small>{x('hospAsk')}</small><h2>{x('hospTitle')}</h2><div>{DEPTS.map((d) => <Link key={d} to={`${linkOf('hospital')}?dept=${DEPT_NO[d]}`}>{x(d)}</Link>)}</div><Link to={linkOf('hospital')} className="pc-go">{x('findHosp')}</Link></section>
       <section className="pc-sec"><div className="pc-hh"><h2>{x('cmp')}</h2></div>
         <div className="pc-svc">{SERVICES.map(([id, p]) => <Link key={id} to={linkOf(id)}><PcIcon id={id} /><b>{x(id)}</b><span>{x(p)}</span></Link>)}</div></section>
       <section className="pc-sec"><div className="pc-hh"><h2>{x('faq')}</h2><Link to={linkOf('qna')}>{x('all')} ›</Link></div>

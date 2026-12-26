@@ -5,7 +5,7 @@ export type Lang = (typeof LANGS)[number]
 const ko = {
   'app.name': 'Global Hub',
   'app.localMode': '시험 모드: 이 기기에만 저장됩니다(서버 DB 연결 전).',
-  'nav.home': '홈', 'nav.jobs': '일자리', 'nav.living': '생활', 'nav.plaza': '광장', 'nav.finance': '송금·금융',
+  'nav.home': '홈', 'nav.jobs': '일자리', 'nav.living': '생활', 'nav.plaza': '광장', 'nav.finance': '송금·금융', 'nav.hospital': '병원',
   'nav.chat': '대화', 'nav.me': '내 정보', 'nav.favorites': '관심', 'nav.post': '등록', 'nav.notices': '알림',
   'home.title': '어디로 갈까요?', 'home.searchPh': '일자리·방·중고·사람·대화방 검색', 'home.search': '검색',
   'home.jobs.d': '국내외 구인·구직', 'home.living.d': '숙소·중고거래·상점', 'home.plaza.d': '사람을 만나고 대화', 'home.finance.d': '송금·안전거래(준비 중)',
@@ -88,7 +88,7 @@ export type MsgKey = keyof typeof ko
 
 const vi: Partial<Record<MsgKey, string>> = {
   'app.localMode': 'Chế độ thử: dữ liệu chỉ lưu trên thiết bị này (chưa kết nối máy chủ).',
-  'nav.home': 'Trang chủ', 'nav.jobs': 'Việc làm', 'nav.living': 'Đời sống', 'nav.plaza': 'Quảng trường', 'nav.finance': 'Chuyển tiền',
+  'nav.home': 'Trang chủ', 'nav.jobs': 'Việc làm', 'nav.living': 'Đời sống', 'nav.plaza': 'Quảng trường', 'nav.finance': 'Chuyển tiền', 'nav.hospital': 'Bệnh viện',
   'nav.chat': 'Trò chuyện', 'nav.me': 'Tôi', 'nav.favorites': 'Quan tâm', 'nav.post': 'Đăng tin', 'nav.notices': 'Thông báo',
   'home.title': 'Bạn muốn đến đâu?', 'home.searchPh': 'Tìm việc, phòng, đồ cũ, người, phòng chat', 'home.search': 'Tìm',
   'home.jobs.d': 'Tuyển dụng và tìm việc', 'home.living.d': 'Nhà ở, đồ cũ, cửa hàng', 'home.plaza.d': 'Gặp gỡ và trò chuyện', 'home.finance.d': 'Chuyển tiền, giao dịch an toàn (sắp có)',
@@ -169,7 +169,7 @@ const vi: Partial<Record<MsgKey, string>> = {
 
 const en: Partial<Record<MsgKey, string>> = {
   'app.localMode': 'Test mode: data is stored on this device only (server DB not connected).',
-  'nav.home': 'Home', 'nav.jobs': 'Jobs', 'nav.living': 'Living', 'nav.plaza': 'Plaza', 'nav.finance': 'Money',
+  'nav.home': 'Home', 'nav.jobs': 'Jobs', 'nav.living': 'Living', 'nav.plaza': 'Plaza', 'nav.finance': 'Money', 'nav.hospital': 'Hospital',
   'nav.chat': 'Chat', 'nav.me': 'Me', 'nav.favorites': 'Saved', 'nav.post': 'Post', 'nav.notices': 'Alerts',
   'home.title': 'Where to?', 'home.searchPh': 'Search jobs, rooms, items, people, rooms', 'home.search': 'Search',
   'home.jobs.d': 'Hiring and job search', 'home.living.d': 'Housing, used goods, shops', 'home.plaza.d': 'Meet people and talk', 'home.finance.d': 'Transfers, safe trading (coming)',

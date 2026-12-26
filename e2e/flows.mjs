@@ -66,7 +66,7 @@ try {
   await B.getByTestId('tab-me').click(); ok('하단 내 정보', B.url().endsWith('/me'))
   // PC 메인(대표 2026-12-25 '메인정리' 시안): 같은 공고·검색이 있다. 그림 메뉴는 시안대로 13개 + 한국 쇼핑, 아직 없는 서비스는 '준비 중'. 광장 입구는 없다. 폰 폭으로 줄이면 폰 메인
   await B.setViewportSize({ width: 1440, height: 900 }); await B.goto(base + '/'); ok('PC 메인: 공고·검색', (await seen(B, 'home-job')) && (await seen(B, 'home-search')))
-  ok('PC 그림 메뉴 14개', (await B.locator('.pc-groups a').count()) === 14); await B.getByTestId('menu-hospital').click(); ok('아직 없는 서비스 → 준비 중 안내', B.url().endsWith('/soon/hospital') && await seen(B, 'soon')); await B.goto(base + '/')
+  ok('PC 그림 메뉴 14개', (await B.locator('.pc-groups a').count()) === 14); await B.getByTestId('menu-visa').click(); ok('아직 없는 서비스 → 준비 중 안내', B.url().endsWith('/soon/visa') && await seen(B, 'soon')); await B.goto(base + '/'); await B.getByTestId('menu-hospital').click(); ok('병원 찾기: 목록', await seen(B, 'hos-row')); await B.getByTestId('hos-langs-vi').check(); ok('병원 찾기: 베트남어로 고르기', await seen(B, 'hos-row') && (await B.locator('[data-testid=hos-row] .on').count()) > 0); await B.goto(base + '/')
   await B.goto(base + '/'); await B.getByTestId('home-search').fill('Incheon'); await B.getByTestId('home-search-btn').click(); ok('PC 메인에서 찾기', new URL(B.url()).searchParams.get('q') === 'Incheon' && await seen(B, 'search-hit')); await B.goto(base + '/')
   await B.goto(base + '/'); await seen(B, 'home-job'); ok('PC 메인에는 광장 입구 없음', (await B.getByTestId('svc-plaza').count()) === 0)
   await B.getByTestId('menu-part').click(); ok('PC 그림 메뉴 알바 → 알바 목록', B.url().endsWith('/jobs?type=part'))

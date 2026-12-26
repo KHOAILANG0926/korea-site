@@ -3,6 +3,7 @@ import type { BlockDef } from '../platform/blocks'
 import { registerMessages } from '../platform/i18n'
 import { chatBlock } from '../blocks/chat'
 import { financeBlock } from '../blocks/finance'
+import { hospitalBlock } from '../blocks/hospital'
 import { jobsBlock } from '../blocks/jobs'
 import { livingBlock } from '../blocks/living'
 import { mainBlock } from '../blocks/main'
@@ -10,7 +11,7 @@ import { favoritesBlock, meBlock, noticesBlock } from '../blocks/me'
 import { plazaBlock } from '../blocks/plaza'
 
 // 탭 순서 = 이 배열 순서
-export const BLOCKS: BlockDef[] = [mainBlock, jobsBlock, livingBlock, plazaBlock, financeBlock, chatBlock, meBlock, favoritesBlock, noticesBlock]
+export const BLOCKS: BlockDef[] = [mainBlock, jobsBlock, livingBlock, plazaBlock, financeBlock, hospitalBlock, chatBlock, meBlock, favoritesBlock, noticesBlock]
 
 // 블록이 가져온 글자를 번역 장부에 등록(시작할 때 한 번).
 BLOCKS.forEach((b) => b.messages && registerMessages(b.messages))
