@@ -11,8 +11,8 @@ export const sourceDef = (source) => SOURCES[source] ?? null
 const PHONE = /(?:\+?82[\s-]?)?0?1[0-9][\s.-]?\d{3,4}[\s.-]?\d{4}|0\d{1,2}[\s.-]?\d{3,4}[\s.-]?\d{4}|\+?84[\s.-]?\d[\d\s.-]{7,10}/
 const EMAIL = /[\w.+-]+@[\w-]+\.[\w.-]+/
 /** 지원 방식: 공고에 적힌 연락 수단(전화·이메일·카카오톡·Zalo). 화면·관리자 확인용, 링크는 만들지 않는다. */
-export function applyWay(contact, text) {
+export function applyWay(contact, text, fb = '') {
   const all = `${contact}\n${text}`
-  const channels = [PHONE.test(all) && 'phone', EMAIL.test(all) && 'email', /카카오톡|카톡|kakao/i.test(all) && 'kakao', /zalo/i.test(all) && 'zalo'].filter(Boolean)
+  const channels = [PHONE.test(all) && 'phone', EMAIL.test(all) && 'email', /카카오톡|카톡|kakao/i.test(all) && 'kakao', /zalo/i.test(all) && 'zalo', fb && 'facebook'].filter(Boolean)
   return { method: 'contact', channels }
 }

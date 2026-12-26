@@ -153,6 +153,12 @@ describe('Facebook 일자리 공개 기준', () => {
     await send([{ ...fb, job: '' }, { ...fb, source_id: 'j2', region: '' }, { ...fb, source_id: 'j3', contact: 'zalo: abc', text: 'Quán ở 효창공원역 cần tuyển 1 bạn 홀 알바' }])
     expect(rows.map((x) => x.attrs.review)).toEqual([['no_job'], ['no_address'], ['no_phone']]); expect(visible()).toHaveLength(0)
   })
+  it('번호가 없으면 글쓴이 Facebook으로 공개(대표 2026-12-26), 번호가 있으면 쓰지 않고 번호로 바뀌면 지움', async () => {
+    const text = 'Quán ở 효창공원역 cần tuyển 1 bạn 홀 알바, ib em'; const facts = { kind: '홀서빙', station: '논현역' }; const no = { ...fb, contact: '', text, facebook: '100012345678901', facts }
+    expect((await send([no, { ...fb, source_id: 'j2', facebook: '100012345678901' }, { ...no, source_id: 'j3', facebook: 'https://facebook.com/x' }, { ...no, source_id: 'j4', source: 'work24' }])).body).toMatchObject({ inserted: 2, published: 2, skipped: { no_contact: 2 } })
+    expect(rows[0].attrs).toMatchObject({ fb: '100012345678901', apply: { channels: ['facebook'] } }); expect(rows[0].description).toBe(text); expect(rows[1].attrs.fb).toBeUndefined()
+    rows.forEach((x, i) => Object.assign(x, { id: `id${i}`, updated_at: 'u' })); await send([{ ...fb, facts }]); expect(rows[0].attrs.fb).toBeUndefined(); expect(rows[0].attrs.apply.channels).toEqual(['phone'])
+  })
   it('정해진 칸: 역 근처 표시(near)·급여 모양·끝나는 날, 신뢰도는 위치 확인으로 세지 않음', async () => {
     vi.stubEnv('KAKAO_REST_KEY', 'kk'); const facts = { kind: '홀서빙', station: '논현역', pay: { unit: 'hour', min: 11000 }, days: [1, 4], end: '2099-01-02' }
     const r = await send([{ ...fb, address: '논현역', price: 'lương 11k', facts }]); expect(r.body).toMatchObject({ inserted: 1, published: 1, pending: [] })

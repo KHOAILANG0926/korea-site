@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { contactsOf, intlMobile, kakaoIn, kakaoLink, zaloIn, zaloLink } from './contacts'
+import { contactsOf, facebookOf, intlMobile, kakaoIn, kakaoLink, zaloIn, zaloLink } from './contacts'
 
 const M = '01012345678'
 describe('Zalo·카톡 연락(대표 2026-12-24)', () => {
@@ -23,6 +23,10 @@ describe('Zalo·카톡 연락(대표 2026-12-24)', () => {
   it('받지 않는다고 적었거나 말이 없으면 비움(짐작하지 않음)', () => {
     expect(kakaoIn('Không nhận liên hệ qua KakaoTalk, chỉ nhận tin nhắn SMS.', M)).toBeNull(); expect(kakaoIn('카톡 안 받습니다', M)).toBeNull(); expect(zaloIn('Không dùng Zalo', M)).toBeNull()
     expect(contactsOf({ attrs: {}, desc: 'Liên hệ: 010-1234-5678' }, M)).toEqual({ zalo: null, kakao: null })
+  })
+  it('번호 없는 Facebook 글은 글쓴이 번호가 숫자일 때만 연결', () => {
+    expect(facebookOf({ attrs: { fb: '100012345678901' } })).toBe('https://www.facebook.com/profile.php?id=100012345678901')
+    for (const fb of [undefined, '', '1&x=', 'https://evil.com', 100012345678901]) expect(facebookOf({ attrs: { fb } })).toBe('')
   })
   it('원문의 Zalo와 올린 사람이 적은 칸(칸이 먼저)', () => {
     expect(zaloIn('Zalo: 0912.345.678')?.url).toBe('https://zalo.me/84912345678'); expect(zaloIn('Nhắn zalo giúp mình', M)?.url).toBe('https://zalo.me/821012345678')
