@@ -4,6 +4,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { useAsync, useRepo, useSession } from '../../platform/data/provider'
 import { COUNTRIES, LANGS, languageName, regionName, useI18n } from '../../platform/i18n'
 import Gate from '../../platform/ui/Gate'
+import { useSave } from '../../platform/ui/useSave'
 import Avatar from '../../platform/ui/Avatar'
 import PhoneField from '../../platform/auth/PhoneField'
 import { dialFor, joinPhone, splitPhone } from '../../platform/auth/rules'
@@ -15,7 +16,8 @@ import { openChat } from '../../platform/chat/openChat'
 export function Me() {
   const { t, language } = useI18n(); const repo = useRepo(); const { me, isStaff } = useSession(); const pathOf = useListingPath(); const nav = useNavigate()
   const friends = useAsync((r) => r.friends(), [], { needsLogin: true }); const blocked = useAsync((r) => r.blocked(), [], { needsLogin: true }); const mine = useAsync(async (r) => (me ? r.listings({ ownerId: me.id }) : []), [me?.id])
-  const [p, setP] = useState<{ bio: string; headline: string; visa: string; biz: string } | null>(null); const [saved, setSaved] = useState(false)
+  const [p, setP] = useState<{ bio: string; headline: string; visa: string; biz: string } | null>(null); const saving = useSave(); const phoneSaving = useSave()
+  const edit = (x: NonNullable<typeof p>) => { setP(x); saving.clear() }
   const v = p ?? { bio: me?.bio ?? '', headline: me?.seeker?.headline ?? '', visa: me?.seeker?.visa ?? '', biz: me?.business?.name ?? '' }
   return (
     <Gate>
@@ -29,15 +31,15 @@ export function Me() {
           <label>{t('settings.country')}<select value={me.country} onChange={(e) => void repo.updateProfile({ country: e.target.value })}>{COUNTRIES.map((c) => <option key={c} value={c}>{regionName(language, c)}</option>)}</select></label>
           <label>{t('settings.language')}<select value={me.language} onChange={(e) => void repo.updateProfile({ language: e.target.value })}>{LANGS.map((l) => <option key={l} value={l}>{languageName(language, l)}</option>)}</select></label>
           <label>{t('me.nationality')}<select value={me.nationality ?? ''} onChange={(e) => void repo.updateProfile({ nationality: e.target.value })}><option value="">{t('auth.nationalityNone')}</option>{COUNTRIES.map((c) => <option key={c} value={c}>{regionName(language, c)}</option>)}</select></label>
-          <MePhone key={me.phone ?? ''} stored={me.phone} country={me.country} />
-          <label>{t('me.bio')}<textarea value={v.bio} onChange={(e) => setP({ ...v, bio: e.target.value })} /></label>
+          <MePhone key={me.phone ?? ''} stored={me.phone} country={me.country} saving={phoneSaving} />
+          <label>{t('me.bio')}<textarea value={v.bio} onChange={(e) => edit({ ...v, bio: e.target.value })} /></label>
         </div>
         <div className="card"><h3>{t('me.seeker')}</h3>
-          <label>{t('me.headline')}<input value={v.headline} onChange={(e) => setP({ ...v, headline: e.target.value })} /></label>
-          <label>{t('me.visa')}<input value={v.visa} onChange={(e) => setP({ ...v, visa: e.target.value })} /></label>
+          <label>{t('me.headline')}<input value={v.headline} onChange={(e) => edit({ ...v, headline: e.target.value })} /></label>
+          <label>{t('me.visa')}<input value={v.visa} onChange={(e) => edit({ ...v, visa: e.target.value })} /></label>
         </div>
-        <div className="card"><h3>{t('me.business')}</h3><label>{t('me.bizName')}<input value={v.biz} onChange={(e) => setP({ ...v, biz: e.target.value })} /></label></div>
-        <button data-testid="me-save" onClick={() => void repo.updateProfile({ bio: v.bio, seeker: v.headline || v.visa ? { headline: v.headline, visa: v.visa } : null, business: v.biz ? { name: v.biz } : null }).then(() => { setP(null); setSaved(true) })}>{t('common.save')}</button>{saved && <small data-testid="me-saved"> ✓</small>}
+        <div className="card"><h3>{t('me.business')}</h3><label>{t('me.bizName')}<input value={v.biz} onChange={(e) => edit({ ...v, biz: e.target.value })} /></label></div>
+        <button data-testid="me-save" disabled={saving.busy} onClick={() => void saving.save(() => repo.updateProfile({ bio: v.bio, seeker: v.headline || v.visa ? { headline: v.headline, visa: v.visa } : null, business: v.biz ? { name: v.biz } : null }), () => setP(null))}>{t('common.save')}</button>{saving.note('me-saved')}
         <div className="card"><h3>{t('me.plaza')}</h3><Link to="/plaza">{t('plaza.character')}</Link></div>
         <div className="card"><h3>{t('me.friends')}</h3>
           {(friends.data ?? []).length === 0 && <p className="muted">{t('common.none')}</p>}
@@ -56,10 +58,10 @@ export function Me() {
 }
 
 /** 내 정보의 휴대전화: 국가번호+번호를 입력하고 저장 버튼으로 저장(형식이 틀리면 안내). */
-function MePhone({ stored, country }: { stored?: string; country: string }) {
+function MePhone({ stored, country, saving }: { stored?: string; country: string; saving: ReturnType<typeof useSave> }) {
   const { t } = useI18n(); const repo = useRepo(); const init = splitPhone(stored, dialFor(country)); const [v, setV] = useState(init); const [bad, setBad] = useState(false)
-  return <div><PhoneField dial={v.dial} local={v.local} onChange={(x) => { setV(x); setBad(false) }} testId="me-phone" />{bad && <p className="auth-msg">{t('auth.phoneBad')}</p>}
-    <button type="button" className="btn btn--ghost" data-testid="me-phone-save" onClick={() => { const p = joinPhone(v.dial, v.local); if (p === null) setBad(true); else void repo.updateProfile({ phone: p }) }}>{t('common.save')}</button></div>
+  return <div><PhoneField dial={v.dial} local={v.local} onChange={(x) => { setV(x); setBad(false); saving.clear() }} testId="me-phone" />{bad && <p className="auth-msg">{t('auth.phoneBad')}</p>}
+    <button type="button" className="btn btn--ghost" data-testid="me-phone-save" disabled={saving.busy} onClick={() => { const p = joinPhone(v.dial, v.local); if (p === null) setBad(true); else void saving.save(() => repo.updateProfile({ phone: p })) }}>{t('common.save')}</button>{saving.note('me-phone-saved')}</div>
 }
 
 export function Favorites() {
