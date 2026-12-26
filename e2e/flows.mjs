@@ -75,7 +75,10 @@ try {
   const part0 = await B.getByTestId('listing').count().catch(() => 0); await B.getByTestId('listing-type-full').click(); ok('PC 알바 + 직장 = 전체(겹치지 않음)', part0 + await B.getByTestId('listing').count() === all0)
   await B.getByTestId('listing-type-all').click(); ok('PC 전체로 되돌리기', await B.getByTestId('listing').count() === all0)
   await B.locator('.pc-nav a', { hasText: /^(방·숙소|Phòng ở)$/ }).click(); await B.waitForTimeout(200); await B.locator('.pc-nav a[href="/living?kind=used"]').click(); await B.waitForTimeout(300)
-  ok('PC 머리 줄: 방 → 중고거래로 목록이 바뀜', (await B.getByTestId('listing-kind-used').getAttribute('aria-selected')) === 'true')
+  ok('PC 머리 줄: 방 → 중고거래로 목록이 바뀜', /^(중고거래|Đồ cũ|Used)/.test(await B.locator('.lv h1').innerText()))
+  await B.goto(base + '/living?kind=room'); ok('PC 방 목록: 이름·카드(가격 한 줄)', await seen(B, 'listing') && await B.locator('.lv--room').count() === 1 && (await B.getByTestId('listing').first().innerText()).includes('300/35'))
+  await B.getByTestId('listing-link').first().click(); await seen(B, 'listing-detail'); ok('PC 방 상세: 가격이 연락 상자 안에 한 번', await B.locator('.jd-aside [data-testid=detail-wage]').count() === 1 && await B.getByTestId('detail-wage').count() === 1)
+  await B.locator('.jd-back').click(); await B.waitForTimeout(300); ok('PC 상세에서 보던 방 목록으로', B.url().endsWith('/living?kind=room'))
   await B.goto(base + '/jobs?city=' + encodeURIComponent('부산')); ok('지역 주소로 연 목록은 그 지역만', await seen(B, 'listing-empty'))
   await B.goto(base + '/'); await B.setViewportSize({ width: 390, height: 800 }); ok('폭을 줄이면 폰 메인', await B.locator('.home .hero').waitFor({ timeout: 5000 }).then(() => true, () => false))
   // 검색 → 서비스 → 상세

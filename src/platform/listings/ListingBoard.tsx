@@ -25,6 +25,7 @@ import { NO_PICKS, pickJobs, type JobPicks } from './jobFilters'
 import { areaCounts, areaOf, hasRoomPrice, roomPriceText, roomVnd } from './roomInfo'
 
 const JobBoardPc = lazyRetry(() => import('./JobBoardPc'))
+const LivingBoardPc = lazyRetry(() => import('./LivingBoardPc'))
 const ListingMap = lazyRetry(() => import('../geo/ListingMap'))
 
 /** 주소의 ?type=part(알바)·full(직장)로 PC 목록을 바로 연다. */
@@ -54,7 +55,7 @@ export default function ListingBoard({ kinds, basePath, titleKey, variant }: { k
   const byAttr = all.filter((l) => fields.every((f) => !af[f.key] || String(l.attrs[f.key] ?? '') === af[f.key]))
   const inRegion = city ? byAttr.filter((l) => l.city === city) : byAttr
   // 방(다방 방식, 대표 2026-12-24): 전국 지도에는 방이 있는 곳만 표시하고, 동네를 고르면 그 동네 방만 보이며 지도가 그 동네로 커진다
-  const room = variant !== 'job' && kind === 'room'; const areas = room ? areaCounts(inRegion) : []; const area1 = areas.some(([a]) => a === area) ? area : ''
+  const isPc = useIsPc(); const room = variant !== 'job' && kind === 'room'; const areas = room || (isPc && variant !== 'job') ? areaCounts(inRegion) : []; const area1 = areas.some(([a]) => a === area) ? area : ''
   const inCity = area1 ? inRegion.filter((l) => areaOf(l) === area1) : inRegion
   // 서비스별 칸(비자·기숙사 등)으로 거르는 선택 칸: 등록된 값이 있는 칸만 보인다.
   const attrChips = fields.filter((f) => optsOf(f.key).length > 0).map((f) => (
@@ -67,7 +68,7 @@ export default function ListingBoard({ kinds, basePath, titleKey, variant }: { k
   const shown = here ? sortByDistance(inCity, here) : rankByEligibility(inCity, viewer).map((l) => ({ ...l, km: null as number | null }))
   // 일자리 탭(전체 / 알바·시간제): 지도·건수·목록이 같은 줄(list)을 쓴다. 주소 ?type=part로 바로 열 수 있다.
   const [part, setPart] = useState(sp.get('type') === 'part')
-  const pc = useIsPc() && variant === 'job'; const [picks, setPicks] = useState<JobPicks>(picksOf(sp)) // PC 왼쪽 고르는 칸
+  const pc = isPc && variant === 'job'; const [picks, setPicks] = useState<JobPicks>(picksOf(sp)) // PC 왼쪽 고르는 칸
   // PC 머리 줄에서 같은 화면의 다른 메뉴를 누르면(방 → 중고거래, 일자리 다시 누르기) 주소 값으로 다시 맞춘다
   const { key: visit } = useLocation(); const seen = useRef(visit)
   useEffect(() => { if (seen.current === visit) return; seen.current = visit
@@ -84,6 +85,8 @@ export default function ListingBoard({ kinds, basePath, titleKey, variant }: { k
   const facts = (l: Listing) => (kindOf(l.kind)?.fields ?? []).filter((f) => l.attrs[f.key] && !(hasRoomPrice(l) && PRICED.includes(f.key))).map((f) => { const label = t(f.labelKey as TextKey); const unit = /\(([^)]*)\)/.exec(label)?.[1] ?? ''; const v = String(l.attrs[f.key])
     return f.type === 'select' ? optLabel(f, v) : f.type === 'number' ? `${f.key === 'size' ? '' : `${label.replace(/\s*\(.*\)/, '')} `}${v}${/^[㎡만]/.test(unit) ? unit : ` ${unit}`}`.trim() : v })
   const dealName = (k: string) => t(`living.deal.${k}` as TextKey)
+  // 생활 카드의 가격 한 줄과 동 환산(폰·PC 같이 씀)
+  const priceOf = (l: Listing) => { const priced = l.kind === 'room' && hasRoomPrice(l); const vnd = priced ? roomVnd(l, rates, language) : null; return { price: priced ? roomPriceText(l, dealName) : l.price, vnd: vnd ? [vnd.deposit, vnd.rent].filter(Boolean).join(' · ') : '' } }
   const mapEl = <React.Suspense fallback={<div className="lb-map" />}><ListingMap items={list.map((l) => ({ ...l, title: job ? tx(l.title) : `${roomPriceText(l, dealName)} ${l.title}`.trim(), near: !!l.attrs.near }))} focus={area1 || city} onPick={(id) => nav(`/${basePath}/${id}`)} /></React.Suspense>
   const map = (cls = '') => (cls ? <div className={cls}>{mapEl}</div> : mapEl)
   const status = <>
@@ -98,6 +101,8 @@ export default function ListingBoard({ kinds, basePath, titleKey, variant }: { k
   const onFav = (id: string) => { fav.toggle(id).catch((e) => setMsg(t(errorKey(e)))) }
   if (pc) return <React.Suspense fallback={<p className="muted">{t('common.loading')}</p>}><JobBoardPc title={t(titleKey)} rows={list} base={shown} picks={picks} setPicks={setPicks} viewer={viewer} q={q} setQ={setQ} city={city} setCity={setCity} cities={cities}
     near={!!here} onNear={'geolocation' in navigator ? nearby : undefined} rates={rates} titleOf={tx} isFav={fav.has} onFav={onFav} map={mapEl} legend={legend} extra={attrChips.length > 0 && <div className="chips">{attrChips}</div>} status={status} foot={foot} /></React.Suspense>
+  if (isPc) return <React.Suspense fallback={<p className="muted">{t('common.loading')}</p>}><LivingBoardPc kind={kind} title={t(titleKey)} newTo={newTo} rows={list} q={q} setQ={setQ} city={city} setCity={setCity} cities={cities} extra={attrChips}
+    areas={areas} total={inRegion.length} area={area1} setArea={setArea} near={!!here} onNear={'geolocation' in navigator ? nearby : undefined} priceOf={priceOf} factsOf={facts} kindName={kindName} isFav={fav.has} onFav={onFav} map={mapEl} status={status} foot={foot} /></React.Suspense>
   // 일자리·생활이 같은 모양을 쓴다. 다른 것: 탭(전체·알바 / 종류), 지도(일자리만), 카드 줄 내용
   return (
     <section className={`jb${job ? '' : ' jb--photo'}${room ? ' jb--room' : ''}`}>
@@ -132,12 +137,12 @@ export default function ListingBoard({ kinds, basePath, titleKey, variant }: { k
       {/* 카드(알바몬 순서): 회사 → 제목 → 채용 대상 → 지역·근무요일·시간 → 급여. 원문에 없는 값은 자리도 만들지 않는다 */}
       <ul className="jb-list">{list.map((l) => { const f = job ? factsOf(l) : null; const spot = f && spotOf(l, language, tt)
         // 생활 카드(방 = 다방, 중고 = 당근): 사진 → 가격 → 제목 → 조건 → 동네·올린 때
-        if (!job) { const priced = l.kind === 'room' && hasRoomPrice(l); const vnd = priced ? roomVnd(l, rates, language) : null; const vndText = vnd && [vnd.deposit, vnd.rent].filter(Boolean).join(' · '); const where = [krText(areaOf(l), language), l.km !== null ? distanceLabel(l.km) : ''].filter(Boolean).join(' · '); return (
+        if (!job) { const { price, vnd: vndText } = priceOf(l); const where = [krText(areaOf(l), language), l.km !== null ? distanceLabel(l.km) : ''].filter(Boolean).join(' · '); return (
         <li key={l.id} className="jb-card jb-pcard" data-testid="listing">
           <button type="button" className="jb-star" aria-label="favorite" onClick={() => onFav(l.id)}>{fav.has(l.id) ? '♥' : '♡'}</button>
           <Link to={`/${basePath}/${l.id}`} className="jb-plink" data-testid="listing-link">
             <div className="jb-pimg">{imageOf(l) ? <img src={imageOf(l)!} alt="" loading="lazy" /> : <span>{t('living.noPhoto' as TextKey)}</span>}</div>
-            {(priced || l.price) && <b className="jb-price" data-testid="listing-price">{priced ? roomPriceText(l, dealName) : l.price}</b>}
+            {price && <b className="jb-price" data-testid="listing-price">{price}</b>}
             {vndText && <small className="jb-vnd" data-testid="listing-vnd">≈ {vndText}</small>}
             <span className="jb-ptitle">{l.title}</span>
             {facts(l).length > 0 && <span className="jb-pfacts" data-testid="listing-cond">{facts(l).join(' · ')}</span>}

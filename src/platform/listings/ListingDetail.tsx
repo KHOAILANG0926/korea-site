@@ -20,12 +20,14 @@ import { WAGE_KEYS } from './wage'
 import { ApplyBox, ExpiryLine } from './Applications'
 import { EligTags } from './EligTags'
 import { hasRoomPrice, photosOf, roomPriceText, roomVnd } from './roomInfo'
+import { useIsPc } from '../ui/useIsPc'
+import { pcText } from '../ui/pcText'
 import './jobMessages'
 
 /** 등록물 상세: 대화하기·관심·신고. 일자리·생활이 같은 화면을 쓴다. */
 export default function ListingDetail({ basePath, variant }: { basePath: string; variant?: 'job' }) {
   const { id = '' } = useParams(); const { t, language } = useI18n(); const repo = useRepo(); const nav = useNavigate(); const { me } = useSession(); const kindOf = useKindDef(); const imageOf = useListingImage(); const fav = useFavorites()
-  const [msg, setMsg] = useState(''); const [applyOpen, setApplyOpen] = useState(false); const rates = useRates(); const [shot, setShot] = useState(0)
+  const [msg, setMsg] = useState(''); const [applyOpen, setApplyOpen] = useState(false); const rates = useRates(); const pc = useIsPc(); const [shot, setShot] = useState(0)
   // 목록의 '지원하기'(?apply=1)로 들어오면 지원 칸으로 내려가 바로 연다(알바몬처럼 목록에서 지원 시작).
   const [sp] = useSearchParams(); const wantApply = sp.get('apply') === '1'; const scrolled = useRef(false)
   const toApply = (el: HTMLDivElement | null) => { if (el && wantApply && !scrolled.current) { scrolled.current = true; el.scrollIntoView({ block: 'center' }) } }
@@ -53,6 +55,10 @@ export default function ListingDetail({ basePath, variant }: { basePath: string;
   const title = factTitle(x.title, language) ?? (showTr && tr ? tr.title : x.title); const desc = showTr && tr ? tr.desc : x.desc
   const at = (k: string) => String(x.attrs[k] ?? '')
   const fieldText = (key: string) => { const f = kind?.fields?.find((y) => y.key === key); const v = at(key); return !f || !v ? '' : f.type === 'select' ? t(`${f.labelKey}.${v}`) : v }
+  // PC(대표 2026-12-26 시안): 급여·가격과 신고는 오른쪽 연락 상자 안, 돌아가는 곳은 보던 목록
+  const px = pcText(language); const listKey = variant === 'job' ? 'jobs' : x.kind === 'room' || x.kind === 'used' || x.kind === 'shop' ? x.kind : ''
+  const back = <Link className="jd-back" to={pc && variant !== 'job' ? `/${basePath}?kind=${x.kind}` : `/${basePath}`}>← {pc && listKey ? px('listOf').replace('%', px(listKey)) : t('common.back')}</Link>
+  const report = !mine && <p className="jd-report"><button className="link" onClick={() => { const r = window.prompt(t('common.reportReason')); if (r) act(async () => { await repo.report('listing', x.id, r); setMsg(t('common.reported')) }) }}>{t('common.report')}</button></p>
   if (variant === 'job') {
     // 일자리 상세(알바몬 구성): 머리(직무·마감 표시, 제목, 회사, 급여, 채용 대상) → 요약 4칸 → 섹션 탭 →
     // 근무조건 → 모집조건 → 근무지역(지도·내 위치 길찾기) → 상세요강(표·소제목·목록) / PC 오른쪽 연락 상자, 폰 아래 고정 버튼.
@@ -87,6 +93,7 @@ export default function ListingDetail({ basePath, variant }: { basePath: string;
       sum.splice(0, sum.length, ...[[t('jobd.days'), workDaysText(fx, language, tt)], [t('jobs.hours'), fxHours.join(' / ')], [t('jobd.area'), [kr(x.city), spot!.type === 'none' ? placeText(x.address, language) : spot!.text].filter(Boolean).join(' · ')], [t('jobs.korean'), koreanText(fx, tt)]].map(([k, v]) => [k, v || tt('fact.none')]))
       cond.splice(0, cond.length, fact(t('jobd.pay'), pay), fact(t('jobd.days'), workDaysText(fx, language, tt)), fact(t('jobs.hours'), fxHours.join('\n')), fact(tt('fact.period'), periodText(fx, language, tt)))
     }
+    const payLine = <p className="jd-pay" data-testid="detail-wage"><WageText l={x} rates={rates} detail text={x.price} fallback={x.price || t('wage.none')} /></p>
     const canApply = !!kind?.apply && !mine && !collected && !(x.expiresAt && x.expiresAt <= Date.now()) // 직접 등록 글만 간편 지원
     const go = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
     const contact = (
@@ -102,13 +109,13 @@ export default function ListingDetail({ basePath, variant }: { basePath: string;
     )
     return (
       <section className="jd" data-testid="listing-detail">
-        <Link className="jd-back" to={`/${basePath}`}>← {t('common.back')}</Link>
+        {back}
         <div className="jd-head">
           <div className="jd-img">{imageOf(x) ? <img src={imageOf(x)!} alt="" data-testid="detail-photo" /> : <span className="jd-cat">{fx ? kindName(fx.kind, language) : t(`jobcat.${cat.id}`)}</span>}</div>
           <div className="jd-chips"><span className="jd-chip">{t(`jobcat.${cat.id}`)}</span>{part && <span className="jd-chip jd-chip--part" data-testid="detail-part">{t('jobd.part')}</span>}{dday && <span className="jd-chip jd-chip--dday" data-testid="detail-dday">{dday}</span>}</div>
           <h2 data-testid="detail-title">{title}</h2>
           {(company || fx) && <p className="jd-co" data-testid="detail-company">{fx?.shop || company || tt('fact.noShop')}</p>}
-          <p className="jd-pay" data-testid="detail-wage"><WageText l={x} rates={rates} detail text={x.price} fallback={x.price || t('wage.none')} /></p>
+          {!pc && payLine}
           <EligTags l={x} visa={!kind?.fields?.some((y) => y.key === 'visa')} testid="detail-elig" />
           <ul className="jd-sum" data-testid="detail-summary">{sum.map(([k, v]) => <li key={k}><small>{k}</small><b>{v}</b></li>)}</ul>
         </div>
@@ -153,14 +160,16 @@ export default function ListingDetail({ basePath, variant }: { basePath: string;
             {kind?.apply && <div id="jd-apply" ref={toApply}><ApplyBox key={String(applyOpen)} listing={x} basePath={basePath} autoOpen={wantApply || applyOpen} /></div>}
             {/* 모집 마감 관리(작성자만): 모집조건 칸 안이 아니라 따로 — 대표 2026-12-20 "구성이 뭐 이래" */}
             {mine && kind?.apply && <div className="jd-box jd-manage" data-testid="detail-manage-box"><h4>{t('jobd.manage')}</h4><ExpiryLine listing={x} mine testid="detail-manage" onDone={setMsg} /></div>}
-            {!mine && <p className="jd-report"><button className="link" onClick={() => { const r = window.prompt(t('common.reportReason')); if (r) act(async () => { await repo.report('listing', x.id, r); setMsg(t('common.reported')) }) }}>{t('common.report')}</button></p>}
+            {!pc && report}
             {msg && <p className="muted" data-testid="detail-msg">{msg}</p>}
           </div>
           <aside className="jd-aside">
+            {pc && payLine}
             {company && <b className="jd-aside-co">{company}</b>}
             {/* 수집 공고는 운영자 계정으로 등록되므로 등록자 이름을 보이지 않는다(대표 2026-12-20) */}
             {owner.data?.nickname && !collected && <small className="muted">{owner.data.nickname}</small>}
             {mine && !collected ? <div className="jd-actions">{contact}</div> : <ContactButtons zalo={zalo} kakao={kakao} facebook={facebook} other={!collected ? 'chat' : mobile ? 'sms' : phone ? 'call' : facebook ? 'fb' : ''}>{contact}</ContactButtons>}
+            {pc && report}
           </aside>
         </div>
       </section>
@@ -184,16 +193,26 @@ export default function ListingDetail({ basePath, variant }: { basePath: string;
         <button className="btn btn--ghost jd-sq" data-testid="detail-fav" aria-label={t('nav.favorites')} onClick={() => act(() => fav.toggle(x.id))}>{fav.has(x.id) ? '♥' : '♡'}<span className="jd-sq-t"> {t('nav.favorites')}</span></button>
     </>
   )
+  const payLine = priceText && <p className="jd-pay" data-testid="detail-wage"><b>{priceText}</b>{vndText && <small> ≈ {vndText}</small>}</p>
+  const roomSum = x.kind === 'room' ? (kind?.fields ?? []).filter((f) => ['deposit', 'rent', 'fee', 'from'].includes(f.key)).map((f) => [label(f.labelKey), valueText(f)]).filter(([, v]) => v) : [] // PC 방 요약 칸
+  // PC에서 사진이 3장 이상이면 큰 사진 하나 + 작은 사진(누르면 그 사진이 크게, 나머지는 이어서)
+  const many = pc && shots.length >= 3; const turnShots = [...shots.slice(shot), ...shots.slice(0, shot)]; const side = turnShots.slice(1, shots.length >= 5 ? 5 : 3)
+  const gallery = many ? <div className={`jd-mosaic jd-mosaic--${side.length}`} data-testid="detail-thumbs">
+    <img className={x.kind === 'room' ? undefined : 'contain'} src={turnShots[0]} alt="" data-testid="detail-photo" />
+    {side.map((u, i) => <button key={u} type="button" onClick={() => setShot((shot + i + 1) % shots.length)}><img src={u} alt="" loading="lazy" />{i === side.length - 1 && shots.length > side.length + 1 && <b>+{shots.length - side.length - 1}</b>}</button>)}</div>
+    : <div className="jd-gal"><div className="jd-img">{cur ? <img className="contain" src={cur} alt="" data-testid="detail-photo" /> : <span className="jd-cat">{t(kind?.labelKey ?? x.kind)}</span>}</div>
+          {shots.length > 1 && <div className="jd-thumbs" data-testid="detail-thumbs">{shots.map((u, i) => <button key={u} type="button" className={i === shot ? 'on' : ''} onClick={() => setShot(i)}><img src={u} alt="" loading="lazy" /></button>)}</div>}</div>
   return (
     <section className="jd" data-testid="listing-detail">
-      <Link className="jd-back" to={`/${basePath}`}>← {t('common.back')}</Link>
+      {back}
+      {many && gallery}
       <div className="jd-head">
-        <div className="jd-gal"><div className="jd-img">{cur ? <img className="contain" src={cur} alt="" data-testid="detail-photo" /> : <span className="jd-cat">{t(kind?.labelKey ?? x.kind)}</span>}</div>
-          {shots.length > 1 && <div className="jd-thumbs" data-testid="detail-thumbs">{shots.map((u, i) => <button key={u} type="button" className={i === shot ? 'on' : ''} onClick={() => setShot(i)}><img src={u} alt="" loading="lazy" /></button>)}</div>}</div>
+        {!many && gallery}
         <div className="jd-chips"><span className="jd-chip">{t(kind?.labelKey ?? x.kind)}</span></div>
         <h2 data-testid="detail-title">{title}</h2>
-        {priceText && <p className="jd-pay" data-testid="detail-wage"><b>{priceText}</b>{vndText && <small> ≈ {vndText}</small>}</p>}
+        {!pc && payLine}
         <EligTags l={x} testid="detail-elig" />
+        {pc && roomSum.length > 0 && <ul className="jd-sum">{roomSum.map(([k, v]) => <li key={k}><small>{k}</small><b>{v}</b></li>)}</ul>}
       </div>
       <div className="jd-grid">
         <div className="jd-main">
@@ -209,12 +228,14 @@ export default function ListingDetail({ basePath, variant }: { basePath: string;
             {desc && <p className="jd-doc-text">{desc}</p>}
             <button className="link" data-testid="detail-translate" disabled={trBusy} onClick={() => void translate()}>{showTr ? t('listing.original') : t('listing.translate')}</button>
           </div>
-          {!mine && <p className="jd-report"><button className="link" onClick={() => { const r = window.prompt(t('common.reportReason')); if (r) act(async () => { await repo.report('listing', x.id, r); setMsg(t('common.reported')) }) }}>{t('common.report')}</button></p>}
+          {!pc && report}
           {msg && <p className="muted" data-testid="detail-msg">{msg}</p>}
         </div>
         <aside className="jd-aside">
+          {pc && payLine}
           {owner.data?.nickname && !collected && <b className="jd-aside-co">{owner.data.nickname}</b>}
           {mine && !collected ? <div className="jd-actions">{contact}</div> : <ContactButtons {...contactsOf(x, mobile)} facebook={facebook} other={!collected ? 'chat' : mobile ? 'sms' : phone ? 'call' : facebook ? 'fb' : ''}>{contact}</ContactButtons>}
+          {pc && report}
         </aside>
       </div>
     </section>
