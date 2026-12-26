@@ -13,6 +13,7 @@ import { Icon } from '../../platform/ui/icons'
 import { linkOf } from '../../platform/ui/pcLinks'
 import { pcText, type PcKey } from '../../platform/ui/pcText'
 import { PcIcon, PcIconDefs } from './PcIcons'
+import PlazaLife from './PlazaLife'
 import SearchBox from './SearchBox'
 
 const POPULAR = 6
@@ -57,7 +58,7 @@ export default function HomePc() {
     <div className="pc"><PcIconDefs />
       <section className="pc-hero">
         <div><h1>{x('title')}</h1><p>{x('sub')}</p><SearchBox wide /></div>
-        <Link to="/plaza" className="pc-plaza" data-testid="home-plaza"><b>{t('nav.plaza')}</b></Link>
+        <Link to="/plaza" className="pc-plaza" data-testid="home-plaza"><PlazaLife /><b>{t('nav.plaza')}</b></Link>
       </section>
       <div className="pc-groups">{GROUPS.map((g) => <nav key={g.t} style={{ flexGrow: g.ids.length }} aria-label={x(g.t)}><em>{x(g.t)}</em>{g.ids.map((id) => <Link key={id} to={linkOf(id)} data-testid={`menu-${id}`}>{ART[id] ? <span className={`mi mi-${ART[id]}`} /> : <PcIcon id={id} />}{x(id === 'shopping' ? 'shoppingS' : id)}</Link>)}</nav>)}</div>
       <ErrorBoundary><Jobs /></ErrorBoundary>
