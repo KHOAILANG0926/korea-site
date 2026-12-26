@@ -1,5 +1,6 @@
 // 병원 자료 읽기·거르기(화면 없이 시험 가능). 자료 = public/data/hospitals(scripts/hospitals/build.mjs가 만든 정적 파일).
 import { distanceKm, type Coord } from '../../platform/geo/geo'
+import { hasOwnPhoto } from './photos'
 import { DAYS, DEPTS } from './text'
 import type { Lang } from '../../platform/i18n'
 
@@ -50,7 +51,7 @@ export const nameHit = (h: Hospital, q: string) => { const f = fold(q); return !
 export const rankOf = (h: Hospital, langs: string[]) => (langs.length ? (langs.some((l) => h.langs.includes(l)) ? 0 : 1) : h.langs.length ? 0 : h.nations.length ? 1 : h.reg ? 2 : 3)
 export function arrange(list: Hospital[], langs: string[], near: Coord | null): (Hospital & { km: number | null })[] {
   if (near) return list.map((h) => ({ ...h, km: h.lat !== null && h.lng !== null ? distanceKm(near, { lat: h.lat, lng: h.lng }) : null })).sort((a, b) => (a.km ?? 1e9) - (b.km ?? 1e9))
-  return list.map((h, i) => ({ h, i, r: rankOf(h, langs) })).sort((a, b) => a.r - b.r || a.i - b.i).map(({ h }) => ({ ...h, km: null }))
+  return list.map((h, i) => ({ h, i, r: rankOf(h, langs) })).sort((a, b) => a.r - b.r || Number(hasOwnPhoto(b.h)) - Number(hasOwnPhoto(a.h)) || a.i - b.i).map(({ h }) => ({ ...h, km: null }))
 }
 
 const clock = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`

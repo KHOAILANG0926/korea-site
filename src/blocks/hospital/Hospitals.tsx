@@ -6,7 +6,7 @@ import { useAsync } from '../../platform/data/provider'
 import { useI18n } from '../../platform/i18n'
 import { krText } from '../../platform/listings/krTerms'
 import { placeText } from '../../platform/listings/placeName'
-import { PcIcon, PcIconDefs } from '../../platform/ui/PcIcons'
+import { photosFor } from './photos'
 import { useIsPc } from '../../platform/ui/useIsPc'
 import { arrange, deptOf, filesFor, fits, hoursText, loadFiles, loadIndex, nameHit, type Picks } from './data'
 import { DEPTS, hosText, KINDS, langName, nationNames, pick, speakText } from './text'
@@ -34,7 +34,7 @@ export default function Hospitals() {
     return arrange((rows.data ?? []).filter((h) => (!gu || h.gu === gu) && fits(h, want) && (word !== null || nameHit(h, q))), p.langs, near)
   }, [rows.data, p, q, word, gu, near])
   const key = [region, gu, q, near?.lat, JSON.stringify(p)].join('|'); useEffect(() => { setMax(PAGE); setHot('') }, [key])
-  const shown = useMemo(() => list.slice(0, max), [list, max])
+  const shown = useMemo(() => list.slice(0, max), [list, max]); const pics = useMemo(() => photosFor(shown, p.depts), [shown, p.depts])
   const set = (g: keyof Picks, v: string | number) => { if (g === 'langs') touched.current = true; setP((o) => ({ ...o, [g]: flip(o[g] as (string | number)[], v) })) }
   const goNear = () => { if (near) { setNear(null); return } requestPosition(navigator.geolocation, (c) => { setMsg(''); setRegion(''); setGu(''); setNear(c) }, () => setMsg(x('denied'))) }
   const show = (id: string) => { setHot(id); const i = shown.findIndex((h) => h.id === id); box.current?.children[i]?.scrollIntoView({ block: 'center', behavior: 'smooth' }) }
@@ -47,7 +47,7 @@ export default function Hospitals() {
     {group(x('fDept'), DEPT_IDS, 'depts', (v: number) => pick(language, DEPTS[v]))}
     {group(x('fOpen'), OPEN_IDS, 'open', (v: (typeof OPEN_IDS)[number]) => x(v))}</>
   return (
-    <section className="pj hs" data-testid="hospitals"><PcIconDefs />
+    <section className="pj hs" data-testid="hospitals">
       <h1>{x('title')}{!loading && !error && <small><b data-testid="hos-count">{list.length.toLocaleString()} {x('unit')}</b></small>}</h1>
       <form className="pj-bar" role="search" onSubmit={(e) => { e.preventDefault(); setQ(text); (document.activeElement as HTMLElement | null)?.blur() }}>
         <input data-testid="hos-q" placeholder={x('ph')} aria-label={x('ph')} value={text} onChange={(e) => { setText(e.target.value); if (!e.target.value) setQ('') }} />
@@ -62,12 +62,12 @@ export default function Hospitals() {
           {msg && <p className="muted" role="alert">{msg}</p>}
           {!region && !near && !q && !loading && !error && <p className="hs-hint">{x('hint')}</p>}
           {error ? <p className="muted" role="alert">{x('fail')} <button type="button" className="chip" onClick={() => { idx.reload(); rows.reload() }}>{x('retry')}</button></p> : loading ? <p className="muted">{x('loading')}</p> : !list.length && <p className="muted" data-testid="hos-none">{x('none')}</p>}
-          <ul className="jb-list hs-list" ref={box}>{!loading && shown.map((h) => { const c = h.lat !== null && h.lng !== null ? { lat: h.lat, lng: h.lng } : null; const hrs = hoursText(h.hours, language, x('weekday'))
+          <ul className="jb-list hs-list" ref={box}>{!loading && shown.map((h, k) => { const c = h.lat !== null && h.lng !== null ? { lat: h.lat, lng: h.lng } : null; const hrs = hoursText(h.hours, language, x('weekday'))
             const where = [krText(h.sido, language), guName(h.gu)].filter(Boolean).join(' '); const mine = p.langs
             const tags = [...h.langs.filter((l) => mine.includes(l)), ...h.langs.filter((l) => !mine.includes(l))]; const cut = Math.max(3, mine.length) // 이름표는 셋까지, 나머지는 +n
             const nations = !h.langs.length || (mine.length > 0 && !h.langs.some((l) => mine.includes(l)))
             return <li key={h.id} className={hot === h.id ? 'hot' : ''} data-testid="hos-row">
-              <i><PcIcon id="hospital" /></i>
+              <i className="hs-ph"><img src={pics[k].src} alt="" loading="lazy" title={pics[k].by} />{!pics[k].own && <em>{x('sample')}</em>}</i>
               <div><b>{language !== 'ko' && h.en ? `${h.en} (${h.name})` : h.name}</b>
                 <p>{h.depts.length ? [...h.depts].sort((a, b) => Number(p.depts.includes(b)) - Number(p.depts.includes(a))).slice(0, 4).map((d) => pick(language, DEPTS[d])).join(' · ') : pick(language, KINDS[h.kind])}</p>
                 <p>{where}{h.km !== null ? ` · ${distanceLabel(h.km)}` : ''} · {hrs || x('noHours')}</p>
@@ -78,7 +78,7 @@ export default function Hospitals() {
                 {c && <a href={directionsUrl(c)} target="_blank" rel="noopener noreferrer">{x('dir')}</a>}</div>
             </li> })}</ul>
           {!loading && list.length > max && <p><button type="button" className="btn btn--ghost" data-testid="hos-more" onClick={() => setMax(max + PAGE)}>{x('more')}</button></p>}
-          <div className="hs-note"><p>{x('note1')}</p><p>{x('note2')}</p><p>{x('src', idx.data?.asOf ?? '')}</p></div>
+          <div className="hs-note"><p>{x('note1')}</p><p>{x('note2')}</p><p>{x('src', idx.data?.asOf ?? '')} · <a href="/photos/hospitals/SOURCES.md" target="_blank" rel="noopener noreferrer">{x('photoSrc')}</a></p></div>
         </div>
         <aside className="pj-m"><div className="hs-map">{'geolocation' in navigator && <button type="button" className={near ? 'on' : ''} aria-pressed={!!near} data-testid="hos-near" onClick={goNear}>{x('near')}</button>}
           <ListingMap items={shown.map((h) => ({ id: h.id, title: h.name, lat: h.lat, lng: h.lng }))} focus={region || near || q ? `${key}|${max}` : ''} onPick={show} /></div></aside>

@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { arrange, deptOf, filesFor, fits, hoursText, koreaNow, NO_PICKS, unpack, type Hospital, type Index } from '../src/blocks/hospital/data'
+import { photosFor } from '../src/blocks/hospital/photos'
 import { DEPTS, KINDS } from '../src/blocks/hospital/text'
 const H = (x: Partial<Hospital>): Hospital => ({ id: 'a', name: '가', en: '', kind: 3, sido: '서울', gu: '중구', addr: '', tel: '', lat: 37.5, lng: 127, depts: [0], hours: null, er: false, langs: [], nations: [], reg: false, ...x })
 const idx = JSON.parse(readFileSync('public/data/hospitals/index.json', 'utf8')) as Index
@@ -20,5 +21,12 @@ describe('병원 찾기', () => {
     const at = (f: string) => `public/data/hospitals/${f}.json`; const load = (names: string[]) => names.flatMap((f) => { expect(existsSync(at(f))).toBe(true); expect(statSync(at(f)).size).toBeLessThan(61000); return unpack(JSON.parse(readFileSync(at(f), 'utf8'))) }); idx.regions.forEach((r) => expect(load(filesFor(idx, r.s, '', null)).length).toBe(r.n))
     const all = load(filesFor(idx, '', '', null)); expect(all.length).toBe(idx.intl)
     expect(all.every((h) => KINDS[h.kind] && h.depts.every((d) => DEPTS[d]))).toBe(true); expect(all.filter((h) => h.langs.includes('vi')).length).toBeGreaterThan(30)
+  })
+})
+describe('병원 사진', () => {
+  it('실제 사진은 그 병원에만, 없으면 참고 사진이고 앞줄과 겹치지 않는다', () => {
+    const a = photosFor([H({ name: '서울아산병원', kind: 0 }), ...Array.from({ length: 12 }, (_, i) => H({ id: `c${i}`, name: `치과${i}`, kind: 5, depts: [17] }))], [])
+    expect(a[0].own).toBe(true); expect(a.slice(1).every((x) => !x.own)).toBe(true); expect(a.every((x, i) => i === 0 || x.src !== a[i - 1].src)).toBe(true)
+    expect(a.every((x) => existsSync(`public${x.src}`))).toBe(true); expect(photosFor([H({ sido: '부산', name: '서울아산병원' })], [])[0].own).toBe(false)
   })
 })
