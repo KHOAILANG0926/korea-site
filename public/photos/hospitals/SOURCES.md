@@ -1,6 +1,6 @@
 # 병원 사진 출처
 
-병원 찾기(`/hospital`) 목록 사진. 모두 400×300 webp로 잘라 줄였다. 짝은 `src/blocks/hospital/photos.ts`.
+병원 찾기(`/hospital`) 목록 사진. 목록은 400×300으로 잘랐고, 상세 화면은 `l/`의 자르지 않은 사진을 쓴다(모두 webp로 줄임). 짝은 `src/blocks/hospital/photos.ts`.
 
 ## 그 병원의 실제 사진(위키미디어 공용, 자유 이용)
 

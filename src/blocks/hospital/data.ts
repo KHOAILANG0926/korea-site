@@ -11,6 +11,19 @@ export interface Index { asOf: string; total: number; intl: number; intlFiles: n
 
 export const unpack = (p: Pack): Hospital[] => p.rows.map((r) => { const [sido, gu] = (p.gus[r[3]] ?? '|').split('|'); return { id: `${sido}|${r[0]}|${r[4]}`, name: r[0], en: r[1], kind: r[2], sido, gu, addr: r[4], tel: r[5], lat: r[6], lng: r[7], depts: r[8], hours: p.hours[r[9]] || null, er: r[10] === 1, langs: r[11] ? r[11].split(' ') : [], nations: r[12] ? r[12].split(' ') : [], reg: r[13] === 1 } })
 
+/** 상세 주소에 쓰는 짧은 번호: 지역 순번 + 시도·이름·주소로 만든 값(자료를 새로 받아도 이름·주소가 같으면 그대로). */
+export function pageId(h: Pick<Hospital, 'id' | 'sido'>, idx: Index): string {
+  let a = 0xdeadbeef; let b = 0x41c6ce57; for (const c of h.id) { const n = c.codePointAt(0)!; a = Math.imul(a ^ n, 2654435761); b = Math.imul(b ^ n, 1597334677) }
+  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909); b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909)
+  return `${idx.regions.findIndex((r) => r.s === h.sido)}-${(4294967296 * (2097151 & b) + (a >>> 0)).toString(36)}`
+}
+/** 상세 한 곳: 이미 읽은 파일 → 가벼운 외국인 환자 파일 → 그 지역 파일 순으로 찾는다. */
+export async function findHospital(pid: string): Promise<Hospital | null> {
+  const idx = await loadIndex(); const r = idx.regions[Number(pid.split('-')[0])]; if (!r) return null
+  const hit = (a: Hospital[]) => a.find((h) => h.sido === r.s && pageId(h, idx) === pid) ?? null
+  for (const names of [[...packs.keys()], filesFor(idx, '', '', null), filesFor(idx, r.s, '', null)]) { const h = names.length ? hit(await loadFiles(names)) : null; if (h) return h }
+  return null
+}
 const cache = new Map<string, Promise<unknown>>()
 const get = <T,>(name: string): Promise<T> => { let p = cache.get(name) as Promise<T> | undefined; if (!p) { p = fetch(`/data/hospitals/${name}.json`).then((r) => { if (!r.ok) throw new Error('load'); return r.json() as Promise<T> }); p.catch(() => cache.delete(name)); cache.set(name, p) } return p }
 export const loadIndex = () => get<Index>('index')
@@ -40,7 +53,7 @@ export interface Picks { langs: string[]; depts: number[]; open: ('now' | 'sat' 
 export const NO_PICKS: Picks = { langs: [], depts: [], open: [] }
 /** 한국 시각의 요일(0 = 월)과 분 */
 export const koreaNow = (t = Date.now()) => { const d = new Date(t + 9 * 3600e3); return { day: (d.getUTCDay() + 6) % 7, min: d.getUTCHours() * 60 + d.getUTCMinutes() } }
-const openAt = (h: Hospital, day: number, min: number) => { const x = h.hours?.[day]; return !!x && min >= x[0] && min < x[1] }
+export const openAt = (h: Hospital, day: number, min: number) => { const x = h.hours?.[day]; return !!x && min >= x[0] && min < x[1] }
 export function fits(h: Hospital, p: Picks, now = koreaNow()): boolean {
   if (p.langs.length && !p.langs.some((l) => h.langs.includes(l) || h.nations.includes(l))) return false
   if (p.depts.length && !p.depts.some((d) => h.depts.includes(d))) return false
@@ -54,7 +67,7 @@ export function arrange(list: Hospital[], langs: string[], near: Coord | null): 
   return list.map((h, i) => ({ h, i, r: rankOf(h, langs) })).sort((a, b) => a.r - b.r || Number(hasOwnPhoto(b.h)) - Number(hasOwnPhoto(a.h)) || a.i - b.i).map(({ h }) => ({ ...h, km: null }))
 }
 
-const clock = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
+export const clock = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
 /** '평일 09:00~18:00 · 토 09:00~13:00'. 요일마다 다르면 같은 시간끼리 묶는다. 적힌 날만. */
 export function hoursText(w: Week | null, lang: Lang, weekday: string): string {
   if (!w) return ''

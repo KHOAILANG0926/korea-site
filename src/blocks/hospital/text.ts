@@ -1,6 +1,7 @@
 // 병원 찾기 화면의 글자(대표 2026-12-25 시안 '병원찾기_PC'). 언어·과 이름도 여기 한 곳.
 import type { Lang } from '../../platform/i18n'
 const ko = {
+  listOf: '병원 목록', hours: '진료 시간', today: '오늘', openNow: '지금 진료 중', closed: '지금은 진료 시간이 아님', noDay: '적힌 시간 없음', langs: '할 수 있는 말', foreign: '외국인 환자', place: '위치', kind: '종류', phone: '전화번호', gone: '병원을 찾을 수 없어요.', noPin: '지도 위치가 자료에 없어요.', addrKo: '한국어 주소', site: '정보',
   title: '병원 찾기', unit: '곳', ph: '어디가 아프세요? 병원 이름, 진료과', allArea: '전체 지역', allGu: '전체 동네', lang: '통역 언어', find: '찾기',
   fLang: '내 말이 되는 병원', fDept: '진료과', fOpen: '여는 때', now: '지금 여는 곳', sat: '토요일', sun: '일요일', night: '밤·응급실', filters: '고르기',
   call: '전화', noTel: '전화 미기재', dir: '길찾기', speaks: '% 가능', takes: '% 환자 받는 병원', reg: '외국인 환자 등록 병원', er: '밤 응급실', noHours: '진료 시간은 전화로 확인', weekday: '평일', near: '내 주변 병원',
@@ -11,6 +12,7 @@ const ko = {
 }
 export type HosKey = keyof typeof ko
 const vi: Record<HosKey, string> = {
+  listOf: 'Danh sách bệnh viện', hours: 'Giờ khám', today: 'Hôm nay', openNow: 'Đang khám', closed: 'Ngoài giờ khám', noDay: 'Chưa ghi giờ', langs: 'Ngôn ngữ', foreign: 'Bệnh nhân nước ngoài', place: 'Vị trí', kind: 'Loại', phone: 'Số điện thoại', gone: 'Không tìm thấy bệnh viện.', noPin: 'Dữ liệu không có vị trí trên bản đồ.', addrKo: 'Địa chỉ tiếng Hàn', site: 'Thông tin',
   title: 'Tìm bệnh viện', unit: 'nơi', ph: 'Bạn đau ở đâu? Tên bệnh viện, khoa', allArea: 'Tất cả khu vực', allGu: 'Tất cả quận', lang: 'Ngôn ngữ', find: 'Tìm',
   fLang: 'Nói được tiếng', fDept: 'Khoa', fOpen: 'Giờ mở cửa', now: 'Đang mở cửa', sat: 'Thứ bảy', sun: 'Chủ nhật', night: 'Cấp cứu đêm', filters: 'Bộ lọc',
   call: 'Gọi', noTel: 'Chưa ghi SĐT', dir: 'Chỉ đường', speaks: 'Có tiếng %', takes: 'Nhận bệnh nhân %', reg: 'Đăng ký nhận bệnh nhân nước ngoài', er: 'Cấp cứu đêm', noHours: 'Gọi điện để hỏi giờ khám', weekday: 'T2~T6', near: 'Gần tôi',
@@ -20,6 +22,7 @@ const vi: Record<HosKey, string> = {
   note2: 'Giờ khám do bệnh viện khai báo, ngày lễ có thể khác. Trường hợp khẩn cấp hãy gọi 119.', src: 'Nguồn: HIRA ({d}), KHIDI, dữ liệu công của Yongsan-gu, Gangnam-gu, Incheon, Gwangju, Daejeon (KOGL loại 1)',
 }
 const en: Record<HosKey, string> = {
+  listOf: 'Hospital list', hours: 'Hours', today: 'Today', openNow: 'Open now', closed: 'Closed now', noDay: 'No hours listed', langs: 'Languages', foreign: 'Foreign patients', place: 'Location', kind: 'Type', phone: 'Phone', gone: 'Hospital not found.', noPin: 'No map location in the data.', addrKo: 'Address in Korean', site: 'Details',
   title: 'Find a hospital', unit: 'places', ph: 'What hurts? Hospital name or department', allArea: 'All areas', allGu: 'All districts', lang: 'Language', find: 'Search',
   fLang: 'Speaks my language', fDept: 'Department', fOpen: 'Open', now: 'Open now', sat: 'Saturday', sun: 'Sunday', night: 'Night ER', filters: 'Filters',
   call: 'Call', noTel: 'No phone listed', dir: 'Directions', speaks: '% spoken', takes: 'Accepts patients from %', reg: 'Registered for foreign patients', er: 'Night ER', noHours: 'Call to check hours', weekday: 'Mon–Fri', near: 'Near me',
