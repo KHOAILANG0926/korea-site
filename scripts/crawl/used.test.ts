@@ -36,7 +36,7 @@ describe('중고 물건 등록', () => {
     photo = new TextEncoder().encode('<html>login</html>') // 그림이 아닌 답은 옮기지 않는다
     const b = await send([{ ...used, price: '' }, { ...used, source_id: 'u2' }, { ...used, source_id: 'u3', facebook: '' }, { source: 'facebook', source_id: 'j1', job: '홀서빙', region: '서울', text: '서울 홀서빙 구함 010-1234-5678' }])
     expect(await send([{ ...used, source_id: 'm', address: '효창공원역', text: 'Pass máy massage chân 50k' }, { ...used, source_id: 'c', text: 'Pass tủ lạnh, đặt cọc trước 20k giữ hàng' }])).toMatchObject({ published: 1, hidden_reasons: { suspect_fee: 1 } })
-    expect(b).toMatchObject({ inserted: 3, published: 2, hidden_reasons: { no_photo_price: 1 }, skipped: { no_contact: 1 } }); expect(uploads).toHaveLength(0)
+    expect(b).toMatchObject({ inserted: 3, published: 2, hidden_reasons: { no_photo_price: 1 }, skipped: { no_contact: 1 } }); expect(b.photos.kept ?? 0).toBe(0); expect(JSON.stringify(b)).not.toMatch(/fbcdn/); expect(uploads).toHaveLength(0)
   })
   it('공개된 중고 글에는 언제나 누를 연락 단추가 있다: 연락처 칸 번호 → 전화, 본문에만 번호 → 글쓴이 Facebook, 둘 다 안 되면 받지 않음', async () => {
     const text = 'Pass tủ lạnh 50k, gọi 010-1234-5678'
