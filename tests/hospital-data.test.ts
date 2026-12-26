@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, statSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { arrange, deptOf, filesFor, fits, hoursText, koreaNow, NO_PICKS, unpack, type Hospital, type Index } from '../src/blocks/hospital/data'
 import { DEPTS, KINDS } from '../src/blocks/hospital/text'
@@ -15,10 +15,10 @@ describe('병원 찾기', () => {
   })
   it('진료 시간 글', () => { const w: [number, number] = [540, 1080]; expect(hoursText([w, w, w, w, w, [540, 780], 0], 'ko', '평일')).toBe('평일 09:00~18:00, 토 09:00~13:00'); expect(hoursText(null, 'ko', '평일')).toBe('') })
   it('아픈 곳·과 이름을 과로', () => { expect(deptOf('치과')).toBe(17); expect(deptOf('đau răng')).toBe(17); expect(deptOf('허리 아파요')).toBe(3); expect(deptOf('서울아산병원')).toBeNull() })
-  it('읽는 파일: 처음은 가벼운 것 하나, 지역은 그 지역, 이름은 전국', () => { expect(filesFor(idx, '', '', null)).toEqual(['intl']); expect(filesFor(idx, '서울', '', null)).toEqual(['r0']); expect(filesFor(idx, '', '아산', null)).toHaveLength(17); expect(filesFor(idx, '', '', { lat: 37.32, lng: 126.83 })[0]).toBe('r8') })
-  it('자료 파일: 지역 파일이 모두 있고 과·종류 번호가 화면 표 안, 휴대폰 번호 없음', () => {
-    idx.regions.forEach((_, i) => expect(existsSync(`public/data/hospitals/r${i}.json`)).toBe(true))
-    const all = unpack(JSON.parse(readFileSync('public/data/hospitals/intl.json', 'utf8'))); expect(all.length).toBe(idx.intl)
+  it('읽는 파일: 처음은 가벼운 것 하나, 지역은 그 지역, 이름은 전국', () => { const head = (a: string[]) => [...new Set(a.map((f) => f.split('-')[0]))]; expect(head(filesFor(idx, '', '', null))).toEqual(['intl']); expect(head(filesFor(idx, '서울', '', null))).toEqual(['r0']); expect(head(filesFor(idx, '', '아산', null))).toHaveLength(17); expect(filesFor(idx, '', '', { lat: 37.32, lng: 126.83 })[0]).toBe('r8-0') })
+  it('자료 파일: 지역 파일이 모두 있고 과·종류 번호가 화면 표 안', () => {
+    const at = (f: string) => `public/data/hospitals/${f}.json`; const load = (names: string[]) => names.flatMap((f) => { expect(existsSync(at(f))).toBe(true); expect(statSync(at(f)).size).toBeLessThan(61000); return unpack(JSON.parse(readFileSync(at(f), 'utf8'))) }); idx.regions.forEach((r) => expect(load(filesFor(idx, r.s, '', null)).length).toBe(r.n))
+    const all = load(filesFor(idx, '', '', null)); expect(all.length).toBe(idx.intl)
     expect(all.every((h) => KINDS[h.kind] && h.depts.every((d) => DEPTS[d]))).toBe(true); expect(all.filter((h) => h.langs.includes('vi')).length).toBeGreaterThan(30)
   })
 })

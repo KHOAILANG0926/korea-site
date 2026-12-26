@@ -6,7 +6,7 @@ import type { Lang } from '../../platform/i18n'
 export type Week = ([number, number] | 0)[]
 export interface Hospital { id: string; name: string; en: string; kind: number; sido: string; gu: string; addr: string; tel: string; lat: number | null; lng: number | null; depts: number[]; hours: Week | null; er: boolean; langs: string[]; nations: string[]; reg: boolean }
 interface Pack { gus: string[]; hours: (Week | 0)[]; rows: [string, string, number, number, string, string, number | null, number | null, number[], number, number, string, string, number][] }
-export interface Index { asOf: string; total: number; intl: number; regions: { s: string; n: number; gu: [string, number, number, number][] }[] }
+export interface Index { asOf: string; total: number; intl: number; intlFiles: number; regions: { s: string; n: number; f: number; gu: [string, number, number, number][] }[] }
 
 export const unpack = (p: Pack): Hospital[] => p.rows.map((r) => { const [sido, gu] = (p.gus[r[3]] ?? '|').split('|'); return { id: `${sido}|${r[0]}|${r[4]}`, name: r[0], en: r[1], kind: r[2], sido, gu, addr: r[4], tel: r[5], lat: r[6], lng: r[7], depts: r[8], hours: p.hours[r[9]] || null, er: r[10] === 1, langs: r[11] ? r[11].split(' ') : [], nations: r[12] ? r[12].split(' ') : [], reg: r[13] === 1 } })
 
@@ -16,10 +16,11 @@ export const loadIndex = () => get<Index>('index')
 const packs = new Map<string, Promise<Hospital[]>>()
 const loadPack = (name: string) => { let p = packs.get(name); if (!p) { p = get<Pack>(name).then(unpack); p.catch(() => packs.delete(name)); packs.set(name, p) } return p }
 /** 읽을 파일: 지역을 골랐으면 그 지역, 이름을 찾으면 전국, 아니면 외국인 환자를 받는 병원만(가벼움). */
+const pieces = (name: string, n: number) => Array.from({ length: n }, (_, i) => `${name}-${i}`)
 export const filesFor = (idx: Index, region: string, q: string, near: Coord | null): string[] => {
-  if (near) { const s = idx.regions.map((r, i) => ({ i, km: Math.min(...r.gu.map(([, , lat, lng]) => distanceKm(near, { lat, lng }))) })).sort((a, b) => a.km - b.km); return s.filter((x, k) => k === 0 || x.km < 12).map((x) => `r${x.i}`) }
-  if (region) return [`r${idx.regions.findIndex((r) => r.s === region)}`]
-  return q.trim() && !deptOf(q) ? idx.regions.map((_, i) => `r${i}`) : ['intl']
+  if (near) { const s = idx.regions.map((r, i) => ({ i, km: Math.min(...r.gu.map(([, , lat, lng]) => distanceKm(near, { lat, lng }))) })).sort((a, b) => a.km - b.km); return s.filter((x, k) => k === 0 || x.km < 12).flatMap((x) => pieces(`r${x.i}`, idx.regions[x.i].f)) }
+  if (region) { const i = idx.regions.findIndex((r) => r.s === region); return i < 0 ? [] : pieces(`r${i}`, idx.regions[i].f) }
+  return q.trim() && !deptOf(q) ? idx.regions.flatMap((r, i) => pieces(`r${i}`, r.f)) : pieces('intl', idx.intlFiles)
 }
 export const loadFiles = async (names: string[]) => (await Promise.all(names.map(loadPack))).flat()
 
