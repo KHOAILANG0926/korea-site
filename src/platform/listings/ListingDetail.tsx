@@ -175,9 +175,12 @@ export default function ListingDetail({ basePath, variant }: { basePath: string;
   const info = [[t('listing.price'), priceText], [t('common.city'), krText(x.city, language)], ...(kind?.fields ?? []).filter((f) => !WAGE_KEYS.includes(f.key)).map((f) => [label(f.labelKey), valueText(f)])].filter(([, v]) => v)
   const shots = photosOf(x); const cur = shots[Math.min(shot, shots.length - 1)] ?? imageOf(x)
   const pt = validCoord(x.lat, x.lng) ? { lat: x.lat as number, lng: x.lng as number } : null
+  const phone = collected ? phoneOf(x) : ''; const mobile = mobileOf(phone); const facebook = phone ? '' : facebookOf(x) // 수집한 중고 글: 적힌 번호, 없으면 글쓴이 Facebook
   const contact = (
     <>
-        {mine ? <span className="muted">{t('detail.mine')}</span> : !collected && <button className="btn jd-call" data-testid="detail-chat" onClick={() => act(() => openChat(repo, nav, x.ownerId, kind?.chatKind ?? 'trade', listingRef(x.id)))}>{t('detail.chat')}</button>}
+        {mobile && <a className="btn jd-call" data-testid="detail-sms" href={`sms:${mobile}`}>{t('jobd.sms')}</a>}
+        {phone && <a className={`btn${mobile ? ' btn--ghost' : ' jd-call'}`} data-testid="detail-call" href={`tel:${phone}`}>{t('jobd.call')} {phone}</a>}
+        {mine && !collected ? <span className="muted">{t('detail.mine')}</span> : !collected && <button className="btn jd-call" data-testid="detail-chat" onClick={() => act(() => openChat(repo, nav, x.ownerId, kind?.chatKind ?? 'trade', listingRef(x.id)))}>{t('detail.chat')}</button>}
         <button className="btn btn--ghost jd-sq" data-testid="detail-fav" aria-label={t('nav.favorites')} onClick={() => act(() => fav.toggle(x.id))}>{fav.has(x.id) ? '♥' : '♡'}<span className="jd-sq-t"> {t('nav.favorites')}</span></button>
     </>
   )
@@ -211,7 +214,7 @@ export default function ListingDetail({ basePath, variant }: { basePath: string;
         </div>
         <aside className="jd-aside">
           {owner.data?.nickname && !collected && <b className="jd-aside-co">{owner.data.nickname}</b>}
-          {mine && !collected ? <div className="jd-actions">{contact}</div> : <ContactButtons {...contactsOf(x)} other={collected ? '' : 'chat'}>{contact}</ContactButtons>}
+          {mine && !collected ? <div className="jd-actions">{contact}</div> : <ContactButtons {...contactsOf(x, mobile)} facebook={facebook} other={!collected ? 'chat' : mobile ? 'sms' : phone ? 'call' : facebook ? 'fb' : ''}>{contact}</ContactButtons>}
         </aside>
       </div>
     </section>

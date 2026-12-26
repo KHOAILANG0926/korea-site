@@ -1,4 +1,4 @@
-// 오래된 커뮤니티 일자리 자동 마감(대표 2026-12-24 "자동 마감 시작"). 마감일도 상시 문구도 없는 모임 글(Facebook)은 사람을 구한 뒤에도 계속 남으므로,
+// 오래된 커뮤니티 일자리·중고 물건 자동 마감(대표 2026-12-24 "자동 마감 시작"). 마감일도 상시 문구도 없는 모임 글(Facebook)은 사람을 구한 뒤에도 계속 남으므로,
 // 글이 올라온 날(attrs.posted_on, 없으면 등록한 날)부터 KEEP_DAYS일이 지나면 마감한다. 지우지 않는다 — 마감 뒤에는 DB 공개 규칙이 목록에서 뺀다.
 // 지어낸 마감일을 화면에 보이지 않게 미리 날짜를 넣지 않고 지난 날에만 마감한다. attrs.auto_closed가 이 마감의 표시이고, 같은 자리가 다시 올라오면 등록 입구(ingest.js)가 되살린다.
 // 마감일·상시가 적힌 글, 공공 기관 공고(고용24), 직접 등록 글은 대상이 아니다. Vercel 예약 실행(vercel.json crons, 하루 1번). 여러 번 불러도 결과가 같고 건수만 답한다.
@@ -13,7 +13,7 @@ export default async function handler(req, res) {
   if (!url || !svc || !owner) return res.status(503).json({ error: 'unavailable' })
   const h = { apikey: svc, Authorization: `Bearer ${svc}`, 'content-type': 'application/json' }
   const mine = `owner_id=eq.${encodeURIComponent(owner)}&expires_at=is.null&always_open=is.false`
-  const q = await fetch(`${url}/rest/v1/listings?select=id,created_at,updated_at,attrs&${mine}&kind=eq.job&attrs-%3E%3Esource_type=eq.community&order=created_at.asc&limit=${LIMIT}`, { headers: h }).catch(() => null)
+  const q = await fetch(`${url}/rest/v1/listings?select=id,created_at,updated_at,attrs&${mine}&kind=in.(job,used)&attrs-%3E%3Esource_type=eq.community&order=created_at.asc&limit=${LIMIT}`, { headers: h }).catch(() => null)
   const rows = q?.ok ? await q.json().catch(() => null) : null
   if (!Array.isArray(rows)) return res.status(502).json({ error: 'lookup_failed' })
   const now = Date.now(); const old = rows.filter((x) => isStale(x, now))

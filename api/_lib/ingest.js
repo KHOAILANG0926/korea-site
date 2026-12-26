@@ -1,10 +1,11 @@
 // 수집 데이터 → 등록물(listings) 변환. 모든 출처(페이스북·공공 API 등)가 같은 모양으로 들어와 한 곳에서 판정한다.
-// 들어오는 항목: { source, source_id, text, title?, kind?, company?, region?, price?, job?(모집 직종), facts?(커뮤니티 일자리의 정해진 칸 — facts.js), contact?, facebook?(번호 없는 Facebook 글의 글쓴이 회원 번호, 숫자만), country?, deadline?(YYYY-MM-DD), status?('closed' = 출처에서 마감·삭제됨) }
+// 들어오는 항목: { source, source_id, text, title?, kind?, company?, region?, price?, job?(모집 직종), facts?(커뮤니티 일자리의 정해진 칸 — facts.js), contact?, photos?(중고 사진 주소 — used.js), posted_on?, condition?(중고 상태), facebook?(번호 없는 Facebook 글의 글쓴이 회원 번호, 숫자만), country?, deadline?(YYYY-MM-DD), status?('closed' = 출처에서 마감·삭제됨) }
 // 원문 주소(URL)는 받지도 저장하지도 않는다(사용자에게 경쟁 사이트 연결 금지). 내부 확인·갱신용으로 출처 이름과 글 번호(링크 아님)는 attrs에 보존한다.
 import { postedOn } from './stale.js'
 import { createHash } from 'node:crypto'
 import { readPost } from './read.js'
 import { applyWay, sourceDef } from './sources.js'
+import { photoUrls } from './used.js'
 import { cleanFacts, isPart, payText } from './facts.js'
 import { readEligibility } from '../../src/platform/listings/eligibilityRead.mjs' // 화면과 같은 판독 규칙(한 곳)
 
@@ -71,23 +72,25 @@ export function normalizeItem(raw) {
   if (!KINDS.includes(kind)) return { skip: 'bad_kind' }
   // 지원 연락처가 없으면 등록하지 않는다(JOBI 공개 기준과 같음: 전화·이메일·메신저 중 하나).
   const contact = String(raw.contact ?? '').trim()
-  // 번호가 없는 Facebook 일자리는 글쓴이에게 메시지로 연락한다(대표 2026-12-26). 글 주소가 아니라 회원 번호만 받는다.
-  const fb = source === 'facebook' && kind === 'job' && /^\d{5,20}$/.test(String(raw.facebook ?? '')) && !PHONE.test(`${contact}\n${text}`) ? String(raw.facebook) : ''
+  // 번호가 없는 Facebook 일자리·중고 물건은 글쓴이에게 메시지로 연락한다(대표 2026-12-26). 글 주소가 아니라 회원 번호만 받는다.
+  const fb = source === 'facebook' && (kind === 'job' || kind === 'used') && /^\d{5,20}$/.test(String(raw.facebook ?? '')) && !PHONE.test(`${contact}\n${text}`) ? String(raw.facebook) : ''
   if (!(fb || PHONE.test(`${contact}\n${text}`) || EMAIL.test(`${contact}\n${text}`) || (contact && ZALO.test(contact)))) return { skip: 'no_contact' }
   const firstLine = text.split('\n').map((s) => s.trim()).find(Boolean) ?? ''
+  if (kind === 'used' && !(PHONE.test(`${contact}\n${text}`) || fb)) return { skip: 'no_contact' } // 화면에 누를 버튼이 있는 연락처만
   const title = String(raw.title ?? firstLine).replace(/\s+/g, ' ').trim().slice(0, 120)
   if (!title) return { skip: 'no_title' }
   const description = (contact && !text.includes(contact) ? `${text}\n\n${contact}` : text).slice(0, 4000)
-  const read = readPost(text)
+  const goods = kind === 'used' // 개인 물건: 회사·주소·마감을 글에서 읽지 않는다(값은 보낸 칸만)
+  const read = goods ? { company: '', address: '', price: '', job: '' } : readPost(text)
   const company = String(raw.company ?? '').trim().slice(0, 80) || read.company
-  const address = String(raw.address ?? '').trim().slice(0, 200) || read.address
+  const address = goods ? '' : String(raw.address ?? '').trim().slice(0, 200) || read.address
   const facts = kind === 'job' && sourceDef(source)?.type === 'community' ? cleanFacts(raw.facts) : null // 정해진 칸(있으면 급여 글도 이 칸으로 — 원문 표기 '11k'는 상세의 원문에 그대로)
   const priceText = facts ? payText(facts.pay) : String(raw.price ?? '').trim().slice(0, 60) || read.price
   const regionText = String(raw.region ?? '').trim().slice(0, 60)
   const jobText = String(raw.job ?? '').trim().slice(0, 80) || read.job
-  const deadline = readDeadline(facts?.end ? { deadline: facts.end } : raw, text) // 기간이 적힌 단기 자리는 끝나는 날까지만 게시
-  const periodText = deadline ? '' : readPeriodText(text)
-  const elig = readEligibility(text) // 원문에 적힌 국적·외국인·비자 조건만(없으면 일반 공고) — 노출 순서·표시에 쓴다
+  const deadline = goods ? '' : readDeadline(facts?.end ? { deadline: facts.end } : raw, text) // 기간이 적힌 단기 자리는 끝나는 날까지만 게시
+  const periodText = deadline || goods ? '' : readPeriodText(text)
+  const elig = goods ? null : readEligibility(text) // 원문에 적힌 국적·외국인·비자 조건만(없으면 일반 공고) — 노출 순서·표시에 쓴다
   if (deadline && Date.parse(deadline) <= Date.now()) return { skip: 'expired' } // 이미 마감된 공고는 등록하지 않는다
   // 한국에 있는 베트남 사람 대상(대표 2026-12-20): 공공 기관 공고(고용24 등, 모든 구직자 대상)는 원문에 베트남인·베트남어·외국인·고용허가제·비자 조건이 적힌 일자리만 등록. 일반 공고·한국 국적 필요 공고는 받지 않는다.
   if (kind === 'job' && sourceDef(source)?.type === 'official' && (!elig || elig.level === 'korean_only')) return { skip: elig ? 'korean_only' : 'no_foreign_target' }
@@ -99,26 +102,28 @@ export function normalizeItem(raw) {
       city: regionText,
       // 원문 마감일 → 그 날짜, 원문이 상시라고 하면 상시 채용, 둘 다 없으면 마감일 미기재(비워 둠). 마감일이 적혀 있으면 마감일이 먼저.
       // 여러 줄을 한 번에 넣을 때 줄마다 칸이 같아야 하므로(PostgREST) 두 칸을 항상 적는다.
-      expires_at: deadline || null, always_open: !deadline && readAlwaysOpen(raw, text),
+      expires_at: deadline || null, always_open: !goods && !deadline && readAlwaysOpen(raw, text),
+      image_url: null, // 중고 사진은 등록 직전에 옮겨 채운다(칸은 항상 있어야 함)
       lat: null, lng: null, // 위치 확인이 된 줄만 채운다 — 칸은 항상 있어야 묶음 등록이 거부되지 않는다(2026-12-14 운영 수집 20건 502)
       country: String(raw.country ?? 'KR').trim().slice(0, 2).toUpperCase(),
       // 수집 당시 원문(description)과 추출 결과(extracted)를 따로 남긴다 — 나중에 판독 오류가 났을 때 어느 단계인지 가릴 수 있게.
       // 수집원 종류·지원 방식(sources.js 목록), 원문 지문(raw_hash — 다시 수집됐을 때 원문이 바뀌었는지 가림)
-      attrs: { source, source_id: sourceId, source_key: sourceKey(source, sourceId), source_type: sourceDef(source)?.type ?? 'unknown', apply: applyWay(contact, text, fb), ...(fb ? { fb } : {}), raw_hash: createHash('sha256').update(text).digest('hex').slice(0, 32), collected_at: new Date().toISOString(), content_key: contentKey(title, `${contact}\n${text}`, company, regionText || address), extracted: { title, company, region: regionText, address, price: priceText, job: jobText, contact: contact.slice(0, 60) }, ...(company ? { company } : {}), ...(facts && postedOn(raw.posted_on) ? { posted_on: postedOn(raw.posted_on) } : {}), ...(facts ? { facts, ...(isPart(facts, text) ? { employ: 'part' } : {}) } : {}), ...(periodText ? { period_text: periodText } : {}), ...(elig ? { eligibility: elig } : {}), ...(elig?.visas.length ? { visa: elig.visas.join(', ') } : {}) },
+      attrs: { source, source_id: sourceId, source_key: sourceKey(source, sourceId), source_type: sourceDef(source)?.type ?? 'unknown', apply: applyWay(contact, text, fb), ...(fb ? { fb } : {}), raw_hash: createHash('sha256').update(text).digest('hex').slice(0, 32), collected_at: new Date().toISOString(), content_key: contentKey(title, `${contact}\n${text}`, company, regionText || address), extracted: { title, company, region: regionText, address, price: priceText, job: jobText, contact: contact.slice(0, 60) }, ...(company ? { company } : {}), ...((facts || goods) && postedOn(raw.posted_on) ? { posted_on: postedOn(raw.posted_on) } : {}), ...(goods && String(raw.condition ?? '').trim() ? { condition: String(raw.condition).trim().slice(0, 60) } : {}), ...(facts ? { facts, ...(isPart(facts, text) ? { employ: 'part' } : {}) } : {}), ...(periodText ? { period_text: periodText } : {}), ...(elig ? { eligibility: elig } : {}), ...(elig?.visas.length ? { visa: elig.visas.join(', ') } : {}) },
     },
+    ...(goods ? { photos: photoUrls(raw.photos) } : {}),
   }
 }
 
-/** 한 번에 받는 묶음 처리: 변환 → 묶음 안 중복 제거. 결과 = { rows, skipped: {이유: 건수}, closed: [출처에서 마감된 글 열쇠] } */
+/** 한 번에 받는 묶음 처리: 변환 → 묶음 안 중복 제거. 결과 = { rows, photos: 글 열쇠 → 옮길 사진 주소, skipped: {이유: 건수}, closed: [출처에서 마감된 글 열쇠] } */
 export function planBatch(items) {
-  const rows = []; const skipped = {}; const seen = new Set(); const closed = []
+  const rows = []; const photos = new Map(); const skipped = {}; const seen = new Set(); const closed = []
   for (const it of items) {
     const r = normalizeItem(it)
     if (r.closed) { if (!closed.includes(r.closed)) closed.push(r.closed); continue }
     if (r.skip) { skipped[r.skip] = (skipped[r.skip] ?? 0) + 1; continue }
     const ck = r.row.attrs.content_key
     if (seen.has(r.key) || (ck && seen.has(ck))) { skipped.duplicate_in_batch = (skipped.duplicate_in_batch ?? 0) + 1; continue }
-    seen.add(r.key); if (ck) seen.add(ck); rows.push(r.row)
+    seen.add(r.key); if (ck) seen.add(ck); rows.push(r.row); if (r.photos?.length) photos.set(r.key, r.photos)
   }
-  return { rows, skipped, closed }
+  return { rows, photos, skipped, closed }
 }
