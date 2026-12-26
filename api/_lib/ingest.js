@@ -59,6 +59,7 @@ export function readAlwaysOpen(raw, text) {
   return String(raw?.deadline ?? '').trim().toLowerCase() === 'always' || ALWAYS_KO.test(text) || ALWAYS_VI.test(text)
 }
 
+const PHONE_BUTTON = /0\d{1,2}[-.\s]?\d{3,4}[-.\s]?\d{4}/ // 상세의 전화 단추가 되는 번호(jobInfo.ts phoneOf와 같은 모양)
 /** 한 항목을 등록물로 바꾼다. 못 쓰면 { skip: 이유 }. */
 export function normalizeItem(raw) {
   if (!raw || typeof raw !== 'object') return { skip: 'bad_item' }
@@ -73,10 +74,11 @@ export function normalizeItem(raw) {
   // 지원 연락처가 없으면 등록하지 않는다(JOBI 공개 기준과 같음: 전화·이메일·메신저 중 하나).
   const contact = String(raw.contact ?? '').trim()
   // 번호가 없는 Facebook 일자리·중고 물건은 글쓴이에게 메시지로 연락한다(대표 2026-12-26). 글 주소가 아니라 회원 번호만 받는다.
-  const fb = source === 'facebook' && (kind === 'job' || kind === 'used') && /^\d{5,20}$/.test(String(raw.facebook ?? '')) && !PHONE.test(`${contact}\n${text}`) ? String(raw.facebook) : ''
+  const said = kind === 'used' ? contact : `${contact}\n${text}` // 중고는 화면 단추가 되는 연락처 칸의 번호만 본다(본문에만 있는 번호는 단추가 안 되므로 글쓴이 Facebook을 지우지 않는다)
+  const fb = source === 'facebook' && (kind === 'job' || kind === 'used') && /^\d{5,20}$/.test(String(raw.facebook ?? '')) && !PHONE.test(said) ? String(raw.facebook) : ''
   if (!(fb || PHONE.test(`${contact}\n${text}`) || EMAIL.test(`${contact}\n${text}`) || (contact && ZALO.test(contact)))) return { skip: 'no_contact' }
   const firstLine = text.split('\n').map((s) => s.trim()).find(Boolean) ?? ''
-  if (kind === 'used' && !(PHONE.test(`${contact}\n${text}`) || fb)) return { skip: 'no_contact' } // 화면에 누를 버튼이 있는 연락처만
+  if (kind === 'used' && !(PHONE_BUTTON.test(contact) || fb)) return { skip: 'no_contact' }
   const title = String(raw.title ?? firstLine).replace(/\s+/g, ' ').trim().slice(0, 120)
   if (!title) return { skip: 'no_title' }
   const description = (contact && !text.includes(contact) ? `${text}\n\n${contact}` : text).slice(0, 4000)

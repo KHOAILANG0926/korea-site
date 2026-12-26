@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import handler from '../../api/ingest.js'
 import closeOld from '../../api/close-old-jobs.js'
+import { facebookOf } from '../../src/platform/listings/contacts'
+import { phoneOf } from '../../src/platform/listings/jobInfo'
 import { imageType, photoUrls } from '../../api/_lib/used.js'
 
 // 모임 글의 개인 중고 물건(대표 2026-12-26 "중고거래"): 사진을 우리 보관함으로 옮기고, 번호가 없으면 글쓴이 Facebook으로 연락한다.
@@ -35,6 +37,12 @@ describe('중고 물건 등록', () => {
     const b = await send([{ ...used, price: '' }, { ...used, source_id: 'u2' }, { ...used, source_id: 'u3', facebook: '' }, { source: 'facebook', source_id: 'j1', job: '홀서빙', region: '서울', text: '서울 홀서빙 구함 010-1234-5678' }])
     expect(await send([{ ...used, source_id: 'm', address: '효창공원역', text: 'Pass máy massage chân 50k' }, { ...used, source_id: 'c', text: 'Pass tủ lạnh, đặt cọc trước 20k giữ hàng' }])).toMatchObject({ published: 1, hidden_reasons: { suspect_fee: 1 } })
     expect(b).toMatchObject({ inserted: 3, published: 2, hidden_reasons: { no_photo_price: 1 }, skipped: { no_contact: 1 } }); expect(uploads).toHaveLength(0)
+  })
+  it('공개된 중고 글에는 언제나 누를 연락 단추가 있다: 연락처 칸 번호 → 전화, 본문에만 번호 → 글쓴이 Facebook, 둘 다 안 되면 받지 않음', async () => {
+    const text = 'Pass tủ lạnh 50k, gọi 010-1234-5678'
+    const b = await send([{ ...used, source_id: 'p', contact: '010-1234-5678', text }, { ...used, source_id: 'q', title: 'Nồi cơm', text: 'Pass nồi cơm, zalo +84 912 345 678' }, { ...used, source_id: 'r', facebook: '', text }, { ...used, source_id: 's', facebook: '', contact: '+84 912 345 678', text }])
+    expect(b).toMatchObject({ inserted: 2, published: 2, skipped: { no_contact: 2 } })
+    expect(phoneOf(rows[0])).toBe('010-1234-5678'); expect(facebookOf(rows[0])).toBe(''); expect(facebookOf(rows[1])).toContain('id=100012345678901')
   })
   it('사진 주소는 Facebook 사진 서버만, 3장까지', () => {
     expect(photoUrls([cdn, cdn, 'http://a.fbcdn.net/x', 'https://fbcdn.net.evil.com/x', 'https://evil.com/?a=.fbcdn.net', 'https://a.fbcdn.net:8443/x', 'https://u@a.fbcdn.net/x', 'x', ...[1, 2, 3].map((n) => `https://a.fbcdn.net/${n}`)])).toEqual([cdn, 'https://a.fbcdn.net/1', 'https://a.fbcdn.net/2'])
