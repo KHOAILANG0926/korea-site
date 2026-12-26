@@ -13,7 +13,7 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
-      - run: node scripts/hospitals/fetch.mjs out 15051059 15040223
+      - run: node scripts/hospitals/fetch.mjs out 15152195 15152191 15152188 15056459 15020837 15046169 15056001 15048403 15141931
       - run: node scripts/hospitals/_probe.mjs
         if: always()
       - run: |
