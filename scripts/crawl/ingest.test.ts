@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 // @ts-expect-error 서버 함수 쪽 순수 JS 모듈
@@ -6,6 +6,8 @@ import { normalizeItem, planBatch, readAlwaysOpen, readDeadline, sourceKey } fro
 
 const ok = { source: 'facebook', source_id: 'p1', text: '인천 물류센터 포장 직원 모집\n월 250만원\n연락 010-1234-5678', region: '인천' }
 
+// 시험 공고의 마감일(2026-12-26)이 지나도 결과가 같도록 날짜를 수집한 때로 고정한다
+beforeAll(() => { vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-20T03:00:00Z') }) }); afterAll(() => { vi.useRealTimers() })
 describe('수집 항목 변환', () => {
   it('정상 항목은 등록물로 바뀌고 같은 글은 같은 열쇠', () => {
     const r = normalizeItem(ok)

@@ -14,7 +14,8 @@ let rows: any[] = []
 const places = { calls: 0, lookups: 0, kakao: 0 }
 let points: any[] = [] // 우리 주소 DB(address_points)
 const visible = () => rows.filter((r) => !r.hidden && (!r.expires_at || Date.parse(r.expires_at) > Date.now()))
-beforeEach(() => {
+// 시험 공고의 마감일(2026-12-26)이 지나도 결과가 같도록 날짜를 수집한 때로 고정한다
+beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-20T03:00:00Z') })
   rows = []; points = []; places.calls = 0; places.lookups = 0; places.kakao = 0
   vi.stubEnv('INGEST_TOKEN', 't0k'); vi.stubEnv('INGEST_OWNER_ID', 'owner-1'); vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'k'); vi.stubEnv('VITE_SUPABASE_URL', 'https://db.test'); vi.stubEnv('GOOGLE_PLACES_API_KEY', 'g')
   vi.stubGlobal('fetch', vi.fn(async (u: string, init?: any) => {
@@ -47,7 +48,7 @@ beforeEach(() => {
     return { ok: true, json: async () => rows.filter((r) => vals.includes(r.attrs[field[1]])).map((r) => ({ attrs: r.attrs })) }
   }))
 })
-afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs() })
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.unstubAllEnvs() })
 
 describe('수집 → 등록 → 공개 → 마감', () => {
   it('공공 기관 공고(고용24 시험 항목): 회사·급여·좌표 확인 → 공개, 신뢰도 high, 지원 방식 = 연락처, 원문 URL 없음', async () => {

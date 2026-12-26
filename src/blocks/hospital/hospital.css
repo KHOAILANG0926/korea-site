@@ -1,6 +1,6 @@
 /* 병원 찾기 — 일자리 PC 목록(.pj)과 같은 틀 */
 .hs-list li { display:grid; grid-template-columns:132px minmax(0,1fr) auto; gap:18px; align-items:center; padding:20px 0 } .hs-list li.hot { background:#fff6f1 }
-.pj .hs-list i .pc-i { width:52px; height:52px; opacity:.85 } .hs-list b { display:block } .hs .pj-tags span { padding:4px 9px; border-radius:6px; background:#f0f2f5; color:#3f4349; font-size:13px; font-weight:500 } .hs .pj-tags span.on { background:#ffe9df; color:#b23a06; font-weight:700 } .hs .pj-tags span.take { background:#fff; box-shadow:inset 0 0 0 1px #dfe2e6 }
+.pj .hs-list i.hs-ph { position:relative; overflow:hidden } .hs-ph img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover } .hs-ph em { position:absolute; left:6px; bottom:6px; padding:2px 6px; border-radius:5px; background:rgba(0,0,0,.55); color:#fff; font-size:11px; font-style:normal; line-height:1.4 } .hs-list b { display:block } .hs .pj-tags span { padding:4px 9px; border-radius:6px; background:#f0f2f5; color:#3f4349; font-size:13px; font-weight:500 } .hs .pj-tags span.on { background:#ffe9df; color:#b23a06; font-weight:700 } .hs .pj-tags span.take { background:#fff; box-shadow:inset 0 0 0 1px #dfe2e6 }
 .hs-go { display:flex; gap:5px; align-items:center } .hs-go a { padding:8px 13px; border:1px solid #d8dbe0; border-radius:9px; color:var(--ink); font-size:14px; font-weight:600; text-decoration:none; white-space:nowrap } .hs-go a:hover { border-color:var(--primary); color:var(--primary) } .hs-go span { font-size:13px }
 .hs-hint { margin:0 0 14px; padding:11px 15px; border-radius:10px; background:#f5f6f9; font-size:14px; color:#4a4f56 } .hs-note { margin-top:22px; padding-top:16px; border-top:1px solid #e8eaed; font-size:13px; line-height:1.6; color:#6b7077 } .hs-note p { margin:0 0 5px }
 .hs-map { position:relative } .hs-map > button { position:absolute; z-index:500; top:12px; left:12px; padding:8px 13px; border:0; border-radius:8px; background:#fff; color:var(--ink); box-shadow:0 1px 5px rgba(0,0,0,.2); font-size:13.5px; font-weight:700 } .hs-map > button.on { background:var(--primary); color:#fff }
@@ -8,5 +8,5 @@
 @media (max-width:1199px) { .hs-list li { grid-template-columns:84px minmax(0,1fr) auto; gap:14px } .hs-go { flex-direction:column; align-items:stretch; text-align:center } }
 @media (max-width:899px) {
   .hs { padding:16px } .hs .pj-bar { flex-wrap:wrap } .hs .pj-bar input { flex:1 0 100% } .hs .pj-bar select { flex:1; min-width:0; max-width:none } .hs .pj-g { display:block } .hs .pj-f { margin-bottom:14px } .hs .pj-m .lb-map { height:220px } .hs .pj-m { position:static; margin-top:16px }
-  .hs-list li { grid-template-columns:minmax(0,1fr) auto } .pj .hs-list i { display:none }
+  .hs-list li { grid-template-columns:96px minmax(0,1fr); align-items:start } .pj .hs-list i { display:grid; height:84px } .hs-go { grid-column:2; flex-direction:row }
 }
