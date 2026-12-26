@@ -19,16 +19,19 @@ export function imageType(b) {
   if (b.length > 12 && b.subarray(0, 4).toString('latin1') === 'RIFF' && b.subarray(8, 12).toString('latin1') === 'WEBP') return ['image/webp', 'webp']
   return null
 }
-/** 사진을 우리 보관함으로 옮기고 공개 주소를 돌려준다. 못 옮긴 사진은 뺀다(원래 주소를 화면에 내보내지 않음). */
-export async function storePhotos(urls, { url, key, owner, name }) {
+/** 사진을 우리 보관함으로 옮기고 공개 주소를 돌려준다. 못 옮긴 사진은 뺀다(원래 주소를 화면에 내보내지 않음). tally = 옮긴 수·못 옮긴 이유별 건수(주소는 남기지 않음) */
+export async function storePhotos(urls, { url, key, owner, name, tally = {} }) {
+  const note = (k) => { tally[k] = (tally[k] ?? 0) + 1; return '' }
+  if (!urls.length) note('none')
   const got = await Promise.all(urls.map(async (u, i) => {
     try {
-      const r = await fetch(u, { redirect: 'error', signal: AbortSignal.timeout(10000) }); if (!r.ok || Number(r.headers.get('content-length')) > PHOTO_BYTES) return ''
-      const b = Buffer.from(await r.arrayBuffer()); const type = imageType(b); if (!type || b.length > PHOTO_BYTES) return ''
+      const r = await fetch(u, { redirect: 'error', signal: AbortSignal.timeout(10000) }); if (!r.ok) return note(`get_${r.status}`); if (Number(r.headers.get('content-length')) > PHOTO_BYTES) return note('too_big')
+      const b = Buffer.from(await r.arrayBuffer()); const type = imageType(b); if (!type) return note('not_image'); if (b.length > PHOTO_BYTES) return note('too_big')
       const path = `media/${owner}/fb/${name}-${i}.${type[1]}`
       const up = await fetch(`${url}/storage/v1/object/${path}`, { method: 'POST', headers: { apikey: key, Authorization: `Bearer ${key}`, 'content-type': type[0], 'x-upsert': 'true' }, body: b })
-      return up.ok ? `${url}/storage/v1/object/public/${path}` : ''
-    } catch { return '' }
+      if (!up.ok) return note(`put_${up.status}`)
+      note('kept'); return `${url}/storage/v1/object/public/${path}`
+    } catch { return note('error') }
   }))
   return got.filter(Boolean)
 }

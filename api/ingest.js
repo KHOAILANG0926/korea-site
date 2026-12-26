@@ -170,6 +170,7 @@ export default async function handler(req, res) {
   }
   // 위치 확인 → 공개 판정: 회사·연락처(이미 필수)·급여를 읽었고 주소가 건물·번지 수준 좌표로 확인된 글만 공개(커뮤니티 일자리는 아래 기준), 나머지는 숨김으로 두고 이유를 남긴다(대략 위치로 대신하지 않음).
   let published = 0, searched = 0, reused = 0, kakao = 0, google = 0
+  const tally = {} // 중고 사진을 옮긴 수·못 옮긴 이유별 건수
   const reasons = {} // 숨김 이유별 건수(단계 수집 검증 — 위치 못 찾음·지도 검색 장애·급여 없음 등을 실행 요약에서 가른다)
   for (const r of fresh) {
     const why = []
@@ -182,7 +183,7 @@ export default async function handler(req, res) {
       if (!r.city) why.push('no_address')
       if (!r.attrs.apply.channels.some((c) => c === 'phone' || c === 'facebook')) why.push('no_phone')
     } else if (r.kind === 'used') { // 개인 중고 물건: 사진(우리 보관함으로 옮긴 것)이나 값이 있어야 공개. 위치는 찾지 않고 적힌 지역만 보인다
-      const shots = await storePhotos(photos.get(r.attrs.source_key) ?? [], { url, key, owner, name: r.attrs.source_key })
+      const shots = await storePhotos(photos.get(r.attrs.source_key) ?? [], { url, key, owner, name: r.attrs.source_key, tally })
       if (shots.length) { r.image_url = shots[0]; r.attrs.images = shots }
       if (!shots.length && !r.price) why.push('no_photo_price')
     } else {
@@ -215,5 +216,5 @@ export default async function handler(req, res) {
     if (!ins?.ok) return res.status(502).json({ error: 'insert_failed' })
     inserted = fresh.length
   }
-  return res.status(200).json({ received: items.length, inserted, published, hidden: inserted - published, renewed, refreshed, reopened, pending: [...new Set(pending)], closed: closedNow, changed, skipped, hidden_reasons: reasons, located: { searched, reused, kakao, google, ...(Object.keys(upstream).length ? { upstream } : {}) } })
+  return res.status(200).json({ received: items.length, inserted, published, hidden: inserted - published, renewed, refreshed, reopened, pending: [...new Set(pending)], closed: closedNow, changed, skipped, hidden_reasons: reasons, photos: tally, located: { searched, reused, kakao, google, ...(Object.keys(upstream).length ? { upstream } : {}) } })
 }
