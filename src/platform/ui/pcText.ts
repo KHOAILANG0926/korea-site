@@ -73,6 +73,19 @@ const ko = {
   hospAsk: '아픈데 한국말이 어려우세요?',
   hospTitle: '내 말이 통하는 병원을 찾아보세요',
   shoppingS: '한국 쇼핑',
+  // 광장 그림 말풍선
+  say1: '안녕하세요!',
+  say2: '반가워요',
+  say3: '밥 먹었어요?',
+  say4: '아직요, 같이 가요!',
+  say5: '오랜만이에요',
+  say6: '잘 지냈어요?',
+  say7: '어디 가요?',
+  say8: '커피 마시러요',
+  say9: '일 끝났어요?',
+  say10: '방금 끝났어요!',
+  say11: '날씨 좋다',
+  say12: '산책해요!',
 }
 export type PcKey = keyof typeof ko
 const vi: Record<PcKey, string> = {
@@ -148,6 +161,19 @@ const vi: Record<PcKey, string> = {
   hospAsk: 'Bị ốm mà không biết tiếng Hàn?',
   hospTitle: 'Tìm bệnh viện nói được tiếng Việt',
   shoppingS: 'Mua hàng',
+  // 광장 그림 말풍선
+  say1: 'Xin chào!',
+  say2: 'Rất vui được gặp',
+  say3: 'Ăn cơm chưa?',
+  say4: 'Chưa, đi ăn nhé!',
+  say5: 'Lâu rồi không gặp',
+  say6: 'Bạn khỏe không?',
+  say7: 'Bạn đi đâu đấy?',
+  say8: 'Đi cà phê đây',
+  say9: 'Tan làm chưa?',
+  say10: 'Vừa tan xong!',
+  say11: 'Trời đẹp quá',
+  say12: 'Đi dạo thôi!',
 }
 const en: Record<PcKey, string> = {
   qna: 'Q&A',
@@ -222,6 +248,19 @@ const en: Record<PcKey, string> = {
   hospAsk: 'Sick, but no Korean?',
   hospTitle: 'Find a hospital that speaks your language',
   shoppingS: 'K-Shopping',
+  // 광장 그림 말풍선
+  say1: 'Hi there!',
+  say2: 'Nice to meet you',
+  say3: 'Had lunch yet?',
+  say4: "Not yet, let's go!",
+  say5: 'Long time no see',
+  say6: 'How are you?',
+  say7: 'Where to?',
+  say8: 'Getting coffee',
+  say9: 'Off work?',
+  say10: 'Just finished!',
+  say11: 'Lovely day',
+  say12: "Let's take a walk!",
 }
 const ALL: Record<Lang, Record<PcKey, string>> = { ko, vi, en }
 export const pcText = (lang: Lang) => (k: PcKey, n?: number) => ALL[lang][k].replace('{n}', String(n ?? ''))
