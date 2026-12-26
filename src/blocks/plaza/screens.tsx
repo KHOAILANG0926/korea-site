@@ -7,14 +7,15 @@ import { useI18n } from '../../platform/i18n'
 import { DESIGN } from '../../platform/theme/designAssets'
 import Gate from '../../platform/ui/Gate'
 import { errorKey } from '../../platform/ui/errorText'
+import { useSave } from '../../platform/ui/useSave'
 
 function CharacterForm() {
-  const { t } = useI18n(); const repo = useRepo(); const { me } = useSession()
+  const { t } = useI18n(); const repo = useRepo(); const { me } = useSession(); const saving = useSave()
   const mine = useAsync((r) => r.myCharacter(), [], { needsLogin: true }).data
   const [f, setF] = useState<{ name: string; age: number; gender: Gender; city: string } | null>(null)
   const v = f ?? { name: mine?.name ?? '', age: mine?.age ?? 20, gender: (mine?.gender ?? 'other') as Gender, city: mine?.city ?? '' }
   return (
-    <form className="card" onSubmit={(e) => { e.preventDefault(); void repo.saveCharacter(v).then(() => setF(null)) }}>
+    <form className="card" onChange={saving.clear} onSubmit={(e) => { e.preventDefault(); void saving.save(() => repo.saveCharacter(v)) }}>
       <h3>{mine ? t('plaza.character') : t('plaza.makeChar')}</h3>
       <button type="button" className="link" onClick={() => me && setF({ ...v, name: me.nickname })}>{t('plaza.useSignup')}</button>
       <label>{t('plaza.charName')}<input data-testid="char-name" value={v.name} onChange={(e) => setF({ ...v, name: e.target.value })} /></label>
@@ -22,7 +23,7 @@ function CharacterForm() {
       <label>{t('plaza.charGender')}<select value={v.gender} onChange={(e) => setF({ ...v, gender: e.target.value as Gender })}>
         {(['male', 'female', 'other'] as const).map((g) => <option key={g} value={g}>{t(`gender.${g}` as const)}</option>)}</select></label>
       <label>{t('plaza.charCity')}<input value={v.city} onChange={(e) => setF({ ...v, city: e.target.value })} /></label>
-      <button data-testid="char-save">{t('common.save')}</button>
+      <button data-testid="char-save" disabled={saving.busy}>{t('common.save')}</button>{saving.note('char-saved')}
     </form>
   )
 }
