@@ -32,7 +32,7 @@ describe('api/close-old-jobs — 오래된 모임 글 일자리 자동 마감', 
   })
   it('대상은 수집 등록자의 모임 일자리 중 마감일·상시가 없는 글뿐(고용24·직접 등록·마감일 적힌 글 제외) — 고칠 때도 같은 조건과 읽은 시각을 확인', async () => {
     fake([row('old', 20)]); await run()
-    for (const c of ['kind=eq.job', 'attrs->>source_type=eq.community']) expect(asked).toContain(c)
+    for (const c of ['kind=in.(job,used)', 'attrs->>source_type=eq.community']) expect(asked).toContain(c)
     for (const c of ['owner_id=eq.owner-1', 'expires_at=is.null', 'always_open=is.false']) { expect(asked).toContain(c); expect(patched[0].url).toContain(c) }
     expect(patched[0].url).toContain('updated_at=eq.u-old')
   })
