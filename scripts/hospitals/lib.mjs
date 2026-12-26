@@ -14,6 +14,13 @@ export function parseCsv(text) {
   const head = rows.shift().map((h) => h.replace(/^\uFEFF/, '').trim())
   return rows.filter((r) => r.length > 1).map((r) => Object.assign(Object.fromEntries(head.map((h, i) => [h, (r[i] ?? '').trim()])), { _0: (r[0] ?? '').trim() }))
 }
+const AREA = { 서울: '02', 경기: '031', 인천: '032', 강원: '033', 충남: '041', 대전: '042', 충북: '043', 세종: '044', 부산: '051', 울산: '052', 대구: '053', 경북: '054', 경남: '055', 전남: '061', 광주: '062', 전북: '063', 제주: '064' }
+/** 보이는 전화: 지역 번호 없이 적힌 번호(455-7175)는 그 시도 번호를 붙이고, 번호가 아닌 값은 비운다. */
+export function showTel(t, sido) {
+  const d = String(t ?? '').replace(/\D/g, '')
+  if (/^0\d{8,11}$/.test(d) || /^1[5-9]\d{6}$/.test(d)) return t
+  return /^[2-9]\d{6,7}$/.test(d) && AREA[sido] ? `${AREA[sido]}-${t.trim()}` : ''
+}
 /** 보이는 이름: 앞에 붙은 법인·재단 이름과 괄호 표기를 뗀다('의료법인 플러스의료재단 단원병원' → '단원병원'). 떼고 나서 병원 이름 꼴이 아니면 그대로. */
 export function showName(s) {
   const t = s.replace(/^\(?(?:의|재|학|사|복)\)\s*/, '').replace(/^(?:\(?(?:의료|재단|학교|사단|사회복지)법인\)?)\s*/, '').replace(/^[가-힣A-Za-z]*?(?:의료재단|복지재단|선교재단|유지재단|학원)\s*(?=[가-힣A-Za-z]{2,}(?:병원|의원|의료원|센터))/, '').trim()

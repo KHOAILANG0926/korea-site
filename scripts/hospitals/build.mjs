@@ -3,7 +3,7 @@
 // 2) 15051059.zip을 풀어 1·4·5번 CSV를 hira1.csv·hira4.csv·hira5.csv로 둔다  3) node scripts/hospitals/build.mjs <폴더> <기준 '2026.9'>
 // 표시 근거: langs = 기관·구청 자료에 '언어'로 적힌 것만 / nations = 외국인환자 유치 등록 자료의 '대상 국가'(통역이 있다는 뜻이 아님) / reg = 유치 등록기관 목록에 있음.
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { addressHas, dayHours, decode, khidiLang, langsIn, nameKey, parseCsv, phones, roadKey, showName } from './lib.mjs'
+import { addressHas, dayHours, decode, khidiLang, langsIn, nameKey, parseCsv, phones, roadKey, showName, showTel } from './lib.mjs'
 import { LINK } from './links.mjs'
 const [, , dir, asOf = ''] = process.argv; const OUT = 'public/data/hospitals'
 const rd = (f) => parseCsv(decode(readFileSync(`${dir}/${f}.csv`)))
@@ -72,7 +72,7 @@ const LANGS = ['vi', 'zh', 'en', 'th', 'mn', 'ru', 'ja', 'ar']; const sortL = (s
 rmSync(OUT, { recursive: true, force: true }); mkdirSync(OUT, { recursive: true })
 const pack = (rows) => { const gus = ['']; const hours = [0]; const hi = new Map(); const at = (a, v) => { let i = a.indexOf(v); if (i < 0) i = a.push(v) - 1; return i }
   const out = rows.map((h) => { let t = 0; if (h.hours) { const j = JSON.stringify(h.hours); t = hi.get(j) ?? 0; if (!t) { t = hours.push(h.hours) - 1; hi.set(j, t) } }
-    const row = [showName(h.name), h.en, h.k, at(gus, `${h.s}|${h.gu}`), h.addr, h.tel, h.lat && +h.lat.toFixed(5), h.lng && +h.lng.toFixed(5), deptsOf(h), t, h.er, sortL(h.langs), sortL(h.nations), h.reg ? 1 : 0]; return row })
+    const row = [showName(h.name), h.en, h.k, at(gus, `${h.s}|${h.gu}`), h.addr, showTel(h.tel, h.s), h.lat && +h.lat.toFixed(5), h.lng && +h.lng.toFixed(5), deptsOf(h), t, h.er, sortL(h.langs), sortL(h.nations), h.reg ? 1 : 0]; return row })
   return `{"gus":${JSON.stringify(gus)},"hours":[\n${hours.map((x) => JSON.stringify(x)).join(',\n')}\n],"rows":[\n${out.map((x) => JSON.stringify(x)).join(',\n')}\n]}\n` }
 // 병원 한 곳이 한 줄, 파일 하나는 60KB 아래 — PR에서 내용을 읽을 수 있고(승인 판정기는 내용을 못 받으면 멈춘다) 갱신 때 바뀐 줄만 보인다. 돌려주는 값 = 조각 수
 const write = (name, rows) => { let n = 0; for (let i = 0; i < rows.length;) { let k = Math.min(400, rows.length - i); let s = pack(rows.slice(i, i + k)); while (Buffer.byteLength(s) > 60000) { k = Math.floor(k * 0.85); s = pack(rows.slice(i, i + k)) } writeFileSync(`${OUT}/${name}-${n++}.json`, s); i += k } return n }
