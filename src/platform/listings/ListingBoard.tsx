@@ -76,18 +76,18 @@ export default function ListingBoard({ kinds, basePath, titleKey, variant }: { k
   }, [visit]) // eslint-disable-line react-hooks/exhaustive-deps
   const parts = variant === 'job' ? shown.filter(isPartTime) : []
   const list = pc ? pickJobs(shown, picks, viewer) : variant === 'job' && part ? parts : shown
-  const tx = useJobTitles(list) // 일자리 제목을 화면 언어로
+  const tx = useJobTitles(list) // 글 제목을 화면 언어로
   const nearby = () => { if (here) { setHere(null); return } requestPosition(navigator.geolocation, (c) => { setMsg(''); setHere(c) }, () => setMsg(t('geo.denied'))) }
   const job = variant === 'job'; const tt = t as (k: string, v?: Record<string, string | number>) => string
   // 종류 칸(보증금·물건 상태 등) 짧게: 이름표의 괄호 설명은 빼고 '보증금 500만원'처럼
   // 종류 칸 짧게: 고르는 칸은 값만(원룸), 숫자 칸은 이름표 괄호의 단위를 붙여(관리비 5만원), 글 칸은 값만. 가격 줄에 이미 나온 칸(거래·보증금·월세)은 뺀다
   const PRICED = ['deal', 'deposit', 'rent']
   const facts = (l: Listing) => (kindOf(l.kind)?.fields ?? []).filter((f) => l.attrs[f.key] && !(hasRoomPrice(l) && PRICED.includes(f.key))).map((f) => { const label = t(f.labelKey as TextKey); const unit = /\(([^)]*)\)/.exec(label)?.[1] ?? ''; const v = String(l.attrs[f.key])
-    return f.type === 'select' ? optLabel(f, v) : f.type === 'number' ? `${f.key === 'size' ? '' : `${label.replace(/\s*\(.*\)/, '')} `}${v}${/^[㎡만]/.test(unit) ? unit : ` ${unit}`}`.trim() : v })
+    return f.type === 'select' ? optLabel(f, v) : f.type === 'number' ? `${f.key === 'size' ? '' : `${label.replace(/\s*\(.*\)/, '')} `}${v}${/^[㎡만]/.test(unit) ? unit : ` ${unit}`}`.trim() : tx(v) })
   const dealName = (k: string) => t(`living.deal.${k}` as TextKey)
   // 생활 카드의 가격 한 줄과 동 환산(폰·PC 같이 씀)
   const priceOf = (l: Listing) => { const priced = l.kind === 'room' && hasRoomPrice(l); const vnd = priced ? roomVnd(l, rates, language) : null; return { price: priced ? roomPriceText(l, dealName) : l.price, vnd: vnd ? [vnd.deposit, vnd.rent].filter(Boolean).join(' · ') : '' } }
-  const mapEl = <React.Suspense fallback={<div className="lb-map" />}><ListingMap items={list.map((l) => ({ ...l, title: job ? tx(l.title) : `${roomPriceText(l, dealName)} ${l.title}`.trim(), near: !!l.attrs.near }))} focus={area1 || city} onPick={(id) => nav(`/${basePath}/${id}`)} /></React.Suspense>
+  const mapEl = <React.Suspense fallback={<div className="lb-map" />}><ListingMap items={list.map((l) => ({ ...l, title: job ? tx(l.title) : `${roomPriceText(l, dealName)} ${tx(l.title)}`.trim(), near: !!l.attrs.near }))} focus={area1 || city} onPick={(id) => nav(`/${basePath}/${id}`)} /></React.Suspense>
   const map = (cls = '') => (cls ? <div className={cls}>{mapEl}</div> : mapEl)
   const status = <>
     {msg && <p className="muted">{msg}</p>}
@@ -102,7 +102,7 @@ export default function ListingBoard({ kinds, basePath, titleKey, variant }: { k
   if (pc) return <React.Suspense fallback={<p className="muted">{t('common.loading')}</p>}><JobBoardPc title={t(titleKey)} rows={list} base={shown} picks={picks} setPicks={setPicks} viewer={viewer} q={q} setQ={setQ} city={city} setCity={setCity} cities={cities}
     near={!!here} onNear={'geolocation' in navigator ? nearby : undefined} rates={rates} titleOf={tx} isFav={fav.has} onFav={onFav} map={mapEl} legend={legend} extra={attrChips.length > 0 && <div className="chips">{attrChips}</div>} status={status} foot={foot} /></React.Suspense>
   if (isPc) return <React.Suspense fallback={<p className="muted">{t('common.loading')}</p>}><LivingBoardPc kind={kind} title={t(titleKey)} newTo={newTo} rows={list} q={q} setQ={setQ} city={city} setCity={setCity} cities={cities} extra={attrChips}
-    areas={areas} total={inRegion.length} area={area1} setArea={setArea} near={!!here} onNear={'geolocation' in navigator ? nearby : undefined} priceOf={priceOf} factsOf={facts} kindName={kindName} isFav={fav.has} onFav={onFav} map={mapEl} status={status} foot={foot} /></React.Suspense>
+    areas={areas} total={inRegion.length} area={area1} setArea={setArea} near={!!here} onNear={'geolocation' in navigator ? nearby : undefined} priceOf={priceOf} factsOf={facts} titleOf={tx} kindName={kindName} isFav={fav.has} onFav={onFav} map={mapEl} status={status} foot={foot} /></React.Suspense>
   // 일자리·생활이 같은 모양을 쓴다. 다른 것: 탭(전체·알바 / 종류), 지도(일자리만), 카드 줄 내용
   return (
     <section className={`jb${job ? '' : ' jb--photo'}${room ? ' jb--room' : ''}`}>
@@ -144,7 +144,7 @@ export default function ListingBoard({ kinds, basePath, titleKey, variant }: { k
             <div className="jb-pimg">{imageOf(l) ? <img src={imageOf(l)!} alt="" loading="lazy" /> : <span>{t('living.noPhoto' as TextKey)}</span>}</div>
             {price && <b className="jb-price" data-testid="listing-price">{price}</b>}
             {vndText && <small className="jb-vnd" data-testid="listing-vnd">≈ {vndText}</small>}
-            <span className="jb-ptitle">{l.title}</span>
+            <span className="jb-ptitle">{tx(l.title)}</span>
             {facts(l).length > 0 && <span className="jb-pfacts" data-testid="listing-cond">{facts(l).join(' · ')}</span>}
             <small className="jb-pwhere">{[kinds.length > 1 && !kind ? kindName(l.kind) : '', where, ago(l.createdAt, language)].filter(Boolean).join(' · ')}</small>
           </Link>

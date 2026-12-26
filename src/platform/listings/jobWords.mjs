@@ -105,3 +105,17 @@ export const KIND_NAMES = {
 }
 const pick = (lang) => (lang === 'vi' ? 0 : lang === 'en' ? 1 : -1)
 export const kindName = (kind, lang) => { const i = pick(lang); return i < 0 ? kind : KIND_NAMES[kind]?.[i ] ?? kind }
+
+/** 이 글을 화면 언어로 번역해야 하는지(목록 제목·상세 자동 번역·서버가 같이 씀). 한국어 화면: 한글보다 다른 글자가 많은 글. 그 밖의 화면: 한글이 있는 글, 영어 화면은 베트남어 글도. */
+const VI_LETTER = /[ăâđêôơư\u1ea0-\u1ef9]|[àáãèéìíòóõùúýĩũ]/i
+export function needsTranslation(text, lang) {
+  const s = String(text ?? '').normalize('NFC').replace(/https?:\/\/\S+/g, ' '); const ko = (s.match(/[가-힣]/g) ?? []).length
+  if (lang === 'ko') return (s.match(/[A-Za-z\u00C0-\u1EF9]/g) ?? []).length > Math.max(ko, 1) && (ko === 0 || VI_LETTER.test(s))
+  return ko > 0 || (lang === 'en' && VI_LETTER.test(s))
+}
+
+/** 목록에 보이는 글 가운데 번역할 수 있는 것: 제목, 생활 글의 사람이 적은 칸(물건 상태·가게 분류). */
+export function cardWords(row) {
+  const a = row.kind && row.kind !== 'job' ? row.attrs ?? {} : {}
+  return [row.title, a.condition, a.category].map((s) => (typeof s === 'string' ? s.trim() : '')).filter(Boolean)
+}
