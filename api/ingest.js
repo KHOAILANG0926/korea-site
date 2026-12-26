@@ -147,7 +147,7 @@ export default async function handler(req, res) {
   // 이미 등록된 커뮤니티 일자리를 정해진 칸으로 다시 보내면(다시 읽음·다시 올린 글) 그 글의 내용·칸·위치를 새 글로 맞춘다. 칸은 그 원문에서 나온 값이라 원문도 함께 바꾼다.
   // 숨김·숨긴 이유·신뢰도·처음 수집 시각은 그대로. 관리자가 휴지통에 넣었거나 제목·급여·주소를 고친 글, 읽은 뒤 바뀐 글(updated_at)은 건드리지 않는다.
   let refreshed = 0, reopened = 0
-  const REREAD = ['facts', 'employ', 'near', 'found_address', 'company', 'eligibility', 'period_text'] // 새 글에 없으면 지우는 칸
+  const REREAD = ['facts', 'employ', 'near', 'found_address', 'company', 'eligibility', 'period_text', 'fb'] // 새 글에 없으면 지우는 칸
   for (const r of rows.filter((x) => x.attrs.facts && haveKey.has(x.attrs.source_key))) {
     const q = await fetch(`${url}/rest/v1/listings?select=id,lat,title,price,address,attrs,updated_at&attrs-%3E%3Esource_key=eq.${r.attrs.source_key}&owner_id=eq.${encodeURIComponent(owner)}&limit=1`, { headers: H }).catch(() => null)
     const x = q?.ok ? (await q.json().catch(() => []))?.[0] : null
@@ -172,13 +172,13 @@ export default async function handler(req, res) {
   for (const r of fresh) {
     const why = []
     const src = sourceDef(r.attrs.source)
-    // 커뮤니티 일자리(Facebook 베트남인 그룹, 대표 2026-12-23): 하는 일 + 지역 + 전화번호가 있으면 공개. 회사·급여는 없으면 비워 두고(지어내지 않음),
+    // 커뮤니티 일자리(Facebook 베트남인 그룹, 대표 2026-12-23): 하는 일 + 지역 + 전화번호(없으면 글쓴이 Facebook, 2026-12-26)가 있으면 공개. 회사·급여는 없으면 비워 두고(지어내지 않음),
     // 위치는 placeJob(번지·가게 이름은 정확한 핀, 역 이름만 있으면 '역 근처' 표시)으로 찾으며 못 찾으면 핀 없이 공개한다. 공공 기관 공고 기준은 그대로.
     const community = src?.type === 'community' && r.kind === 'job'
     if (community) {
       if (!r.attrs.extracted.job) why.push('no_job')
       if (!r.city) why.push('no_address')
-      if (!r.attrs.apply.channels.includes('phone')) why.push('no_phone')
+      if (!r.attrs.apply.channels.some((c) => c === 'phone' || c === 'facebook')) why.push('no_phone')
     } else {
       if (!r.attrs.extracted.company) why.push('no_company')
       if (!r.price) why.push('no_price')

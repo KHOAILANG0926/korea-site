@@ -12,7 +12,7 @@ import { krText } from './krTerms'
 import { placeText } from './placeName'
 import { companyOf, descBlocks, descRest, jobCategory, jobFacts, mobileOf, phoneOf, isPartTime, smsLink, translatedFacts, workTime } from './jobInfo'
 import ContactButtons from './ContactButtons'
-import { contactsOf } from './contacts'
+import { contactsOf, facebookOf } from './contacts'
 import { useI18n } from '../i18n'
 import { errorKey } from '../ui/errorText'
 import { WageText, useRates, samePay } from './WageText'
@@ -58,7 +58,7 @@ export default function ListingDetail({ basePath, variant }: { basePath: string;
     // 근무조건 → 모집조건 → 근무지역(지도·내 위치 길찾기) → 상세요강(표·소제목·목록) / PC 오른쪽 연락 상자, 폰 아래 고정 버튼.
     // 값이 없는 줄은 빼고 지어내지 않는다(요약 칸은 '—').
     const f0 = jobFacts(x.desc); const f = showTr && tr ? { ...f0, ...translatedFacts(x.desc, tr.desc) } : f0 // 번역을 보는 중이면 표의 값도 번역(줄이 맞을 때만, 아니면 원문)
-    const cat = jobCategory(x); const company = companyOf(x) || f0['회사명'] || ''; const phone = phoneOf(x); const mobile = mobileOf(phone); const { zalo, kakao } = contactsOf(x, mobile)
+    const cat = jobCategory(x); const company = companyOf(x) || f0['회사명'] || ''; const phone = phoneOf(x); const mobile = mobileOf(phone); const { zalo, kakao } = contactsOf(x, mobile); const facebook = phone ? '' : facebookOf(x)
     const kr = (v: string) => krText(v, language) // 공고에 늘 같은 글자로 나오는 말은 화면 언어로
     const row = (label: string, v: React.ReactNode, testid = 'detail-attr') => (v === '' || v == null ? null : <div className="jd-row" data-testid={testid} key={label}><dt>{label}</dt><dd>{typeof v === 'string' ? kr(v) : v}</dd></div>)
     const pt = validCoord(x.lat, x.lng) ? { lat: x.lat as number, lng: x.lng as number } : null
@@ -160,7 +160,7 @@ export default function ListingDetail({ basePath, variant }: { basePath: string;
             {company && <b className="jd-aside-co">{company}</b>}
             {/* 수집 공고는 운영자 계정으로 등록되므로 등록자 이름을 보이지 않는다(대표 2026-12-20) */}
             {owner.data?.nickname && !collected && <small className="muted">{owner.data.nickname}</small>}
-            {mine && !collected ? <div className="jd-actions">{contact}</div> : <ContactButtons zalo={zalo} kakao={kakao} other={!collected ? 'chat' : mobile ? 'sms' : phone ? 'call' : ''}>{contact}</ContactButtons>}
+            {mine && !collected ? <div className="jd-actions">{contact}</div> : <ContactButtons zalo={zalo} kakao={kakao} facebook={facebook} other={!collected ? 'chat' : mobile ? 'sms' : phone ? 'call' : facebook ? 'fb' : ''}>{contact}</ContactButtons>}
           </aside>
         </div>
       </section>

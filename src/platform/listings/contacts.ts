@@ -50,14 +50,19 @@ export function contactsOf(l: Pick<Listing, 'attrs' | 'desc'>, mobile = ''): { z
   return { zalo: zaloLink(at('zalo')) ?? zaloIn(l.desc, mobile), kakao: kakaoLink(at('kakao')) ?? kakaoIn(l.desc, mobile) }
 }
 
+/** 번호 없이 올라온 Facebook 일자리의 글쓴이 화면(거기서 메시지를 보냄, 대표 2026-12-26). 글 주소가 아니라 사람 연락처다. 없으면 ''. */
+export function facebookOf(l: Pick<Listing, 'attrs'>): string {
+  const id = l.attrs.fb; return typeof id === 'string' && /^\d{5,20}$/.test(id) ? `https://www.facebook.com/profile.php?id=${id}` : ''
+}
+
 registerMessages({
   ko: { 'ct.zaloField': 'Zalo 번호(선택)', 'ct.kakaoField': '카톡(선택)', 'ct.note': '적으면 모든 사람에게 보입니다. 안 적어도 사이트 안 채팅으로 연락받습니다.', 'ct.zaloBad': 'Zalo 번호를 확인해 주세요. 예: 010-1234-5678, 0912 345 678', 'ct.kakaoBad': '카톡 ID 또는 오픈채팅 주소를 확인해 주세요.',
     'ct.zalo': 'Zalo 보내기', 'ct.kakao': '카톡 보내기', 'ct.kakaoCopy': '카톡 ID 복사', 'ct.none': '없음', 'ct.zaloCopied': 'Zalo 번호 {n}을 복사했습니다. Zalo가 열리지 않으면 친구 찾기에 붙여 넣으세요.', 'ct.kakaoCopied': '{id}를 복사했습니다. 카카오톡 친구 추가에서 붙여 넣으세요.',
-    'ct.no': '이 글에는 {app}이 적혀 있지 않습니다.', 'ct.useChat': '사이트 안 대화하기로 연락하세요.', 'ct.useSms': '전화나 문자로 연락하세요.', 'ct.useCall': '전화로 연락하세요.', 'ct.useOther': '다른 버튼으로 연락하세요.' },
+    'ct.no': '이 글에는 {app}이 적혀 있지 않습니다.', 'ct.useChat': '사이트 안 대화하기로 연락하세요.', 'ct.useSms': '전화나 문자로 연락하세요.', 'ct.useCall': '전화로 연락하세요.', 'ct.useOther': '다른 버튼으로 연락하세요.', 'ct.fb': 'Facebook 메시지로 연락', 'ct.useFb': 'Facebook 메시지로 연락하세요.', 'ct.fbNote': '이 글에는 전화번호가 없습니다. 올린 사람의 Facebook이 열리면 메시지를 보내세요.' },
   vi: { 'ct.zaloField': 'Zalo (nếu có)', 'ct.kakaoField': 'KakaoTalk (nếu có)', 'ct.note': 'Mọi người đều thấy số và ID này. Không ghi vẫn nhận được tin nhắn trên trang.', 'ct.zaloBad': 'Hãy kiểm tra lại số Zalo. Ví dụ: 010-1234-5678, 0912 345 678', 'ct.kakaoBad': 'Hãy kiểm tra lại ID hoặc link KakaoTalk.',
     'ct.zalo': 'Nhắn Zalo', 'ct.kakao': 'Nhắn KakaoTalk', 'ct.kakaoCopy': 'Sao chép ID Kakao', 'ct.none': 'chưa có', 'ct.zaloCopied': 'Đã sao chép số Zalo {n}. Nếu Zalo không mở, hãy dán vào ô tìm bạn.', 'ct.kakaoCopied': 'Đã sao chép {id}. Dán vào mục thêm bạn trong KakaoTalk.',
-    'ct.no': 'Tin này chưa ghi {app}.', 'ct.useChat': 'Hãy nhắn qua trò chuyện trên trang.', 'ct.useSms': 'Hãy gọi điện hoặc nhắn SMS.', 'ct.useCall': 'Hãy gọi điện.', 'ct.useOther': 'Hãy liên hệ bằng nút khác.' },
+    'ct.no': 'Tin này chưa ghi {app}.', 'ct.useChat': 'Hãy nhắn qua trò chuyện trên trang.', 'ct.useSms': 'Hãy gọi điện hoặc nhắn SMS.', 'ct.useCall': 'Hãy gọi điện.', 'ct.useOther': 'Hãy liên hệ bằng nút khác.', 'ct.fb': 'Nhắn qua Facebook', 'ct.useFb': 'Hãy nhắn qua Facebook.', 'ct.fbNote': 'Tin này không ghi số điện thoại. Trang Facebook của người đăng sẽ mở ra, hãy bấm Nhắn tin.' },
   en: { 'ct.zaloField': 'Zalo (optional)', 'ct.kakaoField': 'KakaoTalk (optional)', 'ct.note': 'Everyone can see these. Without them people can still chat with you here.', 'ct.zaloBad': 'Please check the Zalo number. Example: 010-1234-5678, 0912 345 678', 'ct.kakaoBad': 'Please check the KakaoTalk ID or link.',
     'ct.zalo': 'Zalo', 'ct.kakao': 'KakaoTalk', 'ct.kakaoCopy': 'Copy Kakao ID', 'ct.none': 'none', 'ct.zaloCopied': 'Copied Zalo number {n}. If Zalo does not open, paste it in friend search.', 'ct.kakaoCopied': 'Copied {id}. Paste it in KakaoTalk add friend.',
-    'ct.no': 'This post has no {app}.', 'ct.useChat': 'Please use the chat on this site.', 'ct.useSms': 'Please call or text.', 'ct.useCall': 'Please call.', 'ct.useOther': 'Please use another button.' },
+    'ct.no': 'This post has no {app}.', 'ct.useChat': 'Please use the chat on this site.', 'ct.useSms': 'Please call or text.', 'ct.useCall': 'Please call.', 'ct.useOther': 'Please use another button.', 'ct.fb': 'Message on Facebook', 'ct.useFb': 'Please message on Facebook.', 'ct.fbNote': 'This post has no phone number. The poster\'s Facebook page will open; tap Message there.' },
 })

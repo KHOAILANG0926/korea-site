@@ -31,7 +31,8 @@ Facebook 읽기는 한국용 로그인이 있는 서버(jobi-app 실행기)에�
 ## 수집원·원문·지원 방식 (2026-12-14, 작업 그룹 #120)
 - 수집원 목록 `api/_lib/sources.js` 한 곳: 출처 이름 → 이름표·종류(official 공공 기관 / community 커뮤니티)·지원 방식. 지금 목록 = work24(고용24, official)·facebook(community). 새 출처는 여기 한 줄 더하는 PR로만 늘린다. 목록에 없는 출처의 글은 버리지 않고 숨김+`unknown_source`.
 - 원문: `description`(수집 당시 원문)·`attrs.raw_hash`(원문 지문). 같은 글이 다시 오면 지문을 비교해 바뀐 건수만 결과에 알린다(`changed`, 자동으로 덮어쓰지 않음).
-- 지원 방식 `attrs.apply = { method: 'contact', channels: [phone·email·kakao·zalo] }` — 공고에 적힌 연락처로 직접. 수집 글은 우리 간편 지원 대상이 아니다(DB external_listing). 링크는 만들지 않는다.
+- 지원 방식 `attrs.apply = { method: 'contact', channels: [phone·email·kakao·zalo·facebook] }` — 공고에 적힌 연락처로 직접. 수집 글은 우리 간편 지원 대상이 아니다(DB external_listing). 링크는 만들지 않는다.
+- 번호 없는 Facebook 일자리(대표 2026-12-26): 수집기가 글쓴이 회원 번호(`facebook`, 숫자만)를 보내면 `attrs.fb`에 두고 공개하며, 상세에 'Facebook 메시지로 연락' 버튼으로 그 사람의 화면을 연다. 번호가 있으면 쓰지 않는다. 글(원문) 주소는 여전히 받지도 보이지도 않는다.
 
 ## 중복·마감·허위 방지 (2026-12-14)
 - 중복: 같은 출처+글 번호(source_key), 다른 출처 같은 글(content_key), 묶음 안 중복 — 기존 그대로.
