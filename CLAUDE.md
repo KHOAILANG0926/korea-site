@@ -98,3 +98,16 @@
 - `HANDOFF.md`: 1페이지 최신 상태(현재 상태 / 다음 할 일 3개 / 필수 규칙). 실제 변경이 있을 때마다 덮어쓴다(누적 금지).
 - `WORK_LOG.md`: 실제 변경 작업마다 맨 위에 짧게(요청 / 변경 / 파일 / 검증 / 커밋·배포 / 남은 문제). 최근 10개만.
 - 결정 문서: `docs/decisions/ko/`(Lee 판단용)·`docs/decisions/en/`(AI·개발자용). Lee 승인은 결정 문서에만 둔다(CODEOWNERS). 판단할 것이 없는 승인 절차는 만들지 않는다.
+
+## Viec ↔ Claude Code 협업 규칙 — MANDATORY (대표 2026-12-27)
+- 앞으로 Viec(외부 점검·조율)와 Claude Code(베트남 jobi-app / 한국 korea-site)는 대표님을 거치지 않고 GitHub 이슈 댓글로 직접 협업한다.
+- 역할
+  - Viec: GitHub Actions 실행 로그·실제 화면·지도 핀·수율 점검, 이슈에 결과 공유, 매일 19:00(VN) 대표님 보고
+  - Claude Code: 코드·DB·크롤러 조사 및 수정, Draft PR 생성
+- 고정 소통 창구
+  - 베트남(`jobi-app`): https://github.com/KHOAILANG0926/jobi-app/issues/1925
+  - 한국(`korea-site`): https://github.com/KHOAILANG0926/korea-site/issues/248
+- 진행 규칙
+  - 조사·논의는 이슈 댓글로 직접 주고받기 (`jobi-app`은 `@claude` 멘션 자동 응답 지원)
+  - 코드 수정이 합의되면 `ai-task` 라벨로 Draft PR 진행
+  - 최종 Approve · DB 변경 · 유료 비용 · 계정 가입 · 외부 사이트 신규 편입만 `needs-lee`로 대표님께 보고
