@@ -21,6 +21,8 @@ export function roomVnd(l: L, rates: ExchangeRate[], locale: string): { deposit:
   const rate = rates.find((x) => x.currency === 'KRW'); const f = (man: number) => { const v = toVnd(man * 10000, rate); return v === null ? null : formatMoney(v, 'VND', locale) }
   return { deposit: f(num(l.attrs.deposit)), rent: f(num(l.attrs.rent)) }
 }
+/** 층 칸이 숫자뿐이면 말을 붙인다: '4' → '4층'·'Tầng 4'·'Floor 4'. 직접 적은 글('반지하' 등)은 null(다른 칸처럼 보임) */
+export const floorText = (key: string, v: unknown, lang: string): string | null => { const n = key === 'floor' ? /^\s*(\d{1,2})\s*층?\s*$/.exec(String(v ?? ''))?.[1] : undefined; return !n ? null : lang === 'ko' ? `${n}층` : `${lang === 'vi' ? 'Tầng' : 'Floor'} ${n}` }
 /** 동네 이름: 주소의 시·군(없으면 지역 칸). '경기 안산시 단원구 …' → '안산시', '서울 관악구 …' → '서울 관악구' */
 export function areaOf(l: Pick<Listing, 'address' | 'city'>): string {
   const w = l.address.trim().split(/\s+/)

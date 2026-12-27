@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { areaCounts, areaOf, manText, photosOf, roomPriceText, roomVnd } from './roomInfo'
+import { areaCounts, areaOf, floorText, manText, photosOf, roomPriceText, roomVnd } from './roomInfo'
 
 const deal = (k: string) => (k === 'jeonse' ? '전세' : '월세')
 describe('방 표시 글', () => {
@@ -9,6 +9,10 @@ describe('방 표시 글', () => {
     expect(roomPriceText({ attrs: { deal: 'jeonse', deposit: 4000 }, price: '' }, deal)).toBe('전세 4,000')
     expect(roomPriceText({ attrs: {}, price: '30만' }, deal)).toBe('30만')
     expect(manText(12000)).toBe('1억 2,000')
+  })
+  it('층은 숫자만 적혀도 말로, 직접 적은 글은 그대로', () => {
+    expect(['ko', 'vi', 'en'].map((l) => floorText('floor', '4', l))).toEqual(['4층', 'Tầng 4', 'Floor 4'])
+    expect([floorText('floor', '반지하', 'ko'), floorText('floor', undefined, 'ko'), floorText('size', '4', 'ko')]).toEqual([null, null, null])
   })
   it('동 환산은 환율이 있을 때만', () => {
     expect(roomVnd({ attrs: { deposit: 300, rent: 35 }, price: '' }, [], 'vi')).toEqual({ deposit: null, rent: null })

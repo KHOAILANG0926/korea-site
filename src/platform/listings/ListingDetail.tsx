@@ -21,7 +21,7 @@ import { WageText, useRates, samePay } from './WageText'
 import { WAGE_KEYS } from './wage'
 import { ApplyBox, ExpiryLine } from './Applications'
 import { EligTags } from './EligTags'
-import { hasRoomPrice, photosOf, roomPriceText, roomVnd } from './roomInfo'
+import { floorText, hasRoomPrice, photosOf, roomPriceText, roomVnd } from './roomInfo'
 import { useIsPc } from '../ui/useIsPc'
 import { pcText } from '../ui/pcText'
 import './jobMessages'
@@ -181,7 +181,7 @@ export default function ListingDetail({ basePath, variant }: { basePath: string;
   // 생활(방·중고·상점) 상세: 일자리와 같은 모양(머리 → 기본 정보 → 위치 → 설명, 폰 아래·PC 오른쪽 연락 상자). 적힌 값만 보인다
   const label = (k: string) => t(k).replace(/\s*\(.*\)/, '')
   // 숫자 칸은 이름표 괄호의 단위를 값에 붙인다(보증금(만원) 300 → 보증금 · 300 만원)
-  const valueText = (f: { key: string; labelKey: string; type?: string }) => { const v = fieldText(f.key); const unit = /\(([^)]*)\)/.exec(t(f.labelKey))?.[1] ?? ''; return v && f.type === 'number' && unit ? `${v}${/^[㎡만]/.test(unit) ? '' : ' '}${unit}` : v }
+  const valueText = (f: { key: string; labelKey: string; type?: string }) => { const v = floorText(f.key, x.attrs[f.key], language) ?? fieldText(f.key); const unit = /\(([^)]*)\)/.exec(t(f.labelKey))?.[1] ?? ''; return v && f.type === 'number' && unit ? `${v}${/^[㎡만]/.test(unit) ? '' : ' '}${unit}` : v }
   const priced = x.kind === 'room' && hasRoomPrice(x); const priceText = priced ? roomPriceText(x, (k) => t(`living.deal.${k}`)) : x.price
   const vnd = priced ? roomVnd(x, rates, language) : null; const vndText = vnd && [vnd.deposit, vnd.rent].filter(Boolean).join(' · ')
   const info = [[t('listing.price'), priceText], [t('common.city'), krText(x.city, language)], ...(kind?.fields ?? []).filter((f) => !WAGE_KEYS.includes(f.key)).map((f) => [label(f.labelKey), valueText(f)])].filter(([, v]) => v)
