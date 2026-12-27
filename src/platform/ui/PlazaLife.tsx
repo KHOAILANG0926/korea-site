@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
-import { useI18n } from '../../platform/i18n'
-import { pcText } from '../../platform/ui/pcText'
+import { useI18n } from '../i18n'
+import { pcText } from './pcText'
 import { cover, CROWD, depth, IMG_H, IMG_W, near, nextStep, PEOPLE, SEATED, TALKS, type Person, type Pt } from './plazaLifeLogic'
 
 type P = Person & { x: number; y: number; y0: number; vx: number; vy: number; i: number; dir: 1 | -1; to: Pt | null; stop: boolean; wait: number; busy: number; talk: number; cool: number; face: number; want: number; walk: number; step: number; v: number; ph: number }
@@ -10,7 +10,7 @@ const STRIDE = 5.6
 const load = (src: string) => new Promise<HTMLImageElement>((ok, no) => { const m = new Image(); m.onload = () => ok(m); m.onerror = no; m.src = src })
 
 /** 사람들이 걷고 멈추고 만나면 마주 보고 인사한다. 화면에 보일 때만 돈다. */
-function start(cv: HTMLCanvasElement, says: HTMLElement, empty: HTMLImageElement, sheet: HTMLImageElement, say: (k: (typeof TALKS)[number][number]) => string) {
+function start(cv: HTMLCanvasElement, says: HTMLElement | null, empty: HTMLImageElement, sheet: HTMLImageElement, say: (k: (typeof TALKS)[number][number]) => string) {
   const g = cv.getContext('2d'); if (!g) return () => {}
   const back = document.createElement('canvas'); let W = 0, H = 0, fit = cover(1, 1), raf = 0, last = 0, seen = true, talk = 2, turn = 0
   const lines: { el: HTMLElement; at: () => Pt; from: number; end: number }[] = []; let now = 0
@@ -22,7 +22,7 @@ function start(cv: HTMLCanvasElement, says: HTMLElement, empty: HTMLImageElement
     const b = back.getContext('2d'); if (b) { b.imageSmoothingQuality = 'high'; b.setTransform(r, 0, 0, r, 0, 0); b.drawImage(empty, fit.dx, fit.dy, IMG_W * fit.k, IMG_H * fit.k) }
     if (last) draw()
   }
-  const speak = (at: () => Pt, text: string, from: number) => { const el = document.createElement('span'); el.textContent = text; el.hidden = true; says.appendChild(el); lines.push({ el, at, from: now + from, end: now + from + 2.6 }) }
+  const speak = (at: () => Pt, text: string, from: number) => { if (!says) return; const el = document.createElement('span'); el.textContent = text; el.hidden = true; says.appendChild(el); lines.push({ el, at, from: now + from, end: now + from + 2.6 }) }
   const headOf = (p: P): Pt => [p.x, p.y - (p.at[4] - p.at[5]) * depth(p.y, p.y0)]
   const clear = ([x, y]: Pt) => lines.every((l) => { const [a, b] = l.at(); return Math.abs(a - x) * fit.k > 130 || Math.abs(b - y) * fit.k > 44 })
   const inCard = ([x, y]: Pt) => { const l = x * fit.k + fit.dx, t = y * fit.k + fit.dy; return l > 20 && l < W - 20 && t > 40 && t < H - 40 }
@@ -49,7 +49,7 @@ function start(cv: HTMLCanvasElement, says: HTMLElement, empty: HTMLImageElement
       if (Math.abs(p.vx) > 4) p.want = Math.sign(p.vx) * (p.left ? -1 : 1)
     }
     talk -= dt
-    if (talk <= 0 && lines.length < 3) {
+    if (says && talk <= 0 && lines.length < 3) {
       const [q, a] = TALKS[turn++ % TALKS.length]; const free = ps.filter((p) => p.busy <= 0 && p.cool <= 0 && inCard(headOf(p)) && clear(headOf(p)))
       const pairs = free.flatMap((p, i) => free.slice(i + 1).filter((o) => near([p.x, p.y], [o.x, o.y])).map((o) => [p, o]))
       if (pairs.length && Math.random() < 0.75) {
@@ -118,13 +118,13 @@ function start(cv: HTMLCanvasElement, says: HTMLElement, empty: HTMLImageElement
 }
 
 /** 광장 입구 그림의 움직임. 움직임 줄이기 설정이거나 그림을 못 받으면 뒤에 있는 원본 그림이 그대로 보인다. */
-export default function PlazaLife() {
+export default function PlazaLife({ quiet = false }: { /** 말풍선 없이 걷기만(광장 안 — 진짜 접속자의 말로 보이지 않게) */ quiet?: boolean }) {
   const cv = useRef<HTMLCanvasElement>(null), says = useRef<HTMLSpanElement>(null); const { language } = useI18n()
   useEffect(() => {
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
     let stop = () => {}, off = false
-    Promise.all([load('/photos/home/plaza-empty.webp'), load('/photos/home/plaza-people.webp')]).then(([e, s]) => { if (!off && cv.current && says.current) stop = start(cv.current, says.current, e, s, pcText(language)) }).catch(() => {})
+    Promise.all([load('/photos/home/plaza-empty.webp'), load('/photos/home/plaza-people.webp')]).then(([e, s]) => { if (!off && cv.current) stop = start(cv.current, quiet ? null : says.current, e, s, pcText(language)) }).catch(() => {})
     return () => { off = true; stop() }
-  }, [language])
-  return <><canvas ref={cv} aria-hidden="true" /><span ref={says} className="pc-says" aria-hidden="true" /></>
+  }, [language, quiet])
+  return <><canvas ref={cv} aria-hidden="true" />{!quiet && <span ref={says} className="pc-says" aria-hidden="true" />}</>
 }
