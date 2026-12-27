@@ -10,7 +10,7 @@ const SHA1 = '1'.repeat(40), SHA2 = '2'.repeat(40)
 type Call = { m: string; p: string; b: Record<string, unknown> }
 let srv: Server, port = 0
 const st = { sha: SHA1, comments: [] as { id: number; created_at: string; user: { login: string }; body: string }[], runs: [] as unknown[], group: { number: 41, body: '- [x] 완료', labels: [{ name: 'work-group' }] }, calls: [] as Call[], nextId: 100, files: [] as unknown[], reviews: [] as unknown[], jobs: [] as unknown[], mergeable: null as boolean | null, mergeFail: '', draft: false, author: 'viecganban-bot', prBody: '- 작업 그룹: #41', prLabels: [] as { name: string }[], issue9: null as null | Record<string, unknown>, gql: true, group41: {} as Record<string, unknown> }
-const DOC = [{ filename: 'CLAUDE.md', status: 'modified', patch: '@@ -1 +1 @@\n-a\n+b' }]
+const DOC = [{ filename: '.github/CODEOWNERS', status: 'modified', patch: '@@ -1 +1 @@\n-a\n+b' }]
 const reset = () => { st.sha = SHA1; st.comments = []; st.runs = []; st.group.body = '- [x] 완료'; st.group.labels = [{ name: 'work-group' }]; st.calls = []; st.files = DOC; st.reviews = []; st.jobs = []; st.mergeable = null; st.mergeFail = ''; st.draft = false; st.author = 'viecganban-bot'; st.prBody = '- 작업 그룹: #41'; st.prLabels = []; st.issue9 = null; st.gql = true; st.group41 = {} }
 
 beforeAll(async () => {

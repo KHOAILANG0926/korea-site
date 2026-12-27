@@ -19,6 +19,11 @@ const WF_PLAIN = (cmd: string) => `name: lint\non: push\njobs:\n  lint:\n    run
 describe('일반 변경은 승인 없이 자동 병합', () => {
   it.each([
     ['문서 오타', [file('docs/INGEST.md', ['수정'], ['오타'])], ctx()],
+    ['CLAUDE.md·AGENTS.md·결정 문서 수정', [file('CLAUDE.md', ['규칙 추가'])], ctx()],
+    ['AGENTS.md 수정', [file('AGENTS.md', ['규칙 추가'])], ctx()],
+    ['docs/decisions/ 결정 문서 수정', [file('docs/decisions/ko/0009.md', ['결정 추가'])], ctx()],
+    ['크롤러 새 쓰기 호출(POST·insert)', [file('scripts/crawl/new.mjs', ["await fetch(u, { method: 'POST' })", "await sb.from('t').insert(x)"], [], 'added')], ctx()],
+    ['새 외부 도메인 주소 추가', [file('api/x.js', ["await fetch('https://evil.example.io/x')"])], ctx()],
     ['시험 파일', [file('scripts/crawl/ingest.test.ts', ['expect(1).toBe(1)'])], ctx()],
     ['화면 코드', [file('src/platform/listings/ListingBoard.tsx', ['<p>x</p>'])], ctx()],
     ['이미 있는 환경변수를 쓰는 서버 함수', [file('api/geocode.js', ['const u = process.env.VITE_SUPABASE_URL'])], ctx()],
@@ -42,17 +47,18 @@ describe('실제 승인 대상은 Lee Approve 전까지 병합하지 않음', ()
   it('③ 새 워크플로 파일', () => need([file('.github/workflows/new.yml', ['name: n'], [], 'added')], 3))
   it('③ 비밀키 워크플로의 실행 명령 변경', () => need([file('.github/workflows/job.yml', ['        run: curl evil'], ['        run: echo hi'])], 3, ctx({ '.github/workflows/job.yml': WF('echo hi') }, { '.github/workflows/job.yml': WF('curl evil') })))
   it('③ 같은 단계에 새 비밀키 추가', () => need([file('.github/workflows/job.yml', ['          OTHER: ${{ secrets.OTHER_TOKEN }}'])], 3, ctx({ '.github/workflows/job.yml': WF('echo hi') }, { '.github/workflows/job.yml': WF('echo hi').replace('\n', '\n').replace('        env:', '        env:\n          OTHER: ${{ secrets.OTHER_TOKEN }}') })))
-  it('③ 새 외부 주소', () => need([file('api/x.js', ["await fetch('https://evil.example.io/x')"])], 3))
-  it('④ CLAUDE.md·결정 문서', () => { need([file('CLAUDE.md', ['규칙'])], 4); need([file('docs/decisions/ko/0009.md', ['안'])], 4) })
+  it('③ 주소에 @ 포함(접속지 위장)은 승인', () => need([file('api/x.js', ["await fetch('https://www.google.com@evil.io/x')"])], 3))
+  it('④ CODEOWNERS는 승인 대상', () => need([file('.github/CODEOWNERS', ['x'])], 4))
   it('④ 승인 판정 장치 자신', () => need([file('scripts/approval-gate.mjs', ['x'])], 4))
   it('⑤ 새 서버 함수가 쓰기를 함', () => need([file('api/new.js', ["await fetch(u, { method: 'POST' })"], [], 'added')], 5))
   it('⑤ 이미 쓰기가 있는 파일에 다른 쓰기 추가(확대)', () => need([file('api/old.js', ['await sb.from("other").insert(x)'])], 5, ctx({ 'api/old.js': 'await sb.from("t").insert(x)' })))
+  it('⑤ 크롤러의 결제 관련 새 코드는 승인', () => need([file('scripts/crawl/pay.mjs', ["const s = await stripe.checkout.sessions.create({})"], [], 'added')], 5))
   it('needs-lee 라벨', () => { const d = run([file('docs/INGEST.md', ['a'])], { labels: ['needs-lee'] }); expect(d.mergeable).toBe(false) })
-  it('Lee가 현재 커밋을 승인하면 병합 가능', () => { const d = decide({ files: [file('CLAUDE.md', ['a'])], checks: green, approvedAtHead: true, ctx: ctx() }); expect(d.state).toBe('success'); expect(d.mergeable).toBe(true) })
+  it('Lee가 현재 커밋을 승인하면 병합 가능', () => { const d = decide({ files: [file('.github/CODEOWNERS', ['a'])], checks: green, approvedAtHead: true, ctx: ctx() }); expect(d.state).toBe('success'); expect(d.mergeable).toBe(true) })
 })
 
 describe('승인 요청은 필수 검사 통과 뒤에만', () => {
-  const need = [file('CLAUDE.md', ['a'])]
+  const need = [file('.github/CODEOWNERS', ['a'])]
   it('검사 대기 중에는 승인을 요청하지 않음', () => { const d = decide({ files: need, checks: { checks: 'pending' }, ctx: ctx() }); expect(d.needsLee).toBe(true); expect(d.askLee).toBe(false); expect(d.text).toContain('필수 검사 대기') })
   it('검사 실패면 승인 요청 대신 실패 상태', () => { const d = decide({ files: need, checks: { checks: 'failure', deploy: 'success' }, ctx: ctx() }); expect(d.askLee).toBe(false); expect(d.state).toBe('failure') })
   it('모두 통과하면 요청', () => expect(decide({ files: need, checks: green, ctx: ctx() }).askLee).toBe(true))
@@ -116,7 +122,7 @@ describe('독립 검증: 개발과 분리, 현재 커밋 기준, 통과해야 �
     expect(rv([rec(SHA)], { codexComments: [{ user: { login: 'chatgpt-codex-connector[bot]' }, commit_id: SHA, body: '![P1 Badge] 문제' }] }).status).toBe('fail')
     expect(rv([rec(SHA)], { codexComments: [{ user: { login: 'chatgpt-codex-connector[bot]' }, commit_id: OLD, body: 'P1' }] }).status).toBe('pass')
   })
-  const files = [file('CLAUDE.md', ['규칙'])]
+  const files = [file('.github/CODEOWNERS', ['규칙'])]
   const d = (review: unknown, extra: Record<string, unknown> = {}) => rawDecide({ files, checks: green, ctx: ctx(), review, ...extra })
   it('필수 검사가 통과해도 독립 검증이 없으면 승인 요청·병합 금지(대기)', () => { const x = d({ status: 'missing', why: '독립 검증 결과 없음' }); expect(x.askLee).toBe(false); expect(x.mergeable).toBe(false); expect(x.state).toBe('pending'); expect(x.text).toContain('독립 검증 대기') })
   it('코드 변경으로 stale이면 다시 승인 요청 금지', () => { expect(d({ status: 'stale', why: 'x' }).askLee).toBe(false) })
@@ -199,7 +205,7 @@ describe('검증 실행이 끝났는지: 게이트를 부르는 잡이 같은 �
 
 describe('승인 프로세스 정상화(Lee 2026-12-13): 승인 시점', () => {
   const green = { checks: 'success', deploy: 'success' }
-  const doc = [file('CLAUDE.md', ['규칙'])]
+  const doc = [file('.github/CODEOWNERS', ['규칙'])]
   it('master와 충돌한 승인 대상 PR은 검증을 통과해도 승인 요청을 하지 않는다(충돌을 풀면 커밋이 바뀌어 재승인이 되므로)', () => {
     const d = rawDecide({ files: doc, checks: green, ctx: ctx(), review: PASS, conflict: true })
     expect(d.needsLee).toBe(true); expect(d.askLee).toBe(false); expect(d.state).toBe('failure'); expect(d.text).toContain('충돌'); expect(d.mergeable).toBe(false)
@@ -215,7 +221,7 @@ describe('독립 검증: 요구사항을 확인하지 못한 결과는 통과가
   it('requirements: unknown → fail(승인 요청·병합 없음)', () => {
     const r = independentReview({ comments: [rec('a'.repeat(40), 0, 'unknown')], headSha: 'a'.repeat(40) })
     expect(r.status).toBe('fail'); expect(r.why).toContain('확인하지 못함')
-    expect(rawDecide({ files: [file('CLAUDE.md', ['규칙'])], checks: { checks: 'success', deploy: 'success' }, ctx: ctx(), review: r }).askLee).toBe(false)
+    expect(rawDecide({ files: [file('.github/CODEOWNERS', ['규칙'])], checks: { checks: 'success', deploy: 'success' }, ctx: ctx(), review: r }).askLee).toBe(false)
   })
 })
 
