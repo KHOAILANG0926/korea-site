@@ -7,7 +7,7 @@ import { distanceLabel } from '../geo/geo'
 import { ago } from '../ui/ago'
 import { Icon } from '../ui/icons'
 import { pcText } from '../ui/pcText'
-import { areaOf } from './roomInfo'
+import { whereText } from './roomInfo'
 import { krText } from './krTerms'
 
 type Row = Listing & { km: number | null }
@@ -39,7 +39,7 @@ export default function LivingBoardPc(p: Props) {
       {p.status}
       <div className={withMap ? 'lv-cols' : undefined}>
         <ul className="lv-list">{p.rows.map((l) => { const { price, vnd } = p.priceOf(l); const img = imageOf(l); const fav = p.isFav(l.id); const facts = p.factsOf(l)
-          const where = [one ? '' : p.kindName(l.kind), krText(areaOf(l), language), l.km !== null ? distanceLabel(l.km) : '', ago(l.createdAt, language)].filter(Boolean).join(' · ')
+          const where = [one ? '' : p.kindName(l.kind), whereText(l, language), l.km !== null ? distanceLabel(l.km) : '', ago(l.createdAt, language)].filter(Boolean).join(' · ')
           return <li key={l.id} data-testid="listing"><Link to={`/living/${l.id}`} data-testid="listing-link">
             <i>{img ? <img src={img} alt="" loading="lazy" /> : t('living.noPhoto' as TextKey)}</i>
             {price ? <><b data-testid="listing-price">{price}</b>{vnd && <small data-testid="listing-vnd">≈ {vnd}</small>}<span>{p.titleOf(l.title)}</span></> : <b>{p.titleOf(l.title)}</b>}

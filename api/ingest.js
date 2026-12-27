@@ -23,9 +23,9 @@ export default async function handler(req, res) {
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY; const url = process.env.VITE_SUPABASE_URL
   if (!token || !owner || !key || !url) return res.status(503).json({ error: 'unavailable' })
   const given = /^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1] ?? ''
-  const only = given && !same(given, token) ? await senderSource(given) : '' // 수집 열쇠가 아니면 GitHub 신분증(정해진 워크플로)만 — 그 출처의 일자리·중고 등록·같은 글 다시 보내기(칸 갱신)·마감만 된다
+  const only = given && !same(given, token) ? await senderSource(given) : '' // 수집 열쇠가 아니면 GitHub 신분증(정해진 워크플로)만 — 그 출처의 일자리·중고·방 등록·같은 글 다시 보내기(칸 갱신)·마감만 된다
   if (!given || (!same(given, token) && !only)) return res.status(401).json({ error: 'unauthorized' })
-  if (only && (req.body?.retry !== undefined || req.body?.check !== undefined || (Array.isArray(req.body?.items) && req.body.items.some((x) => x?.source !== only || (x?.status !== undefined && x.status !== 'closed') || !['job', 'used'].includes(x?.kind ?? 'job'))))) return res.status(403).json({ error: 'forbidden' })
+  if (only && (req.body?.retry !== undefined || req.body?.check !== undefined || (Array.isArray(req.body?.items) && req.body.items.some((x) => x?.source !== only || (x?.status !== undefined && x.status !== 'closed') || !['job', 'used', 'room'].includes(x?.kind ?? 'job'))))) return res.status(403).json({ error: 'forbidden' })
   const H = { apikey: key, Authorization: `Bearer ${key}`, 'content-type': 'application/json' }
   // 찾는 순서(대표 2026-12-14 "우리 주소 데이터베이스를 따로 관리"): ① 같은 묶음의 같은 사업장은 한 번만 ② 우리 주소 DB(address_points) ③ 카카오 주소 검색 ④ Google 장소 검색.
   // ③·④에서 찾은 좌표는 우리 주소 DB에 쌓아 다음부터 검색하지 않는다(기한 없이 재사용 — 베트남 JOBI 데이터 축적·재사용 원칙과 같음, 대표 2026-11-27).
@@ -140,7 +140,7 @@ export default async function handler(req, res) {
   const upstream = {} // 지도 검색 장애 이유별 건수(예: google:429, kakao:401, 열쇠 없음은 unavailable) — 보류된 글의 원인을 수집 기록에서 바로 보게
   const failed = (g) => { const k = g.status ?? g.error; upstream[k] = (upstream[k] ?? 0) + 1 }
   const placeJob = async (r) => {
-    const lot = hasLot(r.address); const f = r.attrs.facts
+    const lot = hasLot(r.address); const f = r.attrs.facts ?? (r.kind === 'room' ? r.attrs : null)
     const g = await locateJob({ address: r.address, lot, station: f?.station, shop: f?.shop, sido: r.city }, { locate: (a) => locate(a, siteKey(a)), key: keys.kakaoKey, cache })
     if (g.error) { if (g.error !== 'not_found' && f) { pending.push(r.attrs.source_id); failed(g) } return }
     const { lat, lng, by, near, found_address } = g
@@ -177,21 +177,22 @@ export default async function handler(req, res) {
     const src = sourceDef(r.attrs.source)
     // 커뮤니티 일자리(Facebook 베트남인 그룹, 대표 2026-12-23): 하는 일 + 지역 + 전화번호(없으면 글쓴이 Facebook, 2026-12-26)가 있으면 공개. 회사·급여는 없으면 비워 두고(지어내지 않음),
     // 위치는 placeJob(번지·가게 이름은 정확한 핀, 역 이름만 있으면 '역 근처' 표시)으로 찾으며 못 찾으면 핀 없이 공개한다. 공공 기관 공고 기준은 그대로.
-    const community = src?.type === 'community' && r.kind === 'job'
+    const community = src?.type === 'community' && r.kind === 'job'; const goods = src?.type === 'community' && (r.kind === 'used' || r.kind === 'room')
     if (community) {
       if (!r.attrs.extracted.job) why.push('no_job')
       if (!r.city) why.push('no_address')
       if (!r.attrs.apply.channels.some((c) => c === 'phone' || c === 'facebook')) why.push('no_phone')
-    } else if (r.kind === 'used') { // 개인 중고 물건: 사진(우리 보관함으로 옮긴 것)이나 값이 있어야 공개. 위치는 찾지 않고 적힌 지역만 보인다
+    } else if (goods) { // 개인 중고 물건·방: 사진(우리 보관함으로 옮긴 것)이나 값이 있어야 공개. 중고는 위치를 찾지 않고 적힌 지역만 보인다
       const shots = await storePhotos(photos.get(r.attrs.source_key) ?? [], { url, key, owner, name: r.attrs.source_key, tally })
       if (shots.length) { r.image_url = shots[0]; r.attrs.images = shots }
       if (!shots.length && !r.price) why.push('no_photo_price')
+      if (r.kind === 'room' && !r.city) why.push('no_address') // 어느 지역인지 모르는 방은 올리지 않는다
     } else {
       if (!r.attrs.extracted.company) why.push('no_company')
       if (!r.price) why.push('no_price')
       if (!r.address) why.push('no_address')
     }
-    if (community) await placeJob(r)
+    if (community || (goods && r.address)) await placeJob(r) // 방도 일자리와 같게: 번지는 핀, 역 이름만 있으면 '역 근처'
     else if (r.address) {
       const key = siteKey(r.address); if (key) r.attrs.site_key = key
       const first = !memo.has(key ?? `@${r.address}`); const g = await locate(r.address, key)
@@ -203,7 +204,7 @@ export default async function handler(req, res) {
     // 수집원 목록에 없는 출처·허위 의심 문구는 숨김(이유를 남겨 관리자가 확인), 신뢰도는 확인된 사실만 기록
     if (!src) why.push('unknown_source')
     const trust = assessTrust({ source: src, company: r.attrs.extracted.company, located: r.lat != null && !r.attrs.near, contact: r.attrs.extracted.contact, text: r.description, deadline: !!r.expires_at })
-    why.push(...trust.suspect.filter((w) => r.kind !== 'used' || !JOB_ONLY_SUSPECT.has(w)))
+    why.push(...trust.suspect.filter((w) => r.kind === 'job' || !(JOB_ONLY_SUSPECT.has(w) || (r.kind === 'room' && w === 'suspect_fee')))) // 방 글의 보증금(tiền cọc)은 원래 내는 돈
     r.attrs.trust = { level: trust.level, signals: trust.signals, ...(trust.biz_number ? { biz_number: trust.biz_number } : {}) }
     r.attrs.review = why
     r.hidden = why.length > 0

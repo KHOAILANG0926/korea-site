@@ -2,7 +2,7 @@
 // 값이 없는 칸은 '미기재'로 두고 지어내지 않는다. 역·동네 이름은 한국어가 아닌 화면에서 로마자와 한글을 함께 보인다(placeName.ts).
 import { registerMessages } from '../i18n'
 import type { Listing } from '../data/types'
-import { KIND_NAMES, kindName } from './jobWords.mjs'
+import { KIND_NAMES, ROOM_NAMES, kindName } from './jobWords.mjs'
 import { placeShort, placeText } from './placeName'
 
 export interface JobHours { days: number[]; from: string; to: string }
@@ -14,7 +14,7 @@ export const factsOf = (l: Pick<Listing, 'attrs'>): JobFactsRow | null => { cons
 
 /** 직종 이름표는 jobWords.mjs 한 곳(서버도 같이 씀). */
 export { KIND_NAMES, kindName } from './jobWords.mjs'
-const BY_VI = new Map(Object.entries(KIND_NAMES).map(([ko, [vi]]) => [vi, ko]))
+const BY_VI = new Map(Object.entries({ ...KIND_NAMES, ...ROOM_NAMES }).map(([ko, [vi]]) => [vi, ko]))
 /** 저장된 제목 '직종 – 곳'을 화면 언어로. 정해진 모양이 아니면 null(다른 글 — 기존 번역 방식). */
 export function factTitle(title: string, lang: string): string | null {
   const i = title.indexOf(' – '); const ko = i > 0 ? BY_VI.get(title.slice(0, i)) : undefined; return ko ? `${kindName(ko, lang)} – ${placeShort(title.slice(i + 3), lang)}` : null

@@ -22,6 +22,11 @@
 ## 보내기(jobi-app의 한국 Facebook 수집 — 열쇠를 나눠 갖지 않음, 2026-12-23)
 Facebook 읽기는 한국용 로그인이 있는 서버(jobi-app 실행기)에서만 되므로 `korea-fb-research` 워크플로가 직접 보낸다. 새 비밀값을 만들지 않고 GitHub가 실행마다 서명해 주는 신분증(OIDC)을 `api/_lib/senderToken.js`가 GitHub 공개 키로 확인한다: 그 저장소·master·그 워크플로만, `facebook` 일자리 등록·다시 보내기·마감만 된다(다른 출처·번호 확인·위치 다시 찾기는 403). 일자리가 아닌 글은 이 사이트로 보내지 않고 jobi-app 비공개 표에 모아만 둔다.
 
+## 방·숙소 (대표 2026-12-27 "방하고 숙소도 진행하자")
+- Facebook 방 모임 글을 `kind: 'room'`으로 받는다. 칸은 `room: { roomType, deal, deposit, rent, fee, floor, from, station }`(금액은 만원) — `api/_lib/room.js`가 모양·범위를 다시 본다. 월세 없이 보증금만 있으면 금액을 비운다(화면에서 전세로 읽히기 때문).
+- 공개 기준: 지역이 있고 사진이나 값이 있으며 연락처(번호 또는 글쓴이 Facebook)가 있는 글. 위치는 일자리와 같이 번지 → 핀, 역 이름 → '역 근처', 동네만 적힌 글은 지도에 찍지 않는다. 보증금 이야기는 허위 의심(suspect_fee)으로 보지 않는다.
+- 사진 옮기기·14일 자동 마감·나갔다고 고친 글 내리기는 중고 물건과 같은 길.
+
 ## 대표님 설정(1회)
 `ingest-setup` 워크플로를 한 번 실행한다(입력 `owner_id` = 관리자 프로필 id) → 재배포. Vercel 운영 변수 `INGEST_TOKEN`(배포 열쇠로 만든 값 — 사람이 알 필요 없음)·`INGEST_OWNER_ID`가 들어간다. `SUPABASE_SERVICE_ROLE_KEY`는 이미 있음. 노트북에서 직접 보내려면 대표가 Vercel의 `INGEST_TOKEN`을 원하는 값으로 바꾸면 되지만, 그러면 `ingest-send`는 401이 된다(둘 중 하나만).
 
