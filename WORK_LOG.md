@@ -5,7 +5,7 @@
 - 변경: 수집 입구가 Facebook 방 모임 글(`kind: room`)을 받음 — 보증금·월세·관리비·층·역 근처 위치·사진·연락처, 14일 자동 마감. 화면은 방 지도에 '역 근처' 안내, 카드에 역 이름
 - 파일: `api/_lib/room.js`(새)·`api/_lib/ingest.js`·`api/ingest.js`·`api/close-old-jobs.js`·`src/platform/listings/*`·`src/blocks/living/messages.ts`
 - 검증: tsc·vitest(`scripts/crawl/room.test.ts`)·build
-- 첫 실행(2026-12-27): 모임 1곳에서 방 11건 공개. 화면 확인 뒤 층 표시를 '4' → '4층·Tầng 4'로 고침(`roomInfo.ts floorText`)
+- 첫 실행(2026-12-27): 모임 1곳에서 방 11건 공개. 화면 확인 뒤 층 표시를 '4' → '4층·Tầng 4'로 고침(`roomInfo.ts floorText`), PC 카드 사진이 세로 사진의 맨 위(휴대폰 상태 줄)만 보이던 것을 가운데로 고침(`theme.css .lv-list`)
 - 남은 문제: 없음
 
 ## 2026-12-27 — 광장 안 화면 다시 (Claude)
