@@ -1,4 +1,4 @@
-import { useRef, type ReactNode } from 'react'
+import type { ReactNode, RefObject } from 'react'
 import { Link } from 'react-router-dom'
 import type { Listing } from '../data/types'
 import { useI18n, type TextKey } from '../i18n'
@@ -6,7 +6,6 @@ import { useListingImage } from '../blocks'
 import { distanceLabel } from '../geo/geo'
 import { ago } from '../ui/ago'
 import { Icon } from '../ui/icons'
-import Pager from '../ui/Pager'
 import { pcText, type PcKey } from '../ui/pcText'
 import { EligTags } from './EligTags'
 import { WageText, type useRates } from './WageText'
@@ -18,7 +17,7 @@ import { krText } from './krTerms'
 
 type Row = Listing & { km: number | null }
 interface Props {
-  title: string; /** 지금 쪽의 공고 */ rows: Row[]; total: number; page: number; pages: number; more: boolean; goPage: (n: number) => void; /** 고르는 칸의 개수를 세는 공고(지역·검색어까지만 거른 것) */ base: Listing[]; picks: JobPicks; setPicks: (p: JobPicks) => void; viewer: Viewer
+  title: string; /** 지금 쪽의 공고 */ rows: Row[]; total: number; /** 쪽을 넘기면 올라갈 자리 */ top: RefObject<HTMLDivElement>; /** 고르는 칸의 개수를 세는 공고(지역·검색어까지만 거른 것) */ base: Listing[]; picks: JobPicks; setPicks: (p: JobPicks) => void; viewer: Viewer
   q: string; setQ: (s: string) => void; city: string; setCity: (s: string) => void; cities: string[]; near: boolean; onNear?: () => void
   rates: ReturnType<typeof useRates>; titleOf: (s: string) => string; isFav: (id: string) => boolean; onFav: (id: string) => void
   map: ReactNode; legend: ReactNode; extra: ReactNode; status: ReactNode; foot: ReactNode
@@ -26,7 +25,7 @@ interface Props {
 
 /** PC 일자리 목록(대표 2026-12-25 시안 '일자리목록_PC'): 찾기 줄 → 왼쪽 고르는 칸 · 가운데 목록 · 오른쪽 지도. 자료·거르기는 ListingBoard가 폰과 같이 만든다. */
 export default function JobBoardPc(p: Props) {
-  const { t, language } = useI18n(); const x = pcText(language); const tt = t as (k: string, v?: Record<string, string | number>) => string; const imageOf = useListingImage(); const top = useRef<HTMLDivElement>(null)
+  const { t, language } = useI18n(); const x = pcText(language); const tt = t as (k: string, v?: Record<string, string | number>) => string; const imageOf = useListingImage()
   const count = (g: keyof JobPicks, id: string) => p.base.filter((l) => hasPick(l, g, id, p.viewer)).length
   const cats = [...new Set(p.base.map((l) => jobCategory(l).id))].filter((c) => c !== 'other').sort((a, b) => count('cat', b) - count('cat', a))
   const parts = count('work', 'part'); const only = (id: string) => p.picks.work.length === 1 && p.picks.work[0] === id; const onlyPart = only('part')
@@ -53,7 +52,7 @@ export default function JobBoardPc(p: Props) {
           {group('korean', 'korean', KOREAN, (id) => x(`ko_${id}` as PcKey))}
           {p.extra}
         </div>
-        <div className="pj-l" ref={top}>
+        <div className="pj-l" ref={p.top}>
           <div className="pj-t"><span role="tablist" data-testid="listing-type">{tab(!p.picks.work.length, t('common.all'), p.base.length, 'all', [])}{tab(onlyPart, t('jobd.part' as TextKey), parts, 'part', ['part'])}{tab(only('full'), x('full'), p.base.length - parts, 'full', ['full'])}</span>
             <span><button type="button" className={p.near ? '' : 'on'} aria-pressed={!p.near} onClick={() => p.near && p.onNear?.()}>{t('listing.latest')}</button>{p.onNear && <button type="button" className={p.near ? 'on' : ''} aria-pressed={p.near} data-testid="listing-nearby" onClick={() => !p.near && p.onNear?.()}>{t('geo.nearby')}</button>}</span></div>
           {p.status}
@@ -66,7 +65,6 @@ export default function JobBoardPc(p: Props) {
                 <div className="pj-tags"><EligTags l={l} testid="listing-elig" />{isPartTime(l) && <span className="elig-tag jb-part" data-testid="listing-part">{t('jobd.part' as TextKey)}</span>}{f && factTags(f, language, tt).map((s) => <span className="elig-tag jb-part" key={s}>{s}</span>)}</div></div>
               <div className="pj-p"><em><WageText l={l} rates={p.rates} fallback={l.price || t('wage.none' as TextKey)} text={l.price} />{f?.pay?.tax && <small> · {t('fact.tax' as TextKey)}</small>}</em><small>{ago(l.createdAt, language)}</small><u>{x('detail')}</u></div>
             </Link><button type="button" className={`heart${fav ? ' on' : ''}`} aria-pressed={fav} aria-label="favorite" onClick={() => p.onFav(l.id)}>{Icon.heart({ size: 18 })}</button></li> })}</ul>
-          <Pager page={p.page} pages={p.pages} more={p.more} id="job" go={(n) => { p.goPage(n); top.current?.scrollIntoView({ block: 'start' }) }} />
           {p.foot}
         </div>
         <aside className="pj-m">{p.map}{p.legend}</aside>

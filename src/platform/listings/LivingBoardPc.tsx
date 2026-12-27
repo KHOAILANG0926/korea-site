@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import type { ReactNode, RefObject } from 'react'
 import { Link } from 'react-router-dom'
 import type { Listing } from '../data/types'
 import { useI18n, type TextKey } from '../i18n'
@@ -12,7 +12,7 @@ import { krText } from './krTerms'
 
 type Row = Listing & { km: number | null }
 interface Props {
-  kind: string; title: string; newTo: string; rows: Row[]
+  kind: string; title: string; newTo: string; /** 지금 쪽의 글 */ rows: Row[]; count: number; /** 쪽을 넘기면 올라갈 자리 */ top: RefObject<HTMLDivElement>
   q: string; setQ: (s: string) => void; city: string; setCity: (s: string) => void; cities: string[]; /** 종류마다 다른 고르는 칸(방: 거래·방 종류) */ extra: ReactNode
   areas: [string, number][]; total: number; area: string; setArea: (s: string) => void; near: boolean; onNear?: () => void
   /** 카드 글: 가격(없으면 빈 글)·동 환산·조건 */ priceOf: (l: Listing) => { price: string; vnd: string }; factsOf: (l: Listing) => string[]; titleOf: (title: string) => string; kindName: (k: string) => string
@@ -25,7 +25,7 @@ export default function LivingBoardPc(p: Props) {
   const one = p.kind === 'room' || p.kind === 'used' || p.kind === 'shop' ? p.kind : ''; const withMap = one === 'room' && p.rows.length > 0
   return (
     <section className={`pj lv${one ? ` lv--${one}` : ''}`}>
-      <div className="lv-top"><h1>{one ? x(one) : p.title}<small><b data-testid="listing-count">{p.rows.length} {t('listing.unit')}</b></small></h1>
+      <div className="lv-top"><h1>{one ? x(one) : p.title}<small><b data-testid="listing-count">{p.count} {t('listing.unit')}</b></small></h1>
         <Link to={p.newTo} data-testid="listing-new">＋ {x(one === 'room' ? 'postRoom' : one === 'used' ? 'postUsed' : one === 'shop' ? 'postShop' : 'postAny')}</Link></div>
       <form className="pj-bar" role="search" onSubmit={(e) => { e.preventDefault(); (document.activeElement as HTMLElement | null)?.blur() }}>
         <input data-testid="listing-search" placeholder={x(one === 'room' ? 'roomPh' : one === 'shop' ? 'shopPh' : 'usedPh')} aria-label={t('home.search')} value={p.q} onChange={(e) => p.setQ(e.target.value)} />
@@ -33,7 +33,7 @@ export default function LivingBoardPc(p: Props) {
         {p.extra}
         <button type="submit">{x('find')}</button>
       </form>
-      <div className="pj-t"><span data-testid="listing-areas">{p.areas.length > 0 && <button type="button" className={p.area ? '' : 'on'} onClick={() => p.setArea('')}>{t('common.all')} {p.total}</button>}
+      <div className="pj-t" ref={p.top}><span data-testid="listing-areas">{p.areas.length > 0 && <button type="button" className={p.area ? '' : 'on'} onClick={() => p.setArea('')}>{t('common.all')} {p.total}</button>}
         {p.areas.slice(0, 8).map(([a, n]) => <button key={a} type="button" className={p.area === a ? 'on' : ''} data-testid="listing-area" onClick={() => p.setArea(p.area === a ? '' : a)}>{krText(a, language)} {n}</button>)}</span>
         <span><button type="button" className={p.near ? '' : 'on'} aria-pressed={!p.near} onClick={() => p.near && p.onNear?.()}>{t('listing.latest')}</button>{p.onNear && <button type="button" className={p.near ? 'on' : ''} aria-pressed={p.near} data-testid="listing-nearby" onClick={() => !p.near && p.onNear?.()}>{t('geo.nearby')}</button>}</span></div>
       {p.status}

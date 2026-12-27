@@ -416,7 +416,7 @@ label { display:block; margin:8px 0; font-size:14px } label input,label select {
 .pz-fields { display:grid; grid-template-columns:1fr 1fr; gap:4px 12px; margin-top:6px } .pz-fields input, .pz-fields select { height:44px; border-color:#dcdfe3 } .pz-end { display:flex; justify-content:flex-end; align-items:center; gap:8px; margin-top:12px } .pz-end button { padding:10px 20px }
 @media (min-width:900px) { .pz-top { margin-bottom:20px } .pz-top h2 { font-size:30px } .pz-top p { font-size:16px } .pz-scene { height:400px } .pz-mine { padding:18px 2px } .pz-cols { grid-template-columns:1fr 1fr; gap:20px; align-items:start } .pz-box { padding:22px } .pz-fields { grid-template-columns:2fr 1fr 1fr 2fr } }
 
-/* 쪽 번호 줄(병원·PC 일자리 목록) */
+/* 쪽 번호 줄(병원·일자리·방·중고·상점 목록) */
 .pages { display:flex; justify-content:center; align-items:center; gap:6px; margin:26px 0 4px } .pages button { min-width:40px; height:40px; padding:0 8px; border:1px solid #e0e3e7; border-radius:10px; background:#fff; color:var(--ink); font-size:15px; font-weight:600 } .pages button:hover:not(:disabled) { border-color:var(--primary); color:var(--primary) } .pages button[aria-current] { background:var(--primary); border-color:var(--primary); color:#fff } .pages button:disabled { opacity:.35 } .pages span { width:20px; text-align:center; color:#8b9098 }
 @media (max-width:480px) { .pages { gap:3px } .pages button { min-width:34px; padding:0 4px; font-size:14px } .pages span { width:14px } }
-.pj-l { scroll-margin-top:20px }
+.pj-l, .lv .pj-t { scroll-margin-top:20px } .jb-main { scroll-margin-top:64px }
