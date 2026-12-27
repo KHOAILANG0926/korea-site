@@ -28,6 +28,11 @@ const JobBoardPc = lazyRetry(() => import('./JobBoardPc'))
 const LivingBoardPc = lazyRetry(() => import('./LivingBoardPc'))
 const ListingMap = lazyRetry(() => import('../geo/ListingMap'))
 
+/** PC 일자리 목록 한 쪽에 보이는 글 수(대표 2026-12-27 '하단이 너무 길어지네, 옆으로 이동') */
+const PC_PAGE = 8
+/** 상세를 보고 뒤로 오면 보던 쪽으로 */
+let keptPage = { key: '', n: 1 }
+
 /** 주소의 ?type=part(알바)·full(직장)로 PC 목록을 바로 연다. */
 const picksOf = (sp: URLSearchParams): JobPicks => ({ ...NO_PICKS, work: ['part', 'full'].filter((x) => x === sp.get('type')) })
 
@@ -76,6 +81,10 @@ export default function ListingBoard({ kinds, basePath, titleKey, variant }: { k
   }, [visit]) // eslint-disable-line react-hooks/exhaustive-deps
   const parts = variant === 'job' ? shown.filter(isPartTime) : []
   const list = pc ? pickJobs(shown, picks, viewer) : variant === 'job' && part ? parts : shown
+  // PC 일자리는 쪽으로 넘긴다. 찾기·고르기·순서가 바뀌면 첫 쪽부터. 마지막 쪽의 › 는 아직 안 받은 글을 이어 받는다
+  const pageKey = `${visit}|${qkey}|${JSON.stringify([picks, af])}|${here ? 1 : 0}`; const [at, setAt] = useState(keptPage); const pages = Math.max(1, Math.ceil(list.length / PC_PAGE)); const page = at.key === pageKey ? Math.min(at.n, pages) : 1
+  const pageSeen = useRef(pageKey); useEffect(() => { if (pageSeen.current === pageKey) return; pageSeen.current = pageKey; keptPage = { key: pageKey, n: 1 }; setAt(keptPage) }, [pageKey])
+  const goPage = (n: number) => { if (n > pages) loadMore(); keptPage = { key: pageKey, n }; setAt(keptPage) }
   const tx = useJobTitles(list) // 글 제목을 화면 언어로
   const nearby = () => { if (here) { setHere(null); return } requestPosition(navigator.geolocation, (c) => { setMsg(''); setHere(c) }, () => setMsg(t('geo.denied'))) }
   const job = variant === 'job'; const tt = t as (k: string, v?: Record<string, string | number>) => string
@@ -97,9 +106,9 @@ export default function ListingBoard({ kinds, basePath, titleKey, variant }: { k
     {!items.loading && !items.error && list.length === 0 && <p className="muted" data-testid="listing-empty">{t('common.none')}{!job && <> <Link className="jb-first" to={newTo}>{t('listing.new')}</Link></>}</p>}</>
   const foot = <>
     {(job || room) && list.length > 0 && rates.length > 0 && <p className="jb-rate"><RateSource /></p>}
-    {canMore && <p><button type="button" className="btn btn--ghost" data-testid="listing-more" onClick={loadMore}>{t('home.more')}</button></p>}</>
+    {canMore && !pc && <p><button type="button" className="btn btn--ghost" data-testid="listing-more" onClick={loadMore}>{t('home.more')}</button></p>}</>
   const onFav = (id: string) => { fav.toggle(id).catch((e) => setMsg(t(errorKey(e)))) }
-  if (pc) return <React.Suspense fallback={<p className="muted">{t('common.loading')}</p>}><JobBoardPc title={t(titleKey)} rows={list} base={shown} picks={picks} setPicks={setPicks} viewer={viewer} q={q} setQ={setQ} city={city} setCity={setCity} cities={cities}
+  if (pc) return <React.Suspense fallback={<p className="muted">{t('common.loading')}</p>}><JobBoardPc title={t(titleKey)} rows={list.slice((page - 1) * PC_PAGE, page * PC_PAGE)} total={list.length} page={page} pages={pages} more={canMore} goPage={goPage} base={shown} picks={picks} setPicks={setPicks} viewer={viewer} q={q} setQ={setQ} city={city} setCity={setCity} cities={cities}
     near={!!here} onNear={'geolocation' in navigator ? nearby : undefined} rates={rates} titleOf={tx} isFav={fav.has} onFav={onFav} map={mapEl} legend={legend} extra={attrChips.length > 0 && <div className="chips">{attrChips}</div>} status={status} foot={foot} /></React.Suspense>
   if (isPc) return <React.Suspense fallback={<p className="muted">{t('common.loading')}</p>}><LivingBoardPc kind={kind} title={t(titleKey)} newTo={newTo} rows={list} q={q} setQ={setQ} city={city} setCity={setCity} cities={cities} extra={attrChips}
     areas={areas} total={inRegion.length} area={area1} setArea={setArea} near={!!here} onNear={'geolocation' in navigator ? nearby : undefined} priceOf={priceOf} factsOf={facts} titleOf={tx} kindName={kindName} isFav={fav.has} onFav={onFav} map={<>{mapEl}{legend}</>} status={status} foot={foot} /></React.Suspense>

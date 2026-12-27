@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { arrange, deptOf, filesFor, fits, hoursText, koreaNow, NO_PICKS, pageId, pageNumbers, unpack, type Hospital, type Index } from '../src/blocks/hospital/data'
+import { arrange, deptOf, filesFor, fits, hoursText, koreaNow, NO_PICKS, pageId, unpack, type Hospital, type Index } from '../src/blocks/hospital/data'
+import { pageNumbers } from '../src/platform/ui/pages'
 import { photosFor } from '../src/blocks/hospital/photos'
 import { DEPTS, KINDS } from '../src/blocks/hospital/text'
 const H = (x: Partial<Hospital>): Hospital => ({ id: 'a', name: '가', en: '', kind: 3, sido: '서울', gu: '중구', addr: '', tel: '', lat: 37.5, lng: 127, depts: [0], hours: null, er: false, langs: [], nations: [], reg: false, ...x })
