@@ -187,6 +187,7 @@ export default function ListingDetail({ basePath, variant }: { basePath: string;
   const info = [[t('listing.price'), priceText], [t('common.city'), krText(x.city, language)], ...(kind?.fields ?? []).filter((f) => !WAGE_KEYS.includes(f.key)).map((f) => [label(f.labelKey), valueText(f)])].filter(([, v]) => v)
   const shots = photosOf(x); const cur = shots[Math.min(shot, shots.length - 1)] ?? imageOf(x)
   const pt = validCoord(x.lat, x.lng) ? { lat: x.lat as number, lng: x.lng as number } : null
+  const near = at('near') // 역 이름만 적힌 수집 방: 핀 대신 '역 근처'
   const phone = collected ? phoneOf(x) : ''; const mobile = mobileOf(phone); const facebook = phone ? '' : facebookOf(x) // 수집한 중고 글: 적힌 번호, 없으면 글쓴이 Facebook
   const contact = (
     <>
@@ -224,7 +225,8 @@ export default function ListingDetail({ basePath, variant }: { basePath: string;
           {(x.address || pt) && <><h3 className="jd-h">{t('listing.place')}</h3>
             <div className="jd-box">
               {x.address && <p className="jd-addr" data-testid="detail-address">{placeText(x.address, language)}</p>}
-              {pt ? <><SpotMap c={pt} title={x.address || x.title} /><a className="btn jd-dir" data-testid="detail-directions" href={directionsUrl(pt)} target="_blank" rel="noopener noreferrer">{t('geo.directions')}</a></> : <p className="muted">{t('jobd.noPin')}</p>}
+              {pt && near && <p className="jd-near" data-testid="detail-near">{t('living.nearNote')}</p>}
+              {pt ? <><SpotMap c={pt} title={x.address || x.title} near={near ? t('fact.near', { s: placeText(near, language) }) : undefined} /><a className="btn jd-dir" data-testid="detail-directions" href={directionsUrl(pt)} target="_blank" rel="noopener noreferrer">{near ? t('fact.toStation') : t('geo.directions')}</a></> : <p className="muted">{t('jobd.noPin')}</p>}
             </div></>}
           <h3 className="jd-h">{t('common.desc')}</h3>
           <div className="jd-box jd-doc" data-testid="detail-desc">

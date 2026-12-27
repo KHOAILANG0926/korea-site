@@ -22,7 +22,7 @@ import { RateSource, WageText, useRates } from './WageText'
 import { distanceLabel, requestPosition, sortByDistance, type Coord } from '../geo/geo'
 import { useIsPc } from '../ui/useIsPc'
 import { NO_PICKS, pickJobs, type JobPicks } from './jobFilters'
-import { areaCounts, areaOf, hasRoomPrice, roomPriceText, roomVnd } from './roomInfo'
+import { areaCounts, areaOf, whereText, hasRoomPrice, roomPriceText, roomVnd } from './roomInfo'
 
 const JobBoardPc = lazyRetry(() => import('./JobBoardPc'))
 const LivingBoardPc = lazyRetry(() => import('./LivingBoardPc'))
@@ -88,7 +88,8 @@ export default function ListingBoard({ kinds, basePath, titleKey, variant }: { k
   // 생활 카드의 가격 한 줄과 동 환산(폰·PC 같이 씀)
   const priceOf = (l: Listing) => { const priced = l.kind === 'room' && hasRoomPrice(l); const vnd = priced ? roomVnd(l, rates, language) : null; return { price: priced ? roomPriceText(l, dealName) : l.price, vnd: vnd ? [vnd.deposit, vnd.rent].filter(Boolean).join(' · ') : '' } }
   const mapEl = <React.Suspense fallback={<div className="lb-map" />}><ListingMap items={list.map((l) => ({ ...l, title: job ? tx(l.title) : `${roomPriceText(l, dealName)} ${tx(l.title)}`.trim(), near: !!l.attrs.near }))} focus={area1 || city} onPick={(id) => nav(`/${basePath}/${id}`)} /></React.Suspense>
-  const map = (cls = '') => (cls ? <div className={cls}>{mapEl}</div> : mapEl)
+  const legend = (job || room) && list.some((l) => l.attrs.near) && <p className="lm-legend" data-testid="map-legend"><span className="spot--exact">● {t((job ? 'fact.exactLegend' : 'living.exactLegend') as TextKey)}</span><span className="spot--near">◎ {t((job ? 'fact.nearLegend' : 'living.nearLegend') as TextKey)}</span></p>
+  const map = (cls = '') => (cls ? <div className={cls}>{mapEl}{legend}</div> : mapEl)
   const status = <>
     {msg && <p className="muted">{msg}</p>}
     {items.loading && <p className="muted">{t('common.loading')}</p>}
@@ -97,12 +98,11 @@ export default function ListingBoard({ kinds, basePath, titleKey, variant }: { k
   const foot = <>
     {(job || room) && list.length > 0 && rates.length > 0 && <p className="jb-rate"><RateSource /></p>}
     {canMore && <p><button type="button" className="btn btn--ghost" data-testid="listing-more" onClick={loadMore}>{t('home.more')}</button></p>}</>
-  const legend = job && list.some((l) => l.attrs.near) && <p className="lm-legend" data-testid="map-legend"><span className="spot--exact">● {t('fact.exactLegend' as TextKey)}</span><span className="spot--near">◎ {t('fact.nearLegend' as TextKey)}</span></p>
   const onFav = (id: string) => { fav.toggle(id).catch((e) => setMsg(t(errorKey(e)))) }
   if (pc) return <React.Suspense fallback={<p className="muted">{t('common.loading')}</p>}><JobBoardPc title={t(titleKey)} rows={list} base={shown} picks={picks} setPicks={setPicks} viewer={viewer} q={q} setQ={setQ} city={city} setCity={setCity} cities={cities}
     near={!!here} onNear={'geolocation' in navigator ? nearby : undefined} rates={rates} titleOf={tx} isFav={fav.has} onFav={onFav} map={mapEl} legend={legend} extra={attrChips.length > 0 && <div className="chips">{attrChips}</div>} status={status} foot={foot} /></React.Suspense>
   if (isPc) return <React.Suspense fallback={<p className="muted">{t('common.loading')}</p>}><LivingBoardPc kind={kind} title={t(titleKey)} newTo={newTo} rows={list} q={q} setQ={setQ} city={city} setCity={setCity} cities={cities} extra={attrChips}
-    areas={areas} total={inRegion.length} area={area1} setArea={setArea} near={!!here} onNear={'geolocation' in navigator ? nearby : undefined} priceOf={priceOf} factsOf={facts} titleOf={tx} kindName={kindName} isFav={fav.has} onFav={onFav} map={mapEl} status={status} foot={foot} /></React.Suspense>
+    areas={areas} total={inRegion.length} area={area1} setArea={setArea} near={!!here} onNear={'geolocation' in navigator ? nearby : undefined} priceOf={priceOf} factsOf={facts} titleOf={tx} kindName={kindName} isFav={fav.has} onFav={onFav} map={<>{mapEl}{legend}</>} status={status} foot={foot} /></React.Suspense>
   // 일자리·생활이 같은 모양을 쓴다. 다른 것: 탭(전체·알바 / 종류), 지도(일자리만), 카드 줄 내용
   return (
     <section className={`jb${job ? '' : ' jb--photo'}${room ? ' jb--room' : ''}`}>
@@ -119,7 +119,7 @@ export default function ListingBoard({ kinds, basePath, titleKey, variant }: { k
         {(['', ...kinds] as const).map((k) => <button key={k} type="button" role="tab" aria-selected={kind === k} className={kind === k ? 'on' : ''} data-testid={`listing-kind-${k || 'all'}`} onClick={() => { setKind(k); setSp((o) => { const n = new URLSearchParams(o); if (k) n.set('kind', k); else n.delete('kind'); return n }, { replace: true }) }}>{k ? kindName(k) : t('common.all')}</button>)}
       </div>}
       {job && map()}
-      {legend}
+      {job && legend}
       <div className="chips" data-testid="listing-chips">
         <select className={`chip${city ? ' on' : ''}`} value={city} onChange={(e) => setCity(e.target.value)} aria-label={t('listing.city')}>
           <option value="">{t('listing.city')}</option>{cities.map((c) => <option key={c} value={c}>{krText(c, language)}</option>)}
@@ -137,7 +137,7 @@ export default function ListingBoard({ kinds, basePath, titleKey, variant }: { k
       {/* 카드(알바몬 순서): 회사 → 제목 → 채용 대상 → 지역·근무요일·시간 → 급여. 원문에 없는 값은 자리도 만들지 않는다 */}
       <ul className="jb-list">{list.map((l) => { const f = job ? factsOf(l) : null; const spot = f && spotOf(l, language, tt)
         // 생활 카드(방 = 다방, 중고 = 당근): 사진 → 가격 → 제목 → 조건 → 동네·올린 때
-        if (!job) { const { price, vnd: vndText } = priceOf(l); const where = [krText(areaOf(l), language), l.km !== null ? distanceLabel(l.km) : ''].filter(Boolean).join(' · '); return (
+        if (!job) { const { price, vnd: vndText } = priceOf(l); const where = [whereText(l, language), l.km !== null ? distanceLabel(l.km) : ''].filter(Boolean).join(' · '); return (
         <li key={l.id} className="jb-card jb-pcard" data-testid="listing">
           <button type="button" className="jb-star" aria-label="favorite" onClick={() => onFav(l.id)}>{fav.has(l.id) ? '♥' : '♡'}</button>
           <Link to={`/${basePath}/${l.id}`} className="jb-plink" data-testid="listing-link">

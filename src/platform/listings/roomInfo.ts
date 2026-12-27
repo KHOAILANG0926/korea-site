@@ -1,6 +1,8 @@
 /** 방(다방 방식) 표시 글: 가격 한 줄('월세 300/35'), 동네 이름, 사진 묶음. 값은 올린 사람이 적은 것만 쓴다. */
 import type { ExchangeRate, Listing } from '../data/types'
 import { formatMoney, toVnd } from './wage'
+import { krText } from './krTerms'
+import { placeText } from './placeName'
 
 type L = Pick<Listing, 'attrs' | 'price'>
 const num = (v: unknown) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? n : 0 }
@@ -26,6 +28,12 @@ export function areaOf(l: Pick<Listing, 'address' | 'city'>): string {
   if (w.length >= 2 && /구$/.test(w[1])) return `${w[0]} ${w[1]}`
   return l.city
 }
+/** 카드에 보일 곳: 동네를 알면 동네, 역·동 이름만 적힌 글이면 '서울 화곡역' */
+export function whereOf(l: Pick<Listing, 'address' | 'city'>): string {
+  const area = areaOf(l); const a = l.address.trim()
+  return a && area === l.city && a.length <= 30 && !a.startsWith(l.city) ? `${l.city} ${a}`.trim() : area
+}
+export const whereText = (l: Pick<Listing, 'address' | 'city'>, lang: string) => { const w = whereOf(l); return w === areaOf(l) ? krText(w, lang) : placeText(w, lang) }
 /** 동네별 건수(많은 순) */
 export function areaCounts(items: Pick<Listing, 'address' | 'city'>[]): [string, number][] {
   const m = new Map<string, number>(); for (const l of items) { const a = areaOf(l); if (a) m.set(a, (m.get(a) ?? 0) + 1) }
