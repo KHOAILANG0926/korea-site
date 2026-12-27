@@ -121,12 +121,12 @@ export const TIPS: Tip[] = [
     title: t('급하게 아프거나 불이 나면 119', 'Cấp cứu hoặc cháy: gọi 119', 'Emergency or fire: call 119'),
     sub: t('한국어를 못해도 신고하는 방법', 'Cách báo khi không biết tiếng Hàn', 'How to report without Korean'),
     steps: [
-      [t('119에 전화합니다', 'Gọi 119', 'Call 119'), t('구급차와 소방차를 부르는 번호입니다. 통역하는 사람을 함께 연결해 주는 전화 통역이 있습니다. 끊지 말고 기다리세요.', 'Số gọi xe cứu thương và cứu hỏa. Có phiên dịch qua điện thoại nối ba bên. Đừng cúp máy, hãy chờ.', 'This is the number for ambulances and fire trucks. They can add an interpreter to the call, so stay on the line.')],
-      [t('있는 곳을 먼저 말합니다', 'Nói địa điểm trước', 'Say where you are first'), t('주소를 모르면 가까운 역, 가게 이름, 건물 번호판의 숫자를 말하세요.', 'Nếu không biết địa chỉ, hãy nói tên ga, tên cửa hàng gần đó hoặc số trên biển nhà.', 'If you do not know the address, give a nearby station, shop name or the number plate on a building.')],
+      [t('119에 전화합니다', 'Gọi 119', 'Call 119'), t('구급차와 소방차를 부르는 번호입니다. 옆에 한국어를 하는 사람이 있으면 전화를 바꿔 달라고 하세요.', 'Số gọi xe cứu thương và cứu hỏa. Nếu bên cạnh có người biết tiếng Hàn, hãy nhờ họ nói giúp.', 'This is the number for ambulances and fire trucks. If someone near you speaks Korean, ask them to talk.')],
+      [t('무슨 일인지, 어디인지 말합니다', 'Nói có chuyện gì và ở đâu', 'Say what happened and where'), t('두 가지를 가장 먼저 말하세요. 주소를 모르면 가까운 역, 가게 이름, 건물 번호판의 숫자를 말하세요.', 'Hãy nói hai điều này đầu tiên. Nếu không biết địa chỉ, nói tên ga, tên cửa hàng gần đó hoặc số trên biển nhà.', 'Say these two things first. If you do not know the address, give a nearby station, shop name or the number plate on a building.')],
       [t('"사람이 다쳤어요" "불이 났어요"', '"사람이 다쳤어요" "불이 났어요"', '"사람이 다쳤어요" "불이 났어요"'), t('이 두 마디만 외워 두세요.', 'Sa-ram-i da-chyeo-sseo-yo: có người bị thương. Bu-ri na-sseo-yo: có cháy.', 'Sarami dachyeosseoyo: someone is hurt. Buri nasseoyo: there is a fire.')],
       [t('말하기 어려우면 문자나 앱', 'Khó nói thì nhắn tin hoặc dùng ứng dụng', 'Cannot talk? Text or use the app'), t('119로 문자를 보낼 수 있습니다. 119신고 앱과 누리집(119.go.kr)은 영어·중국어·일본어로 쓸 수 있고 한국어로 자동 번역됩니다.', 'Có thể nhắn tin đến 119. Ứng dụng 119신고 và trang 119.go.kr dùng được tiếng Anh, Trung, Nhật và tự dịch sang tiếng Hàn.', 'You can text 119. The 119신고 app and 119.go.kr work in English, Chinese and Japanese and translate into Korean automatically.')],
     ],
-    src: [['코리아넷(정부 대표 누리집) — 119 외국어 신고', 'https://www.korea.net/NewsFocus/Society/view?articleId=304396'], ['코리아타임스 — 119 전화 통역', 'https://www.koreatimes.co.kr/southkorea/others/20261210/119-emergency-hotline-adds-multilingual-service-for-foreign-residents']],
+    src: [['코리아넷(정부 대표 누리집) — 119 외국어 신고', 'https://www.korea.net/NewsFocus/Society/view?articleId=304396'], ['정책브리핑 — 119 신고, 제발 이것부터', 'https://www.korea.kr/news/policyNewsView.do?newsId=148850450']],
   },
   {
     id: 'factory-first-day', cat: 'work', photo: '/photos/jobs/welding.webp', go: 'full',
