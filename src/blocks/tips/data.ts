@@ -9,6 +9,8 @@ export interface Tip {
   steps: [T, T][]
   /** 우리 사이트에서 바로 이어지는 화면 */
   go?: 'hospital' | 'part' | 'full' | 'room'
+  /** 글 끝에 조용히 두는 한 줄(대표 2026-12-27 '대놓고 광고하면 안 된다'): 배너·단추로 만들지 않고, 우리 사이트면 우리 것이라고 적는다 */
+  tail?: { text: T; name: string; to: string }
   /** 확인한 곳 [이름, 주소]. 한국어 표현 글은 없음 */
   src: [string, string][]
 }
@@ -139,6 +141,20 @@ export const TIPS: Tip[] = [
       [t('근로계약서를 받아 둡니다', 'Giữ một bản hợp đồng lao động', 'Keep a copy of your contract'), t('시급, 일하는 시간, 쉬는 날이 적힌 종이를 한 장 받아 사진으로도 남겨 두세요.', 'Nhận một bản có ghi lương giờ, giờ làm, ngày nghỉ và chụp ảnh lại.', 'Get a copy showing pay, hours and days off, and take a photo of it.')],
     ],
     src: [['산업안전보건법령 요지(2026년 2월 기준, 한국콘텐츠진흥원 게시)', 'https://www.kocca.kr/about/laws/rule/safety_20260424_01.pdf'], ['산업안전보건기준에 관한 규칙 제32조(보호구의 지급)', 'https://www.law.go.kr/LSW/lumLsLinkPop.do?lspttninfSeq=75618']],
+  },
+  {
+    id: 'going-home', cat: 'visa', photo: '/photos/tips/going-home.webp',
+    title: t('베트남에 돌아가기 전에 챙길 돈과 준비', 'Trước khi về nước: tiền cần nhận và việc cần làm', 'Before you go home: money to claim and things to do'),
+    sub: t('출국 한 달 전부터 하는 일', 'Bắt đầu từ một tháng trước khi bay', 'Start a month before you fly'),
+    steps: [
+      [t('출국만기보험을 신청합니다', 'Xin nhận bảo hiểm mãn hạn xuất cảnh (출국만기보험)', 'Claim your departure insurance (출국만기보험)'), t('고용허가제(E-9 등)로 한 회사에서 1년 넘게 일했으면 받을 수 있습니다. 출국 한 달 전부터 늦어도 7일 전까지 삼성화재 외국인보험 02-2261-8400에 신청하세요. 3년이 지나면 받기 어려워집니다.', 'Nếu bạn đi theo chương trình EPS (E-9…) và làm trên 1 năm ở một công ty thì được nhận. Hãy xin từ 1 tháng đến chậm nhất 7 ngày trước khi bay, qua Samsung Fire 02-2261-8400. Quá 3 năm sẽ khó nhận.', 'If you came through EPS (E-9 etc.) and worked over a year at one company, you can claim it. Apply from one month to at least 7 days before your flight at Samsung Fire, 02-2261-8400. After 3 years it becomes hard to get.')],
+      [t('귀국비용보험도 함께 물어봅니다', 'Hỏi luôn bảo hiểm chi phí về nước (귀국비용보험)', 'Ask about return-cost insurance too (귀국비용보험)'), t('일을 시작할 때 비행기값으로 낸 보험입니다. 같은 전화번호에서 확인하세요.', 'Đây là khoản bạn đã đóng khi bắt đầu làm để dùng cho vé máy bay. Hỏi cùng số điện thoại trên.', 'You paid this when you started work, to cover your ticket home. Ask at the same number.')],
+      [t('국민연금으로 낸 돈을 돌려받습니다', 'Nhận lại tiền lương hưu đã đóng (국민연금)', 'Get your national pension money back (국민연금)'), t('E-9, H-2 비자로 낸 국민연금은 돌아갈 때 한 번에 받을 수 있습니다. 다른 비자는 나라마다 다르니 국민연금공단 1355에 물어보세요. 여권, 외국인등록증, 비행기표, 통장 사본을 가지고 출국 한 달 안에 지사로 갑니다.', 'Người đóng 국민연금 với visa E-9, H-2 có thể nhận lại một lần khi về nước. Visa khác tùy từng nước, hãy hỏi 1355. Trong vòng 1 tháng trước khi bay, mang hộ chiếu, thẻ đăng ký, vé máy bay và bản sao sổ ngân hàng đến chi nhánh.', 'Pension paid on an E-9 or H-2 visa can be refunded in one payment when you leave. For other visas it depends on your country, so ask 1355. Within a month of your flight, take your passport, residence card, ticket and a copy of your bank book to a branch.')],
+      [t('일한 기록을 남깁니다', 'Giữ lại giấy tờ đã làm việc', 'Keep proof of your work'), t('회사에 경력증명서를 부탁하고, 다룬 기계와 하던 일을 사진과 글로 적어 두세요. 한국어를 했다는 것도 베트남에 있는 한국 회사에 지원할 때 말할 수 있습니다.', 'Xin công ty giấy xác nhận kinh nghiệm (경력증명서), ghi lại máy móc và công việc bạn đã làm. Khi xin việc ở công ty Hàn Quốc tại Việt Nam, bạn có thể nói về cả tiếng Hàn của mình.', 'Ask your company for a career certificate (경력증명서) and note the machines and jobs you handled. Your Korean is also worth mentioning when you apply to Korean companies in Vietnam.')],
+      [t('돌아가기 전에 일자리를 봐 둡니다', 'Xem trước việc làm ở quê', 'Look at jobs back home before you go'), t('집에서 가까운 공장이나 가게가 사람을 뽑는지, 월급은 얼마인지 미리 알면 쉬는 기간을 줄일 수 있습니다.', 'Biết trước nhà máy, cửa hàng gần nhà có tuyển không và lương bao nhiêu sẽ giúp bạn đỡ phải nghỉ lâu.', 'Knowing which factories and shops near home are hiring, and what they pay, shortens the gap between jobs.')],
+    ],
+    tail: { text: t('고향 근처 일자리는 저희가 함께 운영하는 베트남 일자리 지도에서도 볼 수 있어요:', 'Bạn cũng có thể xem việc gần nhà trên bản đồ việc làm Việt Nam do chúng tôi vận hành:', 'You can also see jobs near home on the Vietnam job map we run:'), name: 'Việc gần Tôi', to: 'https://viecgantoi.vn' },
+    src: [['찾기쉬운 생활법령 — 외국인근로자의 출국', 'https://www.easylaw.go.kr/CSA/template/hwp/csm/2042/4-2-1-2/parsed/content.view.html'], ['국민연금공단 — 외국인 반환일시금', 'https://nps.or.kr/pnsinfo/ntpsklg/getOHAF0100M0.do'], ['국민연금공단 — 출국 전 신청 방법', 'https://www.npsonair.kr/advantages/3849']],
   },
   {
     id: 'dentist', cat: 'hospital', photo: '/photos/hospitals/l/d01.webp', go: 'hospital',
