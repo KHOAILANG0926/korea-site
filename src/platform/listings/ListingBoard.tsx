@@ -22,7 +22,7 @@ import { RateSource, WageText, useRates } from './WageText'
 import { distanceLabel, requestPosition, sortByDistance, type Coord } from '../geo/geo'
 import { useIsPc } from '../ui/useIsPc'
 import { NO_PICKS, pickJobs, type JobPicks } from './jobFilters'
-import { areaCounts, areaOf, whereText, hasRoomPrice, roomPriceText, roomVnd } from './roomInfo'
+import { areaCounts, areaOf, floorText, whereText, hasRoomPrice, roomPriceText, roomVnd } from './roomInfo'
 
 const JobBoardPc = lazyRetry(() => import('./JobBoardPc'))
 const LivingBoardPc = lazyRetry(() => import('./LivingBoardPc'))
@@ -83,7 +83,7 @@ export default function ListingBoard({ kinds, basePath, titleKey, variant }: { k
   // 종류 칸 짧게: 고르는 칸은 값만(원룸), 숫자 칸은 이름표 괄호의 단위를 붙여(관리비 5만원), 글 칸은 값만. 가격 줄에 이미 나온 칸(거래·보증금·월세)은 뺀다
   const PRICED = ['deal', 'deposit', 'rent']
   const facts = (l: Listing) => (kindOf(l.kind)?.fields ?? []).filter((f) => l.attrs[f.key] && !(hasRoomPrice(l) && PRICED.includes(f.key))).map((f) => { const label = t(f.labelKey as TextKey); const unit = /\(([^)]*)\)/.exec(label)?.[1] ?? ''; const v = String(l.attrs[f.key])
-    return f.type === 'select' ? optLabel(f, v) : f.type === 'number' ? `${f.key === 'size' ? '' : `${label.replace(/\s*\(.*\)/, '')} `}${v}${/^[㎡만]/.test(unit) ? unit : ` ${unit}`}`.trim() : tx(v) })
+    return floorText(f.key, v, language) ?? (f.type === 'select' ? optLabel(f, v) : f.type === 'number' ? `${f.key === 'size' ? '' : `${label.replace(/\s*\(.*\)/, '')} `}${v}${/^[㎡만]/.test(unit) ? unit : ` ${unit}`}`.trim() : tx(v)) })
   const dealName = (k: string) => t(`living.deal.${k}` as TextKey)
   // 생활 카드의 가격 한 줄과 동 환산(폰·PC 같이 씀)
   const priceOf = (l: Listing) => { const priced = l.kind === 'room' && hasRoomPrice(l); const vnd = priced ? roomVnd(l, rates, language) : null; return { price: priced ? roomPriceText(l, dealName) : l.price, vnd: vnd ? [vnd.deposit, vnd.rent].filter(Boolean).join(' · ') : '' } }
