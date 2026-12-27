@@ -125,7 +125,7 @@ export default function AdminPage() {
         {(reports.data ?? []).length === 0 && <p className="muted">{t('common.none')}</p>}
         <ul className="list">{(reports.data ?? []).map((r) => (
           <li key={r.id}><span>[{r.targetKind}] {r.reason} <small>({r.status})</small></span>
-            <span>{r.targetKind === 'listing' && <button onClick={() => void act(repo.adminHideListing(r.targetId))}>{t('admin.hide')}</button>}{r.status === 'open' && <button onClick={() => void act(repo.adminResolveReport(r.id))}>{t('admin.resolve')}</button>}</span></li>
+            <span>{(r.targetKind === 'question' || r.targetKind === 'answer') && <button data-testid="admin-hide-qna" onClick={() => void act(repo.removeQna(r.targetId))}>{t('admin.hide')}</button>}{r.targetKind === 'question' && <Link className="adm-view" to={`/qna/${r.targetId}`}>{t('adm.view')}</Link>}{r.targetKind === 'listing' && <button onClick={() => void act(repo.adminHideListing(r.targetId))}>{t('admin.hide')}</button>}{r.status === 'open' && <button onClick={() => void act(repo.adminResolveReport(r.id))}>{t('admin.resolve')}</button>}</span></li>
         ))}</ul>
 
         <h2 id="adm-members">{t('admin.members')} ({(members.data ?? []).length})</h2>

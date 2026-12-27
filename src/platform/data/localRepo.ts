@@ -98,6 +98,14 @@ export function createLocalRepo(storage: StorageLike, session: StorageLike | nul
     receivedApplications: () => ok(() => s.receivedApplications()),
     setApplicationStatus: (id, st) => ok(() => s.setApplicationStatus(id, st)),
 
+    questions: (q) => ok(() => s.questions(q)),
+    question: (id) => ok(() => s.question(id)),
+    askQuestion: (q) => ok(() => s.askQuestion(q)),
+    answerQuestion: (id, b) => ok(() => s.answerQuestion(id, b)),
+    pickAnswer: (id) => ok(() => s.pickAnswer(id)),
+    toggleHelpful: (id) => ok(() => s.toggleHelpful(id)),
+    removeQna: (id) => ok(() => s.removeQna(id)),
+
     favoriteIds: () => ok(() => s.favorites()),
     toggleFavorite: (ref) => ok(() => s.toggleFavorite(ref)),
     favoriteListings: () => ok(() => s.favorites().filter(isListingRef).map((r) => s.listing(listingIdOf(r))).filter((l): l is Listing => !!l && !l.hidden)),

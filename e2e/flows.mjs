@@ -70,6 +70,11 @@ try {
   // 생활 꿀팁: 머리 줄 → 목록 → 쪽 번호 → 글 → 뒤로 가면 보던 쪽
   await B.goto(base + '/'); await B.locator('.pc-info a[href="/tips"]').click(); ok('생활 꿀팁 목록(큰 글 + 카드 9)', await seen(B, 'tip') && await B.getByTestId('tip').count() === 10)
   await B.getByTestId('tip-pages').getByText('2', { exact: true }).click(); await B.getByTestId('tip').first().click(); ok('꿀팁 글: 확인한 곳', await seen(B, 'tip-src')); await B.goBack(); ok('꿀팁: 뒤로 가면 보던 쪽', B.url().endsWith('/tips?page=2'))
+  // 질문/답변: B가 질문 → A가 답 → B가 도움·고르기 → 목록에 답변 수
+  await B.goto(base + '/'); await B.locator('.pc-info a[href="/qna"]').click(); ok('질문/답변: 빈 목록 안내', await seen(B, 'qna-none')); await B.getByTestId('qna-new').click(); await B.getByTestId('ask-health').click(); await B.getByTestId('ask-title').fill('한국어를 못해도 병원에 갈 수 있나요?'); await B.getByTestId('ask-submit').click()
+  ok('질문 올리기 → 상세', await seen(B, 'qna-title')); const qUrl = B.url(); await A.goto(qUrl); await A.getByTestId('qna-body').fill('전화로 통역이 되는지 물어보세요'); await A.getByTestId('qna-send').click(); ok('답변 올리기', await seen(A, 'qna-answer'))
+  await B.goto(qUrl); await B.getByTestId('qna-helpful').click(); await B.getByTestId('qna-pick').click(); await B.waitForTimeout(300); ok('도움 됐어요·답 고르기', await B.locator('.qa article.best').count() === 1 && await B.getByTestId('qna-helpful').getAttribute('aria-pressed') === 'true')
+  await B.goto(base + '/qna?topic=health'); ok('질문 목록: 답변 수', await seen(B, 'qna-row') && (await B.getByTestId('qna-row').first().innerText()).includes('답변 1'))
   await B.goto(base + '/'); await B.getByTestId('home-search').fill('Incheon'); await B.getByTestId('home-search-btn').click(); ok('PC 메인에서 찾기', new URL(B.url()).searchParams.get('q') === 'Incheon' && await seen(B, 'search-hit')); await B.goto(base + '/')
   await B.goto(base + '/'); await seen(B, 'home-job'); ok('PC 메인에는 광장 입구 없음', (await B.getByTestId('svc-plaza').count()) === 0)
   await B.getByTestId('menu-part').click(); ok('PC 그림 메뉴 알바 → 알바 목록', B.url().endsWith('/jobs?type=part'))

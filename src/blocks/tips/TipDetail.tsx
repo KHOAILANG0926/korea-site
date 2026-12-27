@@ -27,6 +27,7 @@ export default function TipDetail() {
         <aside>
           {go && <Link className="tp-go" to={linkOf(x.go!)}><img src={go[2]} alt="" loading="lazy" /><div><b>{u[go[0]]}</b>{u[go[1]]}</div></Link>}
           <h3>{u.more}</h3>{related(x).map((y) => <Link key={y.id} className="tp-rel" to={`/tips/${y.id}`}><img src={y.photo} alt="" loading="lazy" /><span>{y.title[language]}</span></Link>)}
+          <h3>{u.wonder}</h3><Link className="btn tp-ask" to="/qna/new">{u.ask}</Link>
         </aside>
       </div>
     </section>
