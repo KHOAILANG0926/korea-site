@@ -8,7 +8,7 @@ import { krText } from '../../platform/listings/krTerms'
 import { placeText } from '../../platform/listings/placeName'
 import { photosFor } from './photos'
 import { useIsPc } from '../../platform/ui/useIsPc'
-import { arrange, deptOf, filesFor, fits, hoursText, loadFiles, loadIndex, nameHit, pageId, type Picks } from './data'
+import { arrange, deptOf, filesFor, fits, hoursText, loadFiles, loadIndex, nameHit, pageId, pageNumbers, type Picks } from './data'
 import { DEPTS, hosText, KINDS, langName, nationNames, pick, speakText } from './text'
 import './hospital.css'
 
@@ -19,7 +19,7 @@ const PAGE = 20
 const flip = <T,>(a: T[], v: T) => (a.includes(v) ? a.filter((x) => x !== v) : [...a, v])
 
 // 상세를 보고 돌아오면(뒤로) 고른 것·보던 자리를 그대로 둔다. 메뉴로 새로 들어오면 처음부터.
-let kept: { region: string; gu: string; q: string; p: Picks; near: Coord | null; max: number; touched: boolean; y: number } | null = null
+let kept: { region: string; gu: string; q: string; p: Picks; near: Coord | null; page: number; touched: boolean; y: number } | null = null
 
 /** 병원 찾기(대표 2026-12-25 시안 '병원찾기_PC'): 찾기 줄 → 왼쪽 고르는 칸 · 가운데 목록 · 오른쪽 지도. 병원 자료는 정부 공개 자료, 언어는 자료에 적힌 것만. */
 export default function Hospitals() {
@@ -28,7 +28,7 @@ export default function Hospitals() {
   const [region, setRegion] = useState(k0?.region ?? ''); const [gu, setGu] = useState(k0?.gu ?? ''); const [text, setText] = useState(k0?.q ?? ''); const [q, setQ] = useState(k0?.q ?? '')
   const dept0 = Number(sp.get('dept') ?? NaN)
   const [p, setP] = useState<Picks>(k0?.p ?? { langs: language === 'ko' ? [] : [language], depts: DEPTS[dept0] ? [dept0] : [], open: [] })
-  const [near, setNear] = useState<Coord | null>(k0?.near ?? null); const [msg, setMsg] = useState(''); const [max, setMax] = useState(k0?.max ?? PAGE); const [hot, setHot] = useState(''); const [tel, setTel] = useState(''); const box = useRef<HTMLUListElement>(null)
+  const [near, setNear] = useState<Coord | null>(k0?.near ?? null); const [msg, setMsg] = useState(''); const [page, setPage] = useState(k0?.page ?? 1); const [hot, setHot] = useState(''); const [tel, setTel] = useState(''); const box = useRef<HTMLUListElement>(null); const top = useRef<HTMLDivElement>(null)
   // 화면 언어를 바꾸면 고른 언어도 따라간다(직접 고른 뒤에는 그대로)
   const touched = useRef(k0?.touched ?? false); useEffect(() => { if (!touched.current) setP((o) => ({ ...o, langs: language === 'ko' ? [] : [language] })) }, [language])
   const idx = useAsync(() => loadIndex(), []); const files = idx.data ? filesFor(idx.data, region, q, near).join() : ''
@@ -37,12 +37,13 @@ export default function Hospitals() {
     const want: Picks = word === null ? p : { ...p, depts: [...new Set([...p.depts, word])] }
     return arrange((rows.data ?? []).filter((h) => (!gu || h.gu === gu) && fits(h, want) && (word !== null || nameHit(h, q))), p.langs, near)
   }, [rows.data, p, q, word, gu, near])
-  const key = [region, gu, q, near?.lat, JSON.stringify(p)].join('|'); const seen = useRef(key); useEffect(() => { if (seen.current === key) return; seen.current = key; setMax(PAGE); setHot('') }, [key])
-  const shown = useMemo(() => list.slice(0, max), [list, max]); const pics = useMemo(() => photosFor(shown, p.depts), [shown, p.depts])
-  const keep = () => { kept = { region, gu, q, p, near, max, touched: touched.current, y: window.scrollY } }
+  const key = [region, gu, q, near?.lat, JSON.stringify(p)].join('|'); const seen = useRef(key); useEffect(() => { if (seen.current === key) return; seen.current = key; setPage(1); setHot('') }, [key])
+  const shown = useMemo(() => list.slice((page - 1) * PAGE, page * PAGE), [list, page]); const pics = useMemo(() => photosFor(shown, p.depts), [shown, p.depts])
+  const keep = () => { kept = { region, gu, q, p, near, page, touched: touched.current, y: window.scrollY } }
   const landed = useRef(!k0); useEffect(() => { if (!landed.current && shown.length) { landed.current = true; window.scrollTo(0, k0!.y) } }, [shown.length, k0])
   const set = (g: keyof Picks, v: string | number) => { if (g === 'langs') touched.current = true; setP((o) => ({ ...o, [g]: flip(o[g] as (string | number)[], v) })) }
   const goNear = () => { if (near) { setNear(null); return } requestPosition(navigator.geolocation, (c) => { setMsg(''); setRegion(''); setGu(''); setNear(c) }, () => setMsg(x('denied'))) }
+  const pages = Math.ceil(list.length / PAGE); const go = (n: number) => { setPage(n); setHot(''); top.current?.scrollIntoView({ block: 'start' }) }
   const show = (id: string) => { setHot(id); const i = shown.findIndex((h) => h.id === id); box.current?.children[i]?.scrollIntoView({ block: 'center', behavior: 'smooth' }) }
   const guName = (g: string) => (language === 'ko' ? g : placeText(g, language)); const gus = idx.data?.regions.find((r) => r.s === region)?.gu ?? []
   const loading = idx.loading || rows.loading || (!!idx.data && !rows.data && !rows.error); const error = idx.error || rows.error
@@ -64,7 +65,7 @@ export default function Hospitals() {
       </form>
       <div className="pj-g">
         {pc ? <div className="pj-f">{picks}</div> : <details className="pj-f"><summary>{x('filters')}</summary>{picks}</details>}
-        <div className="pj-l">
+        <div className="pj-l" ref={top}>
           {msg && <p className="muted" role="alert">{msg}</p>}
           {!region && !near && !q && !loading && !error && <p className="hs-hint">{x('hint')}</p>}
           {error ? <p className="muted" role="alert">{x('fail')} <button type="button" className="chip" onClick={() => { idx.reload(); rows.reload() }}>{x('retry')}</button></p> : loading ? <p className="muted">{x('loading')}</p> : !list.length && <p className="muted" data-testid="hos-none">{x('none')}</p>}
@@ -84,11 +85,14 @@ export default function Hospitals() {
               <div className="hs-go">{h.tel ? <a href={`tel:${h.tel.replace(/[^\d+]/g, '')}`} onClick={() => setTel(h.id)}>{pc && tel === h.id ? h.tel : x('call')}</a> : <span className="muted">{x('noTel')}</span>}
                 {c && <a href={directionsUrl(c)} target="_blank" rel="noopener noreferrer">{x('dir')}</a>}</div>
             </li> })}</ul>
-          {!loading && list.length > max && <p><button type="button" className="btn btn--ghost" data-testid="hos-more" onClick={() => setMax(max + PAGE)}>{x('more')}</button></p>}
+          {!loading && pages > 1 && <nav className="hs-pages" aria-label={x('pages')} data-testid="hos-pages">
+            <button type="button" disabled={page === 1} aria-label={x('prev')} data-testid="hos-prev" onClick={() => go(page - 1)}>‹</button>
+            {pageNumbers(page, pages).map((n, i) => (n ? <button type="button" key={n} aria-current={n === page ? 'page' : undefined} onClick={() => go(n)}>{n}</button> : <span key={`gap${i}`}>…</span>))}
+            <button type="button" disabled={page === pages} aria-label={x('next')} data-testid="hos-next" onClick={() => go(page + 1)}>›</button></nav>}
           <div className="hs-note"><p>{x('note1')}</p><p>{x('note2')}</p><p>{x('src', idx.data?.asOf ?? '')} · <a href="/photos/hospitals/SOURCES.md" target="_blank" rel="noopener noreferrer">{x('photoSrc')}</a></p></div>
         </div>
         <aside className="pj-m"><div className="hs-map">{'geolocation' in navigator && <button type="button" className={near ? 'on' : ''} aria-pressed={!!near} data-testid="hos-near" onClick={goNear}>{x('near')}</button>}
-          <ListingMap items={shown.map((h) => ({ id: h.id, title: h.name, lat: h.lat, lng: h.lng }))} focus={region || near || q ? `${key}|${max}` : ''} onPick={show} /></div></aside>
+          <ListingMap items={shown.map((h) => ({ id: h.id, title: h.name, lat: h.lat, lng: h.lng }))} focus={region || near || q ? `${key}|${page}` : ''} onPick={show} /></div></aside>
       </div>
     </section>
   )
