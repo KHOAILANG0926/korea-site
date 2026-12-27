@@ -103,8 +103,10 @@ export const KIND_NAMES = {
   '미용 네일': ['Làm tóc, nail', 'Hair & nails'], 배달: ['Giao hàng', 'Delivery'], 사무: ['Nhân viên văn phòng', 'Office'], '통역 번역': ['Phiên dịch, biên dịch', 'Interpreter'],
   '식당 직원': ['Nhân viên quán ăn', 'Restaurant staff'], '직원 모집': ['Tuyển nhân viên', 'Staff wanted'],
 }
+/** 방 종류 이름: 모임 글에서 받은 방의 제목('Phòng one-room – 화곡역') 앞부분(jobi-app korea_fb_survey.ROOM_KINDS와 같음). */
+export const ROOM_NAMES = { 원룸: ['Phòng one-room', 'Studio'], 투룸: ['Nhà hai phòng trở lên', 'Two or more rooms'], 고시원: ['Phòng gosiwon', 'Gosiwon room'], '같이 살 사람 구함': ['Tìm người ở ghép', 'Roommate wanted'], '방 있음': ['Phòng cho thuê', 'Room for rent'] }
 const pick = (lang) => (lang === 'vi' ? 0 : lang === 'en' ? 1 : -1)
-export const kindName = (kind, lang) => { const i = pick(lang); return i < 0 ? kind : KIND_NAMES[kind]?.[i ] ?? kind }
+export const kindName = (kind, lang) => { const i = pick(lang); return i < 0 ? kind : (KIND_NAMES[kind] ?? ROOM_NAMES[kind])?.[i] ?? kind }
 
 /** 이 글을 화면 언어로 번역해야 하는지(목록 제목·상세 자동 번역·서버가 같이 씀). 한국어 화면: 한글보다 다른 글자가 많은 글. 그 밖의 화면: 한글이 있는 글, 영어 화면은 베트남어 글도. */
 const VI_LETTER = /[ăâđêôơư\u1ea0-\u1ef9]|[àáãèéìíòóõùúýĩũ]/i

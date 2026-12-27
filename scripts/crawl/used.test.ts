@@ -50,6 +50,6 @@ describe('중고 물건 등록', () => {
   })
   it('오래된 중고 물건도 자동 마감 대상', async () => {
     const asked: string[] = []; vi.stubGlobal('fetch', vi.fn(async (u: string) => { asked.push(u); return { ok: true, json: async () => [] } }))
-    await closeOld({ headers: {} } as any, res()); expect(asked[0]).toContain('kind=in.(job,used)')
+    await closeOld({ headers: {} } as any, res()); expect(asked[0]).toContain('kind=in.(job,used,room)')
   })
 })

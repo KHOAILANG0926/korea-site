@@ -33,7 +33,7 @@ describe('GitHub 신분증', () => {
   })
   it('facebook 일자리·중고 등록·마감만 되고 다른 출처(마감 포함)·번호 확인·위치 다시 찾기는 403', async () => {
     expect((await post({ items: [item] })).body).toMatchObject({ inserted: 1, published: 1 }); expect(stored).toHaveLength(1)
-    for (const body of [{ items: [{ ...item, source: 'work24' }] }, { items: [{ source: 'work24', source_id: 'a', status: 'closed' }] }, { items: [{ ...item, status: 'open' }] }, { items: [{ ...item, kind: 'room' }] }, { check: { source: 'facebook', ids: ['a'] } }, { retry: { limit: 1 } }]) expect((await post(body)).code).toBe(403)
+    for (const body of [{ items: [{ ...item, source: 'work24' }] }, { items: [{ source: 'work24', source_id: 'a', status: 'closed' }] }, { items: [{ ...item, status: 'open' }] }, { items: [{ ...item, kind: 'shop' }] }, { check: { source: 'facebook', ids: ['a'] } }, { retry: { limit: 1 } }]) expect((await post(body)).code).toBe(403)
     expect(stored).toHaveLength(1)
     expect((await post({ items: [{ ...item, source_id: 'u1', kind: 'used', price: '50k', contact: '010-1234-5678', text: 'Pass tủ lạnh 50k 010-1234-5678' }] })).body).toMatchObject({ inserted: 1, published: 1 })
   })
