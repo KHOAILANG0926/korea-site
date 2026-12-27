@@ -2,7 +2,7 @@ import { useI18n } from '../i18n'
 import { pageNumbers } from './pages'
 import { pcText } from './pcText'
 
-/** 쪽 번호 줄 ‹ 1 2 3 › (병원·PC 일자리 목록). more: 아직 안 받은 글이 있으면 마지막 쪽에서도 › 로 이어 받는다. */
+/** 쪽 번호 줄 ‹ 1 2 3 › (병원·일자리·방·중고·상점 목록). more: 아직 안 받은 글이 있으면 마지막 쪽에서도 › 로 이어 받는다. */
 export default function Pager({ page, pages, go, id, more }: { page: number; pages: number; go: (n: number) => void; id: string; more?: boolean }) {
   const { language } = useI18n(); const x = pcText(language)
   if (pages < 2 && !more) return null
