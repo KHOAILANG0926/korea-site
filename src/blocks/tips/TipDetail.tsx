@@ -21,6 +21,7 @@ export default function TipDetail() {
           <span className="tp-k">{u[x.cat]}</span><h1>{x.title[language]}</h1>{x.src.length > 0 && <p className="tp-date">{u.date} {CHECKED}</p>}
           <img className="tp-photo" src={x.photo} alt="" />
           <ol>{x.steps.map(([h, p], i) => <li key={i}><i>{i + 1}</i><div><h2>{h[language]}</h2><p>{p[language]}</p></div></li>)}</ol>
+          {x.tail && <p className="tp-tail" data-testid="tip-tail">{x.tail.text[language]} <a href={x.tail.to} target="_blank" rel="noopener">{x.tail.name}</a></p>}
           {x.src.length > 0 && <div className="tp-src" data-testid="tip-src"><b>{u.checked}</b>{x.src.map(([n, to]) => <a key={to} href={to} target="_blank" rel="noopener noreferrer" lang="ko">{n}</a>)}<p>{u.note}</p></div>}
           <p className="tp-date"><a href="/photos/tips/SOURCES.md" target="_blank" rel="noopener noreferrer">{u.photoSrc}</a></p>
         </article>
