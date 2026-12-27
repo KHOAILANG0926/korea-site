@@ -35,12 +35,13 @@ export function listingService(def: ListingServiceDef): BlockDef {
         .filter((l) => (!city.length || city.some((c) => fold(l.city ?? '').includes(c))) && attrs.every(([k, v]) => String(l.attrs?.[k] ?? '') === v))
         .map((l) => ({ id: l.id, title: l.title, subtitle: l.city, to: `/${def.path}/${l.id}`, kind: l.kind }))
     },
+    // key: 서비스마다 화면을 새로 연다. 없으면 방·숙소에서 일자리로 넘어갈 때 앞 화면이 고른 종류(방)가 남아 일자리가 0건으로 보인다(대표 2026-12-27).
     routes: [
-      { path: '', element: <Board kinds={ids} basePath={def.path} titleKey={titleKey} variant={variant} /> },
-      { path: 'new', element: <Form kinds={ids} basePath={def.path} /> },
+      { path: '', element: <Board key={def.id} kinds={ids} basePath={def.path} titleKey={titleKey} variant={variant} /> },
+      { path: 'new', element: <Form key={def.id} kinds={ids} basePath={def.path} /> },
       // 간편 지원을 받는 종류가 있으면 지원 현황(지원자)·채용 관리(작성자) 화면이 붙는다
-      ...(kinds.some((k) => k.apply) ? [{ path: 'applied', element: <Applied basePath={def.path} /> }, { path: 'hiring', element: <Hiring basePath={def.path} kinds={kinds.filter((k) => k.apply).map((k) => k.id)} /> }] : []),
-      { path: ':id', element: <Detail basePath={def.path} variant={variant} /> },
+      ...(kinds.some((k) => k.apply) ? [{ path: 'applied', element: <Applied key={def.id} basePath={def.path} /> }, { path: 'hiring', element: <Hiring key={def.id} basePath={def.path} kinds={kinds.filter((k) => k.apply).map((k) => k.id)} /> }] : []),
+      { path: ':id', element: <Detail key={def.id} basePath={def.path} variant={variant} /> },
     ],
   }
 }
