@@ -84,6 +84,7 @@ try {
   await B.getByTestId('listing-type-all').click(); ok('PC 전체로 되돌리기', await B.getByTestId('listing').count() === all0)
   await B.locator('.pc-nav a', { hasText: /^(방·숙소|Phòng ở)$/ }).click(); await B.waitForTimeout(200); await B.locator('.pc-nav a[href="/living?kind=used"]').click(); await B.waitForTimeout(300)
   ok('PC 머리 줄: 방 → 중고거래로 목록이 바뀜', /^(중고거래|Đồ cũ|Used)/.test(await B.locator('.lv h1').innerText()))
+  for (const from of ['room', 'used', 'shop']) { await B.goto(base + `/living?kind=${from}`); await B.locator('.lv').waitFor(); await B.locator('.pc-nav a[href="/jobs"]').first().click(); ok(`PC ${from} 목록을 보다가 일자리를 누르면 일자리가 보임`, await seen(B, 'pick-work-part') && await seen(B, 'listing')) }
   await B.goto(base + '/living?kind=room'); ok('PC 방 목록: 이름·카드(가격 한 줄)', await seen(B, 'listing') && await B.locator('.lv--room').count() === 1 && (await B.getByTestId('listing').first().innerText()).includes('300/35'))
   await B.getByTestId('listing-link').first().click(); await seen(B, 'listing-detail'); ok('PC 방 상세: 가격이 연락 상자 안에 한 번', await B.locator('.jd-aside [data-testid=detail-wage]').count() === 1 && await B.getByTestId('detail-wage').count() === 1)
   await B.locator('.jd-back').click(); await B.waitForTimeout(300); ok('PC 상세에서 보던 방 목록으로', B.url().endsWith('/living?kind=room'))
