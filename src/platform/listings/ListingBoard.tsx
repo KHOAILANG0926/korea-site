@@ -22,7 +22,7 @@ import { RateSource, WageText, useRates } from './WageText'
 import { distanceLabel, requestPosition, sortByDistance, type Coord } from '../geo/geo'
 import { useIsPc } from '../ui/useIsPc'
 import { NO_PICKS, pickJobs, type JobPicks } from './jobFilters'
-import { areaCounts, areaOf, floorText, whereText, hasRoomPrice, roomPriceText, roomVnd } from './roomInfo'
+import { areaCounts, areaGroup, floorText, photoFirst, whereText, hasRoomPrice, roomPriceText, roomVnd } from './roomInfo'
 
 const JobBoardPc = lazyRetry(() => import('./JobBoardPc'))
 const LivingBoardPc = lazyRetry(() => import('./LivingBoardPc'))
@@ -56,7 +56,7 @@ export default function ListingBoard({ kinds, basePath, titleKey, variant }: { k
   const inRegion = city ? byAttr.filter((l) => l.city === city) : byAttr
   // 방(다방 방식, 대표 2026-12-24): 전국 지도에는 방이 있는 곳만 표시하고, 동네를 고르면 그 동네 방만 보이며 지도가 그 동네로 커진다
   const isPc = useIsPc(); const room = variant !== 'job' && kind === 'room'; const areas = room || (isPc && variant !== 'job') ? areaCounts(inRegion) : []; const area1 = areas.some(([a]) => a === area) ? area : ''
-  const inCity = area1 ? inRegion.filter((l) => areaOf(l) === area1) : inRegion
+  const inCity = area1 ? inRegion.filter((l) => areaGroup(l) === area1) : inRegion
   // 서비스별 칸(비자·기숙사 등)으로 거르는 선택 칸: 등록된 값이 있는 칸만 보인다.
   const attrChips = fields.filter((f) => optsOf(f.key).length > 0).map((f) => (
     <select key={f.key} className={`chip${af[f.key] ? ' on' : ''}`} value={af[f.key] ?? ''} data-testid={`filter-${f.key}`} aria-label={t(f.labelKey as TextKey)} onChange={(e) => setAf({ ...af, [f.key]: e.target.value })}>
@@ -65,7 +65,7 @@ export default function ListingBoard({ kinds, basePath, titleKey, variant }: { k
   ))
   // 기본 순서 = 최신순 위에 채용 대상 조건 차등(베트남인 채용 > 내 비자 맞음 > 외국인 가능 > 일반 > 한국 국적 필요). 빼는 공고 없음. '내 주변'을 고르면 거리순이 먼저.
   const { me } = useSession(); const viewer = viewerOf(me)
-  const shown = here ? sortByDistance(inCity, here) : rankByEligibility(inCity, viewer).map((l) => ({ ...l, km: null as number | null }))
+  const shown = here ? sortByDistance(inCity, here) : (variant === 'job' ? rankByEligibility(inCity, viewer) : photoFirst(inCity)).map((l) => ({ ...l, km: null as number | null }))
   // 일자리 탭(전체 / 알바·시간제): 지도·건수·목록이 같은 줄(list)을 쓴다. 주소 ?type=part로 바로 열 수 있다.
   const [part, setPart] = useState(sp.get('type') === 'part')
   const pc = isPc && variant === 'job'; const [picks, setPicks] = useState<JobPicks>(picksOf(sp)) // PC 왼쪽 고르는 칸
