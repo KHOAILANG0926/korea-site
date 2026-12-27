@@ -3,7 +3,7 @@
 import type { Realtime } from './realtime'
 import type { AdminListingQuery, AdminListingPage, AdminStats, BulkAction, ActionLogRow } from './adminQuery'
 import type { IntentSchemaKind, SearchIntent } from '../search/intent'
-import type { Application, ApplicationStatus, Character, ExchangeRate, Gender, Listing, ListingKind, Member, Message, MessageKind, Notice, RecruitPeriod, Role, Thread } from './types'
+import type { Application, ApplicationStatus, Character, ExchangeRate, Gender, Listing, ListingKind, Member, Message, MessageKind, Notice, QnaTopic, Question, QuestionRow, RecruitPeriod, ReportKind, Role, Thread } from './types'
 
 export interface AuthUser { id: string; email: string | null }
 export interface ThreadSummary { thread: Thread; title: string; otherId: string | null; last: Message | null; unread: number; memberCount: number }
@@ -108,7 +108,7 @@ export interface SocialRepo {
   block(otherId: string): Promise<void>
   unblock(otherId: string): Promise<void>
   blocked(): Promise<Member[]>
-  report(kind: 'member' | 'message' | 'listing', targetId: string, reason: string): Promise<void>
+  report(kind: ReportKind, targetId: string, reason: string): Promise<void>
 }
 /** 등록물(일자리·방·중고·상점 … 종류는 블록이 정함) */
 export interface ListingRepo {
@@ -129,6 +129,23 @@ export interface ApplicationRepo {
   receivedApplications(): Promise<Application[]>
   /** 작성자: viewed·accepted·rejected / 지원자: withdrawn */
   setApplicationStatus(id: string, status: ApplicationStatus): Promise<void>
+}
+export interface QuestionQuery { topic?: QnaTopic | null; query?: string; /** 답이 없는 질문만 */ open?: boolean; /** 1부터 */ page?: number; perPage?: number }
+/** 질문/답변. 읽기는 누구나, 쓰기는 로그인 회원 */
+export interface QnaRepo {
+  questions(q?: QuestionQuery): Promise<{ total: number; rows: QuestionRow[] }>
+  /** 답변은 고른 답 → 도움 많은 답 → 먼저 쓴 답 순서. 없거나 내린 글이면 null */
+  question(id: string): Promise<Question | null>
+  askQuestion(q: { topic: QnaTopic; title: string; body: string; imageUrl?: string | null }): Promise<string>
+  answerQuestion(questionId: string, body: string): Promise<void>
+  /** 질문한 사람: 답 고르기(다시 누르면 풀림) */
+  pickAnswer(answerId: string): Promise<void>
+  /** 도움 됐어요(다시 누르면 취소) */
+  toggleHelpful(answerId: string): Promise<void>
+  /** 질문·답변 내리기(쓴 사람·직원) */
+  removeQna(id: string): Promise<void>
+  /** 질문/답변 글 번역 { 원문: 번역 }(서버 연결 모드에서만). full = 질문 하나의 답변까지 */
+  translateQna?(ids: string[], to: string, full: boolean): Promise<Record<string, string>>
 }
 /** 관심·알림 */
 export interface InboxRepo {
@@ -184,4 +201,4 @@ export interface AdminRepo {
   /** until=null이면 정지 해제 */
   adminSuspend(id: string, until: number | null, reason?: string): Promise<void>
 }
-export type Repo = CoreRepo & AccountRepo & PlazaRepo & ChatRepo & SocialRepo & ListingRepo & ApplicationRepo & InboxRepo & FileRepo & TranslateRepo & RateRepo & PushRepo & GeoRepo & AdminRepo
+export type Repo = CoreRepo & AccountRepo & PlazaRepo & ChatRepo & SocialRepo & ListingRepo & ApplicationRepo & QnaRepo & InboxRepo & FileRepo & TranslateRepo & RateRepo & PushRepo & GeoRepo & AdminRepo

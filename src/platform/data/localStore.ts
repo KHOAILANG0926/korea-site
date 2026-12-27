@@ -1,6 +1,6 @@
 // DB가 연결되기 전의 저장소(브라우저 localStorage). 실제 DB 어댑터가 같은 메서드를 구현해 갈아끼운다.
 // 화면은 이 파일을 직접 쓰지 않고 core/index.ts의 store만 쓴다.
-import { emptyState, isExpired, type Application, type ApplicationStatus, type Character, type ExchangeRate, type Favorite, type Gender, type Listing, type ListingKind, type Member, type Role, type Message, type MessageKind, type State, type Thread, type ThreadKind, ONLINE_MS } from './types'
+import { emptyState, isExpired, type Application, type ApplicationStatus, type Character, type ExchangeRate, type Favorite, type Gender, type Listing, type ListingKind, type Member, type Role, type LocalAnswer, type LocalQuestion, type Message, type MessageKind, type QnaTopic, type Question, type QuestionRow, type ReportKind, type State, type Thread, type ThreadKind, ONLINE_MS } from './types'
 import { detectLang } from './detectLang'
 
 export interface StorageLike { getItem(k: string): string | null; setItem(k: string, v: string): void }
@@ -9,7 +9,7 @@ const SESSION_KEY = 'gh_current_member'
 
 export { RepoError as StoreError } from './errors'
 import { RepoError as StoreError } from './errors'
-import type { ListingPatch } from './repo'
+import type { ListingPatch, QuestionQuery } from './repo'
 import { BULK_MAX, listingStats, queryListings, statusOf, type ActionLogRow, type AdminListingPage, type AdminListingQuery, type AdminStats, type BulkAction } from './adminQuery'
 import { matchesQuery } from './searchText'
 
@@ -313,9 +313,53 @@ export class LocalStore {
   // ── 환율(급여 동 환산) — 읽기만. 실제 DB는 서버가 하루 한 번 갱신(api/rates-refresh.js), 로컬은 저장된 값(state.rates)만 보인다. ──
   exchangeRates(): ExchangeRate[] { return [...(this.state.rates ?? [])] }
   adminMembers(): Member[] { this.requireStaff(); return [...this.state.members].sort((a, b) => b.createdAt - a.createdAt) }
-  report(targetKind: 'member' | 'message' | 'listing', targetId: string, reason: string) {
+  report(targetKind: ReportKind, targetId: string, reason: string) {
     const me = this.requireMe(); if (!reason.trim()) throw new StoreError('empty')
     this.state.reports.push({ id: newId('r'), reporterId: me.id, targetKind, targetId, reason: reason.trim(), createdAt: this.now() }); this.save()
+  }
+
+  // ── 질문/답변(DB 함수 qna_*와 같은 규칙) ──
+  private qs() { return (this.state.questions ??= []) }
+  private as() { return (this.state.answers ??= []) }
+  private seen(ownerId: string) { const me = this.state.currentMemberId; return !me || !this.isBlockedEither(me, ownerId) }
+  private answersOf(q: LocalQuestion) { return this.as().filter((a) => a.questionId === q.id && !a.hidden && this.seen(a.ownerId)).sort((x, y) => Number(y.id === q.bestId) - Number(x.id === q.bestId) || y.helpful.length - x.helpful.length || x.createdAt - y.createdAt) }
+  private answerBy(id: string): LocalAnswer { const a = this.as().find((x) => x.id === id && !x.hidden); if (!a) throw new StoreError('not_found'); return a }
+  questions(q: QuestionQuery = {}): { total: number; rows: QuestionRow[] } {
+    const n = q.perPage ?? 10; const at = ((q.page ?? 1) - 1) * n
+    const all = this.qs().filter((x) => !x.hidden && this.seen(x.ownerId) && (!q.topic || x.topic === q.topic) && matchesQuery(`${x.title} ${x.body}`, q.query ?? '')).map((x) => ({ x, a: this.answersOf(x) })).filter((r) => !q.open || !r.a.length).sort((l, r) => r.x.createdAt - l.x.createdAt)
+    return { total: all.length, rows: all.slice(at, at + n).map(({ x, a }) => ({ id: x.id, topic: x.topic, title: x.title, lead: (a[0]?.body ?? x.body).slice(0, 160), imageUrl: x.imageUrl, lang: x.lang, answers: a.length, createdAt: x.createdAt })) }
+  }
+  question(id: string): Question | null {
+    const x = this.qs().find((y) => y.id === id && !y.hidden && this.seen(y.ownerId)); if (!x) return null
+    const me = this.state.currentMemberId ?? ''; const name = (m: string) => this.member(m)?.nickname ?? ''
+    return { id: x.id, topic: x.topic, title: x.title, body: x.body, imageUrl: x.imageUrl, lang: x.lang, ownerId: x.ownerId, ownerName: name(x.ownerId), bestId: x.bestId, createdAt: x.createdAt, answers: this.answersOf(x).map((a) => ({ id: a.id, body: a.body, lang: a.lang, helpful: a.helpful.length, voted: a.helpful.includes(me), ownerId: a.ownerId, ownerName: name(a.ownerId), createdAt: a.createdAt })) }
+  }
+  askQuestion(q: { topic: QnaTopic; title: string; body: string; imageUrl?: string | null }): string {
+    const me = this.requireMe(); this.requireActive(me); if (q.title.trim().length < 4) throw new StoreError('empty')
+    const x: LocalQuestion = { id: newId('q'), ownerId: me.id, topic: q.topic, title: q.title.trim(), body: q.body.trim(), imageUrl: q.imageUrl ?? null, lang: detectLang(`${q.title} ${q.body}`, me.language), bestId: null, hidden: false, createdAt: this.now() }
+    this.qs().push(x); this.save(); return x.id
+  }
+  answerQuestion(id: string, body: string) {
+    const me = this.requireMe(); this.requireActive(me); const x = this.qs().find((y) => y.id === id && !y.hidden && this.seen(y.ownerId)); if (!x) throw new StoreError('not_found')
+    if (body.trim().length < 2) throw new StoreError('empty')
+    this.as().push({ id: newId('a'), questionId: id, ownerId: me.id, body: body.trim(), lang: detectLang(body, me.language), helpful: [], hidden: false, createdAt: this.now() })
+    if (x.ownerId !== me.id) this.state.notices.push({ id: newId('n'), memberId: x.ownerId, text: `💬 ${x.title}`.slice(0, 80), link: `/qna/${id}`, read: false, createdAt: this.now() })
+    this.save()
+  }
+  pickAnswer(id: string) {
+    const me = this.requireMe(); this.requireActive(me); const a = this.answerBy(id); if (a.ownerId === me.id) throw new StoreError('self')
+    const x = this.qs().find((y) => y.id === a.questionId); if (!x || x.ownerId !== me.id) throw new StoreError('forbidden')
+    x.bestId = x.bestId === id ? null : id; this.save()
+  }
+  toggleHelpful(id: string) {
+    const me = this.requireMe(); this.requireActive(me); const a = this.answerBy(id); if (a.ownerId === me.id) throw new StoreError('self')
+    a.helpful = a.helpful.includes(me.id) ? a.helpful.filter((m) => m !== me.id) : [...a.helpful, me.id]; this.save()
+  }
+  removeQna(id: string) {
+    const me = this.requireMe(); const x = this.qs().find((y) => y.id === id) ?? this.as().find((y) => y.id === id)
+    if (!x || (x.ownerId !== me.id && me.role === 'user')) throw new StoreError('forbidden')
+    x.hidden = true; for (const q of this.qs()) if (q.bestId === id) q.bestId = null
+    this.save()
   }
 
   // ── 등록(일자리·생활 공통) ──

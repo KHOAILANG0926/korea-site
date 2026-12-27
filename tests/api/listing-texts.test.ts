@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import handler, { cardTexts, parseList, MAX_IDS } from '../../api/listing-texts.js'
+import handler, { cardTexts, parseList, MAX_IDS, QNA_CHARS } from '../../api/listing-texts.js'
 import { listingTextHash } from '../../api/listing-translate.js'
 
 const res = () => { const r: any = { code: 0, body: null }; r.status = (c: number) => { r.code = c; return r }; r.json = (b: unknown) => { r.body = b; return r }; return r }
@@ -11,12 +11,13 @@ const ROWS = [
   { id: '11111111-2222-3333-4444-777777777777', title: '물류센터 피킹 알바', description: '모집 직종: 물류 하역원\n[직무내용]\n- 상품 집품' },
 ]
 // 가짜 서버: 등록물 읽기(공개 권한)·번역 저장 표(해시+언어)·예산·AI(JSON 배열 답). AI 호출 횟수를 센다.
-function fake(opt: { cap?: number; bad?: boolean } = {}) {
-  const store = new Map<string, { body: string | null; cid: string }>(); let n = 0; const ai: string[] = []; const systems: string[] = []; let spent = 0
+function fake(opt: { cap?: number; bad?: boolean; qna?: string[] } = {}) {
+  const store = new Map<string, { body: string | null; cid: string }>(); let n = 0; const ai: string[] = []; const systems: string[] = []; const asked: any[] = []; let spent = 0
   vi.stubGlobal('fetch', vi.fn(async (u: string, init?: any) => {
     if (u.includes('/rest/v1/listings')) return { ok: true, json: async () => ROWS }
     if (u.includes('api.anthropic.com')) { const b = JSON.parse(init.body); systems.push(b.system); const t = b.messages[0].content; ai.push(t); const arr = (JSON.parse(t) as { title: string }[]).map((x) => x.title); return { ok: true, json: async () => ({ content: [{ type: 'text', text: opt.bad ? 'xx' : JSON.stringify(arr.map((s) => `Bản dịch tiếng Việt của tin: ${s}`)) }], usage: { input_tokens: 50, output_tokens: 30 } }) } }
     const a = JSON.parse(init.body); const k = `${a.h}:${a.l}`
+    if (u.includes('qna_texts')) { asked.push(a); return { ok: true, json: async () => opt.qna ?? [] } }
     if (u.includes('translate_request_hit')) return { ok: true, json: async () => true }
     if (u.includes('record_translation_usage')) return { ok: true, json: async () => null }
     if (u.includes('ai_budget_reserve')) { const okk = spent + a.micro <= (opt.cap ?? 1e9); if (okk) spent += a.micro; return { ok: true, json: async () => (okk ? 'h1' : null) } }
@@ -26,7 +27,7 @@ function fake(opt: { cap?: number; bad?: boolean } = {}) {
     if (u.includes('release_text_translation')) { store.delete(k); return { ok: true, json: async () => null } }
     return { ok: false }
   }))
-  return { store, ai, systems }
+  return { store, ai, systems, asked }
 }
 
 describe('api/listing-texts — 목록 글 묶음 번역', () => {
@@ -52,6 +53,13 @@ describe('api/listing-texts — 목록 글 묶음 번역', () => {
     expect(r.code).toBe(200); expect(s.ai).toHaveLength(1); expect(JSON.parse(s.ai[0])).toEqual([{ title: '물류센터 피킹 알바', about: '모집 직종: 물류 하역원\n- 상품 집품' }, { title: 'GS25 편의점 야간', about: '' }])
     expect(r.body.texts['물류센터 피킹 알바']).toBe('Bản dịch tiếng Việt của tin: 물류센터 피킹 알바'); expect(s.store.get(`${listingTextHash('GS25 편의점 야간')}:vi`)?.body).toBe('Bản dịch tiếng Việt của tin: GS25 편의점 야간')
     r = res(); await handler(req(), r); expect(s.ai).toHaveLength(1); expect(Object.keys(r.body.texts)).toHaveLength(2)
+  })
+  it('질문/답변: DB 함수로 읽은 글만 번역하고, 긴 글은 나눠서(more) 다음 요청에 이어 간다', async () => {
+    const long = '가 ' + 'KCN '.repeat(QNA_CHARS / 4); const s = fake({ qna: ['허리가 아파요', 'Gọi điện trước nhé', long.trim()] }); const body = { qna: true, full: true, ids: [A], to: 'vi' }
+    let r = res(); await handler(req(body), r); expect(s.asked[0]).toEqual({ ids: [A], p_full: true }); expect(JSON.parse(s.ai[0]).map((x: any) => x.title)).toEqual(['허리가 아파요', long].slice(0, 1)); expect(s.systems[0]).toContain('questions and answers')
+    expect(r.body.more).toBe(true); expect(Object.keys(r.body.texts)).toEqual(['허리가 아파요'])
+    r = res(); await handler(req(body), r); expect(r.body.more).toBeUndefined(); expect(Object.keys(r.body.texts)).toHaveLength(2); expect(s.ai).toHaveLength(2)
+    r = res(); await handler(req({ ...body, ids: [A, B] }), r); expect(s.asked[2].p_full).toBe(false)
   })
   it('예산을 넘으면 AI를 부르지 않고 원문(빈 번역) + paused, 신청은 풀림', async () => {
     const s = fake({ cap: 1 }); const r = res(); await handler(req(), r)

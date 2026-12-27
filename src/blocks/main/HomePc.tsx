@@ -22,6 +22,8 @@ const GROUPS: { t: PcKey; ids: PcKey[] }[] = [{ t: 'gWork', ids: ['part', 'full'
 const ART: Partial<Record<PcKey, string>> = { full: 'jobs', room: 'room', used: 'used', shop: 'living' }
 const DEPTS: PcKey[] = ['d1', 'd2', 'd3', 'd4', 'd5']
 const DEPT_NO: Partial<Record<PcKey, number>> = { d1: 0, d2: 17, d3: 2, d4: 3, d5: 4 } // 병원 찾기 과 번호(blocks/hospital/text.ts DEPTS)
+/** 많이 묻는 질문 중 답이 되는 꿀팁 글이 있는 것은 그 글로 간다(blocks/tips/data.ts id) */
+const ANSWER: Partial<Record<PcKey, string>> = { q2: '/tips/unpaid-wage', q3: '/tips/move-address' }
 const SERVICES: [PcKey, PcKey][] = [['phone', 'p1'], ['remit', 'p2'], ['move', 'p3'], ['visa', 'p4']]
 
 /** 새 일자리 카드: 하는 일 · 위치 · 급여 세 줄만. 나머지는 상세에서 본다. */
@@ -67,7 +69,7 @@ export default function HomePc() {
       <section className="pc-sec"><div className="pc-hh"><h2>{x('cmp')}</h2></div>
         <div className="pc-svc">{SERVICES.map(([id, p]) => <Link key={id} to={linkOf(id)}><PcIcon id={id} /><b>{x(id)}</b><span>{x(p)}</span></Link>)}</div></section>
       <section className="pc-sec"><div className="pc-hh"><h2>{x('faq')}</h2><Link to={linkOf('qna')}>{x('all')} ›</Link></div>
-        <div className="pc-qa">{(['q1', 'q2', 'q3', 'q4'] as PcKey[]).map((k) => <Link key={k} to={linkOf('qna')}>{x(k)}{Icon.chevron({ size: 16 })}</Link>)}</div>
+        <div className="pc-qa">{(['q1', 'q2', 'q3', 'q4'] as PcKey[]).map((k) => <Link key={k} to={ANSWER[k] ?? linkOf('qna')}>{x(k)}{Icon.chevron({ size: 16 })}</Link>)}</div>
         <Link to={linkOf('ads')} className="pc-ad">{x('ad')}</Link></section>
     </div>
   )

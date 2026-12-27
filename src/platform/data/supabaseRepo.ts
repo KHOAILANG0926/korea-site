@@ -13,7 +13,7 @@ import { blobToDataUrl, imagePath, resizeAvatar, shrinkImage } from './files'
 import { reportError } from './errorBus'
 import { sanitizeInternalRedirect } from '../auth/redirect'
 import { isListingRef, listingIdOf } from '../listings/ref'
-import { isExpired, type Application, type Character, type ExchangeRate, type Listing, type Member, type Message, type Notice, type Thread } from './types'
+import { isExpired, type Answer, type Question, type QuestionRow, type Application, type Character, type ExchangeRate, type Listing, type Member, type Message, type Notice, type Thread } from './types'
 import { ONLINE_MS } from './types'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -30,6 +30,10 @@ const toListing = (r: Row): Listing => ({ id: r.id, kind: r.kind, ownerId: r.own
 const toApplication = (r: Row): Application => ({ id: r.id, listingId: r.listing_id, applicantId: r.applicant_id, ownerId: r.owner_id, message: r.message ?? '', status: r.status, createdAt: t(r.created_at), updatedAt: t(r.updated_at) })
 const toMessage = (r: Row): Message => ({ id: String(r.id), threadId: r.thread_id, senderId: r.sender_id, text: r.body, lang: r.lang, createdAt: t(r.created_at), kind: r.kind ?? 'text', replyTo: r.reply_to == null ? null : String(r.reply_to), meta: r.meta ?? {}, editedAt: r.edited_at ? t(r.edited_at) : null, deletedAt: r.deleted_at ? t(r.deleted_at) : null })
 const toNotice = (r: Row): Notice => ({ id: r.id, memberId: r.member_id, text: r.text, link: r.link ?? null, read: !!r.read, createdAt: t(r.created_at) })
+
+const toQuestionRow = (r: Row): QuestionRow => ({ id: r.id, topic: r.topic, title: r.title, lead: r.lead ?? '', imageUrl: r.image_url ?? null, lang: r.lang, answers: Number(r.answers ?? 0), createdAt: t(r.created_at) })
+const toQuestion = (r: Row): Question => ({ id: r.id, topic: r.topic, title: r.title, body: r.body ?? '', imageUrl: r.image_url ?? null, lang: r.lang, ownerId: r.owner_id, ownerName: r.owner_name ?? '', bestId: r.best_id ?? null, createdAt: t(r.created_at),
+  answers: (r.answers ?? []).map((a: Row): Answer => ({ id: a.id, body: a.body, lang: a.lang, helpful: Number(a.helpful ?? 0), voted: !!a.voted, ownerId: a.owner_id, ownerName: a.owner_name ?? '', createdAt: t(a.created_at) })) })
 
 /** 로그인·가입 오류를 화면이 고르는 코드로 바꾼다(Supabase 오류 코드/문구 기준). */
 function authFail(error: { message: string; code?: string; status?: number } | null): void {
@@ -48,6 +52,7 @@ function fail(error: { message: string; code?: string } | null): void {
   const known: RepoErrorCode[] = ['already_applied', 'own_listing', 'external_listing', 'decided', 'withdrawn', 'last_admin', 'not_signed_in', 'blocked', 'self', 'not_found', 'empty', 'forbidden']
   const hit = known.find((k) => m.includes(k))
   if (hit) throw new RepoError(hit)
+  if (/too_many/.test(m)) throw new RepoError('rate_limited')
   if (/suspended/.test(m)) throw new RepoError('suspended', m)
   if (/not_member/.test(m)) throw new RepoError('not_member', m)
   if (/not_friend|banned|already_member|cannot_kick_self/.test(m)) throw new RepoError('forbidden', m)
@@ -332,6 +337,24 @@ export function createSupabaseRepo(rawUrl: string, rawKey: string): Repo {
     async receivedApplications() { const { data, error } = await sb.from('listing_applications').select('*').eq('owner_id', await uid()).order('created_at', { ascending: false }).limit(500); fail(error); return (data ?? []).map(toApplication) },
     async setApplicationStatus(id, status) { await rpc('set_application_status', { a: id, s: status }) },
 
+    // 질문/답변: 읽기·쓰기 모두 DB 함수로만(표 직접 권한 없음)
+    async questions(q = {}) { const { data, error } = await sb.rpc('qna_list', { p_topic: q.topic ?? null, p_q: q.query ?? '', p_open: !!q.open, p_page: q.page ?? 1, per_page: q.perPage ?? 10 }); fail(error); return { total: Number(data?.total ?? 0), rows: (data?.rows ?? []).map(toQuestionRow) } },
+    async question(id) { if (!/^[0-9a-f-]{36}$/.test(id)) return null; const { data, error } = await sb.rpc('qna_get', { q: id }); fail(error); return data ? toQuestion(data) : null },
+    async askQuestion(q) { const { data, error } = await sb.rpc('qna_ask', { p_topic: q.topic, p_title: q.title.trim(), p_body: q.body.trim(), p_image: q.imageUrl ?? null, p_lang: detectLang(`${q.title} ${q.body}`, await myLang()) }); fail(error); bump(); return String(data) },
+    async answerQuestion(id, body) { const { error } = await sb.rpc('qna_answer', { q: id, p_body: body.trim(), p_lang: detectLang(body, await myLang()) }); fail(error); bump() },
+    async pickAnswer(id) { const { error } = await sb.rpc('qna_pick', { a: id }); fail(error); bump() },
+    async toggleHelpful(id) { const { error } = await sb.rpc('qna_helpful', { a: id }); fail(error); bump() },
+    async removeQna(id) { const { error } = await sb.rpc('qna_remove', { x: id }); fail(error); bump() },
+    async translateQna(ids, to, full) {
+      const { data } = await sb.auth.getSession(); const token = data.session?.access_token; const texts: Record<string, string> = {}
+      for (let i = 0; i < 6; i++) { // 긴 글은 서버가 나눠서 번역한다(more)
+        const r = await fetch('/api/listing-texts', { method: 'POST', headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify({ qna: true, full, ids, to }) }).catch(() => null)
+        const j = r?.ok ? await r.json().catch(() => null) : null; if (!j || typeof j.texts !== 'object' || !j.texts) break
+        for (const [k, v] of Object.entries(j.texts as Record<string, unknown>)) if (typeof v === 'string') texts[k] = v
+        if (!j.more) break
+      }
+      return texts
+    },
     async favoriteIds() { const { data, error } = await sb.from('favorites').select('ref'); fail(error); return (data ?? []).map((r: Row) => r.ref as string) },
     async toggleFavorite(ref) {
       const me = await uid(); const has = await sb.from('favorites').select('ref').eq('member_id', me).eq('ref', ref).maybeSingle(); fail(has.error)
