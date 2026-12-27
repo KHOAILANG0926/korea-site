@@ -156,6 +156,8 @@ try {
   // 광장 → 친구 → 대화
   await A.goto(base + '/plaza'); await A.getByTestId('char-name').fill('오너'); await A.getByTestId('char-save').click()
   await B.goto(base + '/plaza'); await B.getByTestId('char-name').fill('시커'); await B.getByTestId('char-save').click()
+  await B.getByTestId('stage').click(); await B.waitForURL('**/chat/**'); await A.goto(base + '/plaza'); await A.getByTestId('stage').click(); await A.waitForURL('**/chat/**'); ok('광장 그림을 누르면 둘 다 같은 대화방', A.url().split('/').pop() === B.url().split('/').pop() && await seen(A, 'plaza-leave') && await A.getByTestId('room-members').count() === 0)
+  await A.getByTestId('chat-input').fill('광장 인사'); await A.getByTestId('chat-send').click(); await B.reload(); await seen(B, 'msgs'); await B.waitForTimeout(500); ok('광장 대화방에 쓴 글이 다른 사람에게 보임', (await B.getByTestId('msgs').innerText()).includes('광장 인사'))
   await B.goto(base + '/plaza/people'); await B.getByTestId('find-name').fill('오너'); await seen(B, 'person'); await seen(B, 'friend-add', 15000); await B.getByTestId('friend-add').click()
   await A.goto(base + '/me'); ok('친구 요청이 내 정보에 표시', await seen(A, 'friend-accept')); await A.getByTestId('friend-accept').click()
   await A.waitForTimeout(300); await B.goto(base + '/me'); await B.waitForTimeout(500); ok('수락 후 양쪽 친구', (await B.getByTestId('friend').first().innerText()).includes('✓'))

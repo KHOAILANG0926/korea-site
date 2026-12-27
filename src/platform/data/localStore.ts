@@ -1,6 +1,6 @@
 // DB가 연결되기 전의 저장소(브라우저 localStorage). 실제 DB 어댑터가 같은 메서드를 구현해 갈아끼운다.
 // 화면은 이 파일을 직접 쓰지 않고 core/index.ts의 store만 쓴다.
-import { emptyState, isExpired, type Application, type ApplicationStatus, type Character, type ExchangeRate, type Favorite, type Gender, type Listing, type ListingKind, type Member, type Role, type LocalAnswer, type LocalQuestion, type Message, type MessageKind, type QnaTopic, type Question, type QuestionRow, type ReportKind, type State, type Thread, type ThreadKind, ONLINE_MS } from './types'
+import { emptyState, isExpired, type Application, type ApplicationStatus, type Character, type ExchangeRate, type Favorite, type Gender, type Listing, type ListingKind, type Member, type Role, type LocalAnswer, type LocalQuestion, type Message, type MessageKind, type QnaTopic, type Question, type QuestionRow, type ReportKind, type State, type Thread, type ThreadKind, ONLINE_MS, PLAZA_ROOM } from './types'
 import { detectLang } from './detectLang'
 
 export interface StorageLike { getItem(k: string): string | null; setItem(k: string, v: string): void }
@@ -103,7 +103,9 @@ export class LocalStore {
     this.state.threads.push(t); this.save(); return t
   }
   joinRoom(threadId: string) {
-    const me = this.requireMe(); const t = this.thread(threadId)
+    const me = this.requireMe()
+    if (threadId === PLAZA_ROOM && !this.thread(PLAZA_ROOM)) this.state.threads.push({ id: PLAZA_ROOM, kind: 'group', title: '광장', memberIds: [], ref: 'plaza', createdAt: this.now(), createdBy: null })
+    const t = this.thread(threadId)
     if (!t || t.kind !== 'group') throw new StoreError('not_found')
     if (t.bannedIds?.includes(me.id)) throw new StoreError('forbidden')
     if (!t.memberIds.includes(me.id)) { t.memberIds.push(me.id); this.save() }
@@ -133,7 +135,7 @@ export class LocalStore {
     if (t && t.kind === 'group') { t.memberIds = t.memberIds.filter((x) => x !== me.id); if (t.createdBy === me.id) t.createdBy = t.memberIds[0] ?? null; this.save() }
   }
   thread(id: string) { return this.state.threads.find((t) => t.id === id) ?? null }
-  openRooms(): Thread[] { return this.state.threads.filter((t) => t.kind === 'group') }
+  openRooms(): Thread[] { return this.state.threads.filter((t) => t.kind === 'group' && t.id !== PLAZA_ROOM) }
   myThreads(): Thread[] {
     const me = this.state.currentMemberId; if (!me) return []
     return this.state.threads.filter((t) => t.memberIds.includes(me) && !(t.kind !== 'group' && this.isBlockedEither(me, t.memberIds.find((x) => x !== me) ?? '')))

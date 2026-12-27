@@ -14,7 +14,7 @@ import { reportError } from './errorBus'
 import { sanitizeInternalRedirect } from '../auth/redirect'
 import { isListingRef, listingIdOf } from '../listings/ref'
 import { isExpired, type Answer, type Question, type QuestionRow, type Application, type Character, type ExchangeRate, type Listing, type Member, type Message, type Notice, type Thread } from './types'
-import { ONLINE_MS } from './types'
+import { ONLINE_MS, PLAZA_ROOM } from './types'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Row = Record<string, any>
@@ -220,7 +220,7 @@ export function createSupabaseRepo(rawUrl: string, rawKey: string): Repo {
     findPeople: (q) => peopleQuery(false, q),
     onlinePeople: () => peopleQuery(true),
     async rooms() {
-      const { data, error } = await sb.from('threads').select('*, thread_members(count)').eq('kind', 'group').order('created_at', { ascending: false }).limit(50); fail(error)
+      const { data, error } = await sb.from('threads').select('*, thread_members(count)').eq('kind', 'group').neq('id', PLAZA_ROOM).order('created_at', { ascending: false }).limit(50); fail(error)
       return (data ?? []).map((r: Row) => ({ id: r.id, kind: 'group' as const, title: r.title, memberIds: [], ref: r.ref ?? null, createdAt: t(r.created_at), memberCount: r.thread_members?.[0]?.count ?? 0 }))
     },
 
@@ -249,9 +249,9 @@ export function createSupabaseRepo(rawUrl: string, rawKey: string): Repo {
       if (!th.data) return null
       const me = await uid(); const ids = (th.data.thread_members as Row[]).map((x) => x.member_id as string)
       if (!ids.includes(me)) return null
-      const ms = await sb.from('messages').select('*').eq('thread_id', threadId).order('id', { ascending: true }).limit(500); fail(ms.error)
+      const ms = await sb.from('messages').select('*').eq('thread_id', threadId).order('id', { ascending: false }).limit(500); fail(ms.error)
       const map = await members(ids)
-      return { thread: { id: th.data.id, kind: th.data.kind, title: th.data.title, memberIds: ids, ref: th.data.ref ?? null, createdAt: t(th.data.created_at), createdBy: th.data.created_by ?? null }, members: [...map.values()], messages: (ms.data ?? []).map(toMessage), reads: Object.fromEntries((th.data.thread_members as Row[]).map((x) => [x.member_id as string, t(x.last_read_at)])) }
+      return { thread: { id: th.data.id, kind: th.data.kind, title: th.data.title, memberIds: ids, ref: th.data.ref ?? null, createdAt: t(th.data.created_at), createdBy: th.data.created_by ?? null }, members: [...map.values()], messages: (ms.data ?? []).map(toMessage).reverse(), reads: Object.fromEntries((th.data.thread_members as Row[]).map((x) => [x.member_id as string, t(x.last_read_at)])) }
     },
     async kickMember(threadId, memberId) { const { error } = await sb.rpc('kick_member', { t: threadId, who: memberId }); fail(error); bump() },
     async inviteToRoom(threadId, memberId) { const { error } = await sb.rpc('invite_to_room', { t: threadId, who: memberId }); fail(error); bump() },
