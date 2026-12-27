@@ -8,7 +8,8 @@ import { krText } from '../../platform/listings/krTerms'
 import { placeText } from '../../platform/listings/placeName'
 import { photosFor } from './photos'
 import { useIsPc } from '../../platform/ui/useIsPc'
-import { arrange, deptOf, filesFor, fits, hoursText, loadFiles, loadIndex, nameHit, pageId, pageNumbers, type Picks } from './data'
+import Pager from '../../platform/ui/Pager'
+import { arrange, deptOf, filesFor, fits, hoursText, loadFiles, loadIndex, nameHit, pageId, type Picks } from './data'
 import { DEPTS, hosText, KINDS, langName, nationNames, pick, speakText } from './text'
 import './hospital.css'
 
@@ -85,10 +86,7 @@ export default function Hospitals() {
               <div className="hs-go">{h.tel ? <a href={`tel:${h.tel.replace(/[^\d+]/g, '')}`} onClick={() => setTel(h.id)}>{pc && tel === h.id ? h.tel : x('call')}</a> : <span className="muted">{x('noTel')}</span>}
                 {c && <a href={directionsUrl(c)} target="_blank" rel="noopener noreferrer">{x('dir')}</a>}</div>
             </li> })}</ul>
-          {!loading && pages > 1 && <nav className="hs-pages" aria-label={x('pages')} data-testid="hos-pages">
-            <button type="button" disabled={page === 1} aria-label={x('prev')} data-testid="hos-prev" onClick={() => go(page - 1)}>‹</button>
-            {pageNumbers(page, pages).map((n, i) => (n ? <button type="button" key={n} aria-current={n === page ? 'page' : undefined} onClick={() => go(n)}>{n}</button> : <span key={`gap${i}`}>…</span>))}
-            <button type="button" disabled={page === pages} aria-label={x('next')} data-testid="hos-next" onClick={() => go(page + 1)}>›</button></nav>}
+          {!loading && <Pager page={page} pages={pages} go={go} id="hos" />}
           <div className="hs-note"><p>{x('note1')}</p><p>{x('note2')}</p><p>{x('src', idx.data?.asOf ?? '')} · <a href="/photos/hospitals/SOURCES.md" target="_blank" rel="noopener noreferrer">{x('photoSrc')}</a></p></div>
         </div>
         <aside className="pj-m"><div className="hs-map">{'geolocation' in navigator && <button type="button" className={near ? 'on' : ''} aria-pressed={!!near} data-testid="hos-near" onClick={goNear}>{x('near')}</button>}
