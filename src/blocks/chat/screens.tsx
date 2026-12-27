@@ -14,7 +14,7 @@ import Composer from './Composer'
 import MessageBubble from './MessageBubble'
 import RoomMembers from './RoomMembers'
 import ForwardPicker from './ForwardPicker'
-import { ONLINE_MS, type Message, type ThreadKind } from '../../platform/data/types'
+import { ONLINE_MS, PLAZA_ROOM, type Message, type ThreadKind } from '../../platform/data/types'
 import { useJobTitles } from '../../platform/listings/useJobTitles'
 import { errorKey } from '../../platform/ui/errorText'
 import './chat.css'
@@ -79,7 +79,7 @@ function InboxPanel({ activeId }: { activeId?: string }) {
   const [push, setPush] = useState<PushState>('unsupported')
   useEffect(() => { let live = true; void pushState(repo).then((p) => live && setPush(p), () => undefined); return () => { live = false } }, [repo])
   const togglePush = async () => { try { setPush(push === 'on' ? await disablePush(repo) : await enablePush(repo)) } catch { setNote(t('chat.push.failed')) } }
-  const all = threads.data ?? []; const needle = q.trim().toLowerCase()
+  const all = (threads.data ?? []).map((s) => (s.thread.id === PLAZA_ROOM ? { ...s, title: t('plaza.common') } : s)); const needle = q.trim().toLowerCase()
   const shown = all.filter((s) => (!kind || s.thread.kind === kind) && (!needle || s.title.toLowerCase().includes(needle) || (s.last?.text ?? '').toLowerCase().includes(needle)))
   const pinned = pins.map((id) => all.find((s) => s.thread.id === id)).filter((s): s is ThreadSummary => !!s)
   const total = all.reduce((n, s) => n + s.unread, 0)
@@ -191,7 +191,7 @@ export function Conversation() {
     <Gate><Split activeId={id}>
       {conv.loading ? <p className="cx-pick">{t('common.loading')}</p> : !conv.data || !me ? <p className="cx-pick" data-testid="conv-missing">{t('common.notFound')}</p> : (() => {
         const th = conv.data.thread; const direct = th.kind !== 'group'; const other = conv.data.members.find((m) => m.id === otherId)
-        const name = direct ? other?.nickname ?? '?' : th.title; const pinned = pins.includes(id)
+        const plaza = id === PLAZA_ROOM; const name = direct ? other?.nickname ?? '?' : plaza ? t('plaza.common') : th.title; const pinned = pins.includes(id)
         const nameOf = (uid: string) => conv.data!.members.find((m) => m.id === uid)?.nickname ?? '?'
         return (
           <section className="cx-room">
@@ -207,7 +207,7 @@ export function Conversation() {
                 </div>
                 <div className="cx-tools">
                   <button type="button" className={`call-ic${pinned ? ' on' : ''}`} aria-label={pinned ? t('chat.unpin') : t('chat.pin')} aria-pressed={pinned} data-testid="room-pin" onClick={() => { if (!toggle(id)) setNote(t('chat.pinMax')) }}>{Icon.star({ size: 16 })}</button>
-                  <CallPanel threadId={id} meId={me.id} peer={name} onRecord={(r) => void repo.sendRich(id, { kind: 'call', meta: { mode: r.mode, result: r.result, seconds: r.seconds } }).catch(() => undefined)} />
+                  {!plaza && <CallPanel threadId={id} meId={me.id} peer={name} onRecord={(r) => void repo.sendRich(id, { kind: 'call', meta: { mode: r.mode, result: r.result, seconds: r.seconds } }).catch(() => undefined)} />}
                 </div>
               </div>
               <div className="cx-ai">
@@ -228,9 +228,10 @@ export function Conversation() {
                 {direct && fstatus.data === 'accepted' && <span className="cx-chipok">✓ {t('chat.friend')}</span>}
                 {direct && fstatus.data === 'pending-in' && <button type="button" onClick={() => act(repo.acceptFriend(otherId))}>{t('me.accept')}</button>}
                 {direct && <button type="button" onClick={() => { const r = window.prompt(t('common.reportReason')); if (r) void act(repo.report('member', otherId, r).then(() => setNote(t('common.reported')))) }}>{t('common.report')}</button>}
+                {plaza && <button type="button" data-testid="plaza-leave" onClick={() => void act(repo.leaveRoom(id).then(() => nav('/plaza')))}>{t('chat.leave')}</button>}
                 {direct && <button type="button" data-testid="block" onClick={() => void act(repo.block(otherId).then(() => nav('/chat')))}>{t('common.block')}</button>}
               </div>
-              {!direct && <RoomMembers thread={th} members={conv.data.members} meId={me.id} act={(p) => void act(p)} onLeave={() => void act(repo.leaveRoom(id).then(() => nav('/plaza')))} />}
+              {!direct && !plaza && <RoomMembers thread={th} members={conv.data.members} meId={me.id} act={(p) => void act(p)} onLeave={() => void act(repo.leaveRoom(id).then(() => nav('/plaza')))} />}
             </div>
             <div className="cx-msgs" data-testid="msgs">
               <p className="cx-notice">{t('chat.cacheNote')}</p>

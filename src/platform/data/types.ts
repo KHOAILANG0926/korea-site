@@ -36,6 +36,8 @@ export interface Member {
 /** 마지막 접속이 이 시간 안이면 '접속 중'(광장·대화 공통) */
 export const ONLINE_MS = 2 * 60 * 1000
 export interface Character { memberId: string; name: string; age: number; gender: Gender; city: string; updatedAt: number }
+/** 광장 그림을 누르면 들어가는, 모두가 함께 쓰는 대화방(방장 없음). DB는 plaza_room 마이그레이션이 만든다. */
+export const PLAZA_ROOM = '00000000-0000-4000-8000-000000000b05'
 export interface Thread { id: string; kind: ThreadKind; title: string; memberIds: string[]; ref: string | null; createdAt: number; /** 그룹 방장(만든 사람) */ createdBy?: string | null; /** 시험 모드 전용: 강퇴된 사람 */ bannedIds?: string[] }
 export type MessageKind = 'text' | 'image' | 'video' | 'file' | 'voice' | 'call' | 'appointment'
 /** 메시지. kind 외 칸은 B07 확장(없으면 글자 메시지). meta: 첨부({path,name,size,mime})·일정({at,place,state})·통화({mode,result,seconds}) */

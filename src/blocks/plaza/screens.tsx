@@ -2,10 +2,11 @@ import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { openChat } from '../../platform/chat/openChat'
 import { useAsync, useRepo, useSession } from '../../platform/data/provider'
-import type { Gender } from '../../platform/data/types'
+import { PLAZA_ROOM, type Gender } from '../../platform/data/types'
 import { useI18n } from '../../platform/i18n'
 import Gate from '../../platform/ui/Gate'
 import { errorKey } from '../../platform/ui/errorText'
+import { Icon } from '../../platform/ui/icons'
 import PlazaLife from '../../platform/ui/PlazaLife'
 import { useSave } from '../../platform/ui/useSave'
 
@@ -44,8 +45,8 @@ export function PlazaHome() {
         </div>
         {mine.loading ? <p className="muted">{t('common.loading')}</p> : !c ? <CharacterForm /> : (
           <>
-            {/* 메인과 같은 광장 그림(대표 2026-12-27 "메인 사진에 있는 그 광장") */}
-            <div className="pz-scene" data-testid="stage" role="img" aria-label={t('plaza.title')}><PlazaLife quiet /></div>
+            {/* 메인과 같은 광장 그림(대표 2026-12-27 "메인 사진에 있는 그 광장"). 누르면 모두가 함께 쓰는 광장 대화방으로("대화방으로 들어가기") */}
+            <button type="button" className="pz-scene" data-testid="stage" onClick={() => go(repo.joinRoom(PLAZA_ROOM).then(() => nav(`/chat/${PLAZA_ROOM}`)))}><PlazaLife quiet /><b>{t('plaza.enter')} {Icon.chevron({ size: 18 })}</b></button>
             <div className="pz-mine"><span><b>{c.name}</b>{[c.age, t(`gender.${c.gender}` as const), c.city].filter(Boolean).join(' · ')}</span><button className="link" aria-expanded={edit} onClick={() => setEdit(!edit)} data-testid="char-edit">{t('plaza.editChar')}</button></div>
             {edit && <CharacterForm onClose={() => setEdit(false)} />}
             {err && <p className="pz-err" role="alert">{err}</p>}
