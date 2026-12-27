@@ -49,12 +49,12 @@ describe('수집 항목 변환', () => {
 describe('보낼 항목 파일(scripts/crawl/items) — ingest-send 워크플로가 그대로 보낸다', () => {
   const dir = resolve(__dirname, 'items'); const names = readdirSync(dir).filter((f) => f.endsWith('.json'))
   it('파일 이름은 워크플로가 받는 모양(영문 소문자·숫자·-)', () => { expect(names.length).toBeGreaterThan(0); for (const n of names) expect(n).toMatch(/^[a-z0-9][a-z0-9-]{0,60}\.json$/) })
-  it.each(names)('%s: 외국인 채용 조건 없는 공고만 빠지고 나머지는 변환, 원문 주소(URL)가 없음', (n) => {
+  it.each(names)('%s: 외국인 채용 조건 없는 공고만 빠지고 나머지는 변환·마감, 원문 주소(URL)가 없음', (n) => {
     const raw = readFileSync(join(dir, n), 'utf8'); const items = JSON.parse(raw)
     expect(raw).not.toMatch(/https?:\/\//)
-    const { rows, skipped } = planBatch(items)
+    const { rows, skipped, closed } = planBatch(items)
     const { no_foreign_target: general = 0, ...other } = skipped as Record<string, number>
-    expect(other).toEqual({}); expect(rows).toHaveLength(items.length - general)
+    expect(other).toEqual({}); expect(rows).toHaveLength(items.length - general - closed.length)
     for (const r of rows) { expect(r.attrs.extracted.company).toBeTruthy(); expect(r.price).toBeTruthy(); expect(r.address).toBeTruthy() }
   })
 })
