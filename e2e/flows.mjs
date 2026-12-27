@@ -191,6 +191,7 @@ try {
   await A.goto(base + '/admin'); ok('일반 회원은 관리자 화면 거절', await seen(A, 'admin-denied'))
   await C.evaluate(() => { const st = JSON.parse(localStorage.getItem('gh_local_state_v1')); st.members.find((m) => m.nickname === 'Iso').role = 'admin'; localStorage.setItem('gh_local_state_v1', JSON.stringify(st)) })
   await C.goto(base + '/admin'); ok('관리자 화면에 회원·등록물', await seen(C, 'admin-page') && (await C.getByTestId('admin-listings').locator('li').count()) >= 1)
+  ok('회원 가입 날짜·신규 가입자 수', /[1-9]/.test(await C.getByTestId('admin-new-members').innerText()) && /가입|joined|tham gia/.test(await C.getByTestId('admin-member').first().innerText()))
   await C.getByTestId('admin-toggle').first().click(); await C.waitForTimeout(300)
   ok('관리자가 등록물을 숨김', /숨김|Hidden|Đã ẩn/.test(await C.getByTestId('admin-listings').locator('li').first().locator('.adm-st').innerText()))
   await C.getByTestId('admin-sel-all').check(); await C.getByTestId('admin-bulk-publish').click(); await C.waitForTimeout(300)

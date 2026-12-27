@@ -33,6 +33,8 @@ export default function AdminPage() {
   if (!isStaff) return <p className="muted" data-testid="admin-denied">{t('err.forbidden')}</p>
   const st = stats.data; const rows = list.data?.rows ?? []; const total = list.data?.total ?? 0
   const go = (id: string) => document.getElementById(`adm-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  // 신규 가입: 오늘 0시부터 / 오늘을 포함한 7일(대표 2026-12-27 "가입 날짜 넣기")
+  const joinedSince = (daysAgo: number) => { const from = new Date(); from.setHours(0, 0, 0, 0); from.setDate(from.getDate() - daysAgo); return (members.data ?? []).filter((m) => m.createdAt >= from.getTime()).length }
   const label = { dash: 'adm.dash', review: 'adm.review', reports: 'admin.reports', members: 'admin.members', log: 'adm.log', settings: 'adm.settings' } as const
   const pick = (patch: Partial<Filter>) => { setF({ ...f, ...patch }); if (patch.q !== undefined) setQText(patch.q); setPage(0); setSel(new Set()) }
   const bulk = (ids: string[], a: BulkAction) => {
@@ -129,10 +131,11 @@ export default function AdminPage() {
         ))}</ul>
 
         <h2 id="adm-members">{t('admin.members')} ({(members.data ?? []).length})</h2>
+        <p data-testid="admin-new-members">{t('adm.newMembers', { a: joinedSince(0), b: joinedSince(6) })}</p>
         <p className="muted">{t('adm.staffNote')}</p>
         <ul className="list" data-testid="admin-members">{(members.data ?? []).map((m) => {
           const off = !!m.suspendedUntil && m.suspendedUntil > Date.now()
-          return <li key={m.id} data-testid="admin-member"><span>{m.nickname} <small>{t(`adm.role.${m.role}`)} · {m.country} · {m.language}{off ? ` · ${t('admin.suspended')}` : ''}</small></span>
+          return <li key={m.id} data-testid="admin-member"><span>{m.nickname} <small>{t(`adm.role.${m.role}`)} · {m.country} · {m.language} · {t('adm.joined', { d: new Date(m.createdAt).toLocaleDateString() })}{off ? ` · ${t('admin.suspended')}` : ''}</small></span>
             {isAdmin && m.id !== me?.id && <span>
               <select data-testid="admin-role" aria-label={t('adm.role')} value={m.role} onChange={(e) => void act(repo.adminSetRole(m.id, e.target.value as Role))}>
                 {(['user', 'staff', 'admin'] as const).map((r) => <option key={r} value={r}>{t(`adm.role.${r}`)}</option>)}
