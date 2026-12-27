@@ -55,7 +55,7 @@ describe('api/listing-texts — 목록 글 묶음 번역', () => {
     r = res(); await handler(req(), r); expect(s.ai).toHaveLength(1); expect(Object.keys(r.body.texts)).toHaveLength(2)
   })
   it('질문/답변: DB 함수로 읽은 글만 번역하고, 긴 글은 나눠서(more) 다음 요청에 이어 간다', async () => {
-    const long = '가'.repeat(QNA_CHARS - 3); const s = fake({ qna: ['허리가 아파요', 'Gọi điện trước nhé', long] }); const body = { qna: true, full: true, ids: [A], to: 'vi' }
+    const long = '가 ' + 'KCN '.repeat(QNA_CHARS / 4); const s = fake({ qna: ['허리가 아파요', 'Gọi điện trước nhé', long.trim()] }); const body = { qna: true, full: true, ids: [A], to: 'vi' }
     let r = res(); await handler(req(body), r); expect(s.asked[0]).toEqual({ ids: [A], p_full: true }); expect(JSON.parse(s.ai[0]).map((x: any) => x.title)).toEqual(['허리가 아파요', long].slice(0, 1)); expect(s.systems[0]).toContain('questions and answers')
     expect(r.body.more).toBe(true); expect(Object.keys(r.body.texts)).toEqual(['허리가 아파요'])
     r = res(); await handler(req(body), r); expect(r.body.more).toBeUndefined(); expect(Object.keys(r.body.texts)).toHaveLength(2); expect(s.ai).toHaveLength(2)
