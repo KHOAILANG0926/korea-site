@@ -13,7 +13,7 @@ import { Icon } from '../../platform/ui/icons'
 import { linkOf } from '../../platform/ui/pcLinks'
 import { pcText, type PcKey } from '../../platform/ui/pcText'
 import { PcIcon, PcIconDefs } from '../../platform/ui/PcIcons'
-import PlazaLife from './PlazaLife'
+import PlazaLife from '../../platform/ui/PlazaLife'
 import SearchBox from './SearchBox'
 
 const POPULAR = 6
