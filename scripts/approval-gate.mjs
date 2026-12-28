@@ -4,7 +4,7 @@
 // 판정: 하나라도 해당하면 Lee의 현재 커밋 Approve가 있어야 병합하고, 해당이 없으면 필수 검사(checks·deploy) 통과 뒤 자동 병합한다.
 // 승인 요청은 필수 검사가 모두 통과한 뒤에만 한다. 변경 내용을 못 받은 것은 위험이 아니라 대기다(승인 요청 아님). 새 승인 시스템은 없다(기존 GitHub Approve·ci·deploy).
 import { spawnSync } from 'node:child_process'
-import { readFileSync, existsSync } from 'node:fs'
+import { readdirSync, readFileSync, existsSync } from 'node:fs'
 import { linkedIssues, itemKey, taskHold } from './work-group.mjs'
 
 export const OWNER = 'KHOAILANG0926'
@@ -123,6 +123,26 @@ const hostsOf = (text) => {
   }
   return { hosts, tricky }
 }
+
+// 승인 워크플로는 기본 브랜치만 체크아웃한다. PR 파일·시험 문자열은 기준에 넣지 않는다.
+function crawlerHosts(read) {
+  const hosts = new Set()
+  const walk = (dir) => {
+    let files
+    try { files = readdirSync(new URL(`../${dir}/`, import.meta.url), { withFileTypes: true }) }
+    catch { return } // 기준을 못 읽은 주소는 승인 대상으로 남긴다.
+    for (const file of files) {
+      if (/^(?:\.|__|node_modules$|tests?[_-]?)|\.(?:test|spec)\./i.test(file.name)) continue
+      const path = `${dir}/${file.name}`
+      if (file.isDirectory()) walk(path)
+      if (!file.isFile() || !/\.(?:[mc]?[jt]s|py)$/.test(file.name)) continue
+      const code = (read(path) ?? '').split('\n').filter(line => !/^\s*(?:#|\/\/)/.test(line)).join('\n')
+      for (const host of hostsOf(code).hosts) hosts.add(host)
+    }
+  }
+  walk('scripts/crawl')
+  return hosts
+}
 const DDL_STRUCTURE = /\b(?:create|alter|drop)\s+(?:unlogged\s+|temporary\s+|temp\s+|materialized\s+)?(?:table|schema|type|domain|index|trigger|view|sequence|policy)\b|\b(?:add|drop|rename)\s+(?:column|constraint)\b|\balter\s+column\b/i
 export const SECRET_REF = /process\.env\.([A-Za-z0-9_]*(?:KEY|SECRET|TOKEN|PASSWORD|PASSWD))\b|os\.environ(?:\.get)?\W+["']([A-Za-z0-9_]*(?:KEY|SECRET|TOKEN|PASSWORD))\b|\bsecrets\.([A-Za-z0-9_]+)/g
 export const secretNames = (text) => new Set([...String(text ?? '').matchAll(SECRET_REF)].map((m) => m[1] ?? m[2] ?? m[3]))
@@ -158,9 +178,9 @@ function contentRisks(f, readBase) {
   if (/^supabase\/migrations\//.test(name) && DDL_STRUCTURE.test(text)) out.push({ n: 2, why: `${name}: DB 구조 변경(DDL)` })
   const added = hostsOf(lines.filter((l) => l[0] === '+').join('\n'))
   if (/^scripts\/crawl\//.test(name) && added.hosts.length) {
-    const known = new Set(hostsOf(readBase(name) ?? '').hosts)
+    const known = crawlerHosts(readBase)
     for (const host of new Set(added.hosts)) {
-      if (host && !known.has(host) && !['www.facebook.com', 'facebook.com', 'chat.zalo.me'].includes(host)) out.push({ n: 5, why: `${name}: 신규 수집처 ${host} — needs-lee` })
+      if (host && !known.has(host)) out.push({ n: 5, why: `${name}: 신규 수집처 ${host} — needs-lee` })
     }
   }
   for (const t of new Set(added.tricky)) out.push({ n: 3, why: `${name}: 주소에 @ 포함(접속지 위장 가능·판단 불가) ${t}` })

@@ -22,6 +22,7 @@ describe('일반 변경은 승인 없이 자동 병합', () => {
     ['CLAUDE.md·AGENTS.md·결정 문서 수정', [file('CLAUDE.md', ['규칙 추가'])], ctx()],
     ['AGENTS.md 수정', [file('AGENTS.md', ['규칙 추가'])], ctx()],
     ['docs/decisions/ 결정 문서 수정', [file('docs/decisions/ko/0009.md', ['결정 추가'])], ctx()],
+    ['기존 공개 읽기 파일 분리', [file('scripts/crawl/list.mjs', ["fetch('https://www.work24.go.kr/jobs')"], [], 'added')], ctx({ 'scripts/crawl/work24.mjs': "const base='https://www.work24.go.kr/'" })],
     ['기존 파싱', [file('scripts/crawl/new.mjs', ["html.trim()"])], ctx()],
     ['새 외부 도메인 주소 추가', [file('api/x.js', ["await fetch('https://evil.example.io/x')"])], ctx()],
     ['시험 파일', [file('scripts/crawl/ingest.test.ts', ['expect(1).toBe(1)'])], ctx()],
