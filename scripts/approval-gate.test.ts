@@ -23,6 +23,7 @@ describe('일반 변경은 승인 없이 자동 병합', () => {
     ['AGENTS.md 수정', [file('AGENTS.md', ['규칙 추가'])], ctx()],
     ['docs/decisions/ 결정 문서 수정', [file('docs/decisions/ko/0009.md', ['결정 추가'])], ctx()],
     ['기존 공개 읽기 파일 분리', [file('scripts/crawl/list.mjs', ["fetch('https://www.work24.go.kr/jobs')"], [], 'added')], ctx({ 'scripts/crawl/work24.mjs': "const base='https://www.work24.go.kr/'" })],
+    ['기존 API 응답', [file('api/handler.js', ["res.status(200).send(value)"])], ctx()],
     ['기존 파싱', [file('scripts/crawl/new.mjs', ["html.trim()"])], ctx()],
     ['새 외부 도메인 주소 추가', [file('api/x.js', ["await fetch('https://evil.example.io/x')"])], ctx()],
     ['시험 파일', [file('scripts/crawl/ingest.test.ts', ['expect(1).toBe(1)'])], ctx()],
@@ -54,7 +55,7 @@ describe('실제 승인 대상은 Lee Approve 전까지 병합하지 않음', ()
   it('⑤ 새 서버 함수가 쓰기를 함', () => need([file('api/new.js', ["await fetch(u, { method: 'POST' })"], [], 'added')], 5))
   it('⑤ 이미 쓰기가 있는 파일에 다른 쓰기 추가(확대)', () => need([file('api/old.js', ['await sb.from("other").insert(x)'])], 5, ctx({ 'api/old.js': 'await sb.from("t").insert(x)' })))
   it('크롤러 신규 전송과 수집처 승인', () => {
-    for (const line of ["fetch(u, { method: 'POST' })", "sb.from('t').insert(x)", "axios.post(u,x)", "fetch('https://new.example/jobs')"]) need([file('scripts/crawl/new.mjs', [line], [], 'added')], 5)
+    for (const line of ["fetch(url)", "new URL(path, base)", 'fetch(`https://${host}/jobs`)', "fetch(u, { method: 'POST' })", "sb.from('t').insert(x)", "axios.post(u,x)", "fetch('https://new.example/jobs')"]) need([file('scripts/crawl/new.mjs', [line], [], 'added')], 5)
   })
   it('동일 전송 한 번 더 추가도 승인', () => {
     const p = 'scripts/crawl/send.js'

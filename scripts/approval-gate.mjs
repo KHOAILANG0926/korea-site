@@ -125,6 +125,19 @@ const hostsOf = (text) => {
 }
 
 // 승인 워크플로는 기본 브랜치만 체크아웃한다. PR 파일·시험 문자열은 기준에 넣지 않는다.
+function dynamicRequest(line) {
+  // 호스트를 변수로 조합하거나 호출 지점에서 확인할 수 없는 새 요청만 올린다.
+  if (/https?:\/\/[^/\s'"`]*[{$]|https?:\/\/['"`]\s*\+/.test(line)) return true
+  const calls = /\b(?:fetch|axios(?:\.get)?|requests\.get|httpx\.get|urlopen|page\.goto|new\s+URL)\s*\(\s*/g
+  for (const m of line.matchAll(calls)) {
+    const arg = line.slice(m.index + m[0].length)
+    if (/^[fF]?['"`]https?:\/\/[^/\s'"`]+(?:\/|['"`]\s*[,)])/.test(arg)) continue
+    if (!m[0].startsWith('new') && /^['"`]\/[^/]/.test(arg)) continue
+    return true
+  }
+  return false
+}
+
 function crawlerHosts(read) {
   const hosts = new Set()
   const walk = (dir) => {
@@ -161,7 +174,8 @@ export function leeApprovedAt(reviews = [], sha, author) {
 const isTest = (p) => /\.test\.[mc]?[jt]sx?$|\.pglite\.test\.mjs$|(^|\/)tests\//.test(p)
 const CODE_PATH = (p) => /^(?:api|scripts|src|supabase)\//.test(p) && /\.(?:[mc]?[jt]sx?|py|sql)$/.test(p) && (!isTest(p) || /_production_check\.sql$/.test(p))
 const isComment = (l) => /^\s*(#|\/\/|\*|\/\*|<!--)/.test(l) || !l.trim()
-const WRITE_RE = /\bmethod["']?\s*[:=]\s*['"` ]*(?:POST|PUT|PATCH|DELETE)\b|\.(?:insert|upsert|delete|update|post|put|patch|upload|send|rpc)\s*\(/i
+const WRITE_RE = /method:\s*['"](?:POST|PUT|PATCH|DELETE)['"]|\.(?:insert|upsert|delete|update)\(/
+const CRAWL_WRITE_RE = /\bmethod["']?\s*[:=]\s*['"` ]*(?:POST|PUT|PATCH|DELETE)\b|\.(?:insert|upsert|delete|update|post|put|patch|upload|send|rpc)\s*\(/i
 const PAY_RE = /stripe|payment|checkout\.session|결제/i
 const norm = (l) => l.replace(/\s+/g, ' ').trim()
 const patchLines = (f, sign) => String(f.patch ?? '').split('\n').filter((l) => l.startsWith(sign) && !l.startsWith(sign.repeat(3))).map((l) => l.slice(1))
@@ -176,6 +190,11 @@ function contentRisks(f, readBase) {
   const scanned = text.replace(SECRET_REF, (m, ...g) => { const k = g.slice(0, 3).find(Boolean); return prior.has(k) && !/SERVICE_ROLE/i.test(k) ? '(같은 비밀키)' : m })
   for (const [label, re] of CONTENT_SIGNALS) if (re.test(label === '인증·비밀값' ? scanned : text)) out.push({ n: SIGNAL_N[label] ?? 5, why: `${name}: ${label}` })
   if (/^supabase\/migrations\//.test(name) && DDL_STRUCTURE.test(text)) out.push({ n: 2, why: `${name}: DB 구조 변경(DDL)` })
+  if (/^scripts\/crawl\//.test(name)) {
+    const removed = new Set(lines.filter(l => l[0] === '-').map(l => l.slice(1).trim()))
+    const changed = lines.filter(l => l[0] === '+').map(l => l.slice(1).trim()).filter(l => !removed.has(l))
+    if (changed.some(l => !/^(#|\/\/)/.test(l) && dynamicRequest(l))) out.push({ n: 5, why: `${name}: 새 동적 수집 주소 확인 필요` })
+  }
   const added = hostsOf(lines.filter((l) => l[0] === '+').join('\n'))
   if (/^scripts\/crawl\//.test(name) && added.hosts.length) {
     const known = crawlerHosts(readBase)
@@ -213,8 +232,8 @@ export function classify(files, ctx) {
       // 수집기는 같은 전송을 한 번 더 넣어도 확대다. 이동한 줄만 1:1로 상쇄한다.
       const removed = patchLines(f, '-').map(norm)
       const fresh = addCode.filter((l) => {
-        if (!WRITE_RE.test(l)) return false
-        if (!p.startsWith('scripts/crawl/')) return !existing.has(norm(l))
+        if (!p.startsWith('scripts/crawl/')) return WRITE_RE.test(l) && !existing.has(norm(l))
+        if (!CRAWL_WRITE_RE.test(l)) return false
         const at = removed.indexOf(norm(l))
         if (at < 0) return true
         removed.splice(at, 1)
