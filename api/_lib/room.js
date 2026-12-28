@@ -16,5 +16,5 @@ export function cleanRoom(raw) {
   if (/^[가-힣0-9]{1,15}역$/.test(String(r.station ?? ''))) out.station = r.station
   return out
 }
-/** 가격 글(한국 표기 한 줄, 등록 화면의 방 글과 같음): 월세 300/35 · 전세 4000 */
-export const roomPrice = (r) => (r.deal === 'jeonse' ? `전세 ${r.deposit}` : r.rent ? `월세 ${r.deposit ?? 0}/${r.rent}` : '')
+/** 가격 글(한국 표기 한 줄, 등록 화면의 방 글과 같음): 월세 300/35 · 전세 4000. 보증금을 모르면 0으로 적지 않고 '월세 65' */
+export const roomPrice = (r) => (r.deal === 'jeonse' ? `전세 ${r.deposit}` : r.rent ? `월세 ${r.deposit === undefined ? '' : `${r.deposit}/`}${r.rent}` : '')

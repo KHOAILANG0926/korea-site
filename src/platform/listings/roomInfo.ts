@@ -10,16 +10,28 @@ const num = (v: unknown) => { const n = Number(v); return Number.isFinite(n) && 
 export const hasRoomPrice = (l: L) => num(l.attrs.deposit) > 0 || num(l.attrs.rent) > 0
 /** 만원 숫자를 '300'·'4,000'·'1억 2,000'으로 */
 export const manText = (man: number) => { const eok = Math.floor(man / 10000); const rest = man % 10000; return eok ? `${eok}억${rest ? ` ${rest.toLocaleString('en-US')}` : ''}` : man.toLocaleString('en-US') }
-/** 가격 한 줄(한국 표기 그대로): 월세 300/35 · 전세 4,000. 금액 칸이 없으면 적힌 가격 글 */
+/** 저장하는 가격 글(한국 표기 한 줄): 월세 300/35 · 전세 4,000. 보증금 칸이 없으면 0으로 적지 않고 뺀다. 화면에는 roomPay를 쓴다 */
 export function roomPriceText(l: L, deal: (k: 'monthly' | 'jeonse') => string): string {
   if (!hasRoomPrice(l)) return l.price
   const d = num(l.attrs.deposit); const r = num(l.attrs.rent)
-  return l.attrs.deal === 'jeonse' || !r ? `${deal('jeonse')} ${manText(d)}` : `${deal('monthly')} ${manText(d)}/${manText(r)}`
+  return l.attrs.deal === 'jeonse' || !r ? `${deal('jeonse')} ${manText(d)}` : `${deal('monthly')} ${l.attrs.deposit === undefined || l.attrs.deposit === null ? '' : `${manText(d)}/`}${manText(r)}`
 }
-/** 베트남 동 환산(환율이 있을 때만): [보증금, 월세] */
-export function roomVnd(l: L, rates: ExchangeRate[], locale: string): { deposit: string | null; rent: string | null } {
-  const rate = rates.find((x) => x.currency === 'KRW'); const f = (man: number) => { const v = toVnd(man * 10000, rate); return v === null ? null : formatMoney(v, 'VND', locale) }
-  return { deposit: f(num(l.attrs.deposit)), rent: f(num(l.attrs.rent)) }
+/** 만원 칸을 읽기 쉬운 금액으로: 33 → '33만원' · '330.000 won' · '330,000 won'. '100/33'·'vạn won'은 외국인이 알기 어렵다(대표 2026-12-28) */
+export const wonText = (man: number, lang: string) => (lang === 'ko' ? `${manText(man)}만원` : `${Math.round(man * 10000).toLocaleString(lang === 'vi' ? 'vi-VN' : 'en-US')} won`).replace('억만원', '억원')
+/** 화면의 방 가격: 매달 내는 돈(main)과 보증금(deposit) 두 줄. 보증금 0 = '없음', 칸이 없으면(모름) 적지 않는다. 가격을 모르면 '가격 문의' */
+export function roomPay(l: L, lang: string): { main: string; deposit: string } {
+  const pick = (ko: string, vi: string, en: string) => (lang === 'ko' ? ko : lang === 'vi' ? vi : en)
+  if (!hasRoomPrice(l)) return { main: l.price || pick('가격 문의', 'Hỏi giá', 'Ask for price'), deposit: '' }
+  const d = num(l.attrs.deposit); const r = num(l.attrs.rent)
+  if (l.attrs.deal === 'jeonse' || !r) return { main: `${pick('전세', 'Jeonse', 'Jeonse')} ${wonText(d, lang)}`, deposit: '' }
+  const none = l.attrs.deposit !== undefined && l.attrs.deposit !== null && l.attrs.deposit !== '' && Number(l.attrs.deposit) === 0
+  return { main: pick(`월세 ${wonText(r, lang)}`, `${wonText(r, lang)}/tháng`, `${wonText(r, lang)}/month`), deposit: d ? `${pick('보증금', 'Cọc', 'Deposit')} ${wonText(d, lang)}` : none ? pick('보증금 없음', 'Không cọc', 'No deposit') : '' }
+}
+/** 베트남 동 환산 한 줄(환율이 있을 때만): '6.416.000 ₫/tháng · cọc 19.443.000 ₫' */
+export function roomVnd(l: L, rates: ExchangeRate[], lang: string): string {
+  const rate = rates.find((x) => x.currency === 'KRW'); const f = (man: number) => { const v = toVnd(man * 10000, rate); return v === null ? null : formatMoney(v, 'VND', lang) }
+  const dep = f(num(l.attrs.deposit)); const rent = f(num(l.attrs.rent)); const [per, word] = lang === 'ko' ? ['/월', '보증금'] : lang === 'vi' ? ['/tháng', 'cọc'] : ['/month', 'deposit']
+  return [rent && `${rent}${per}`, dep && (rent ? `${word} ${dep}` : dep)].filter(Boolean).join(' · ')
 }
 /** 층 칸이 숫자뿐이면 말을 붙인다: '4' → '4층'·'Tầng 4'·'Floor 4'. 직접 적은 글('반지하' 등)은 null(다른 칸처럼 보임) */
 export const floorText = (key: string, v: unknown, lang: string): string | null => { const n = key === 'floor' ? /^\s*(\d{1,2})\s*층?\s*$/.exec(String(v ?? ''))?.[1] : undefined; return !n ? null : lang === 'ko' ? `${n}층` : `${lang === 'vi' ? 'Tầng' : 'Floor'} ${n}` }

@@ -15,7 +15,7 @@ interface Props {
   kind: string; title: string; newTo: string; /** 지금 쪽의 글 */ rows: Row[]; count: number; /** 쪽을 넘기면 올라갈 자리 */ top: RefObject<HTMLDivElement>
   q: string; setQ: (s: string) => void; city: string; setCity: (s: string) => void; cities: string[]; /** 종류마다 다른 고르는 칸(방: 거래·방 종류) */ extra: ReactNode
   areas: [string, number][]; total: number; area: string; setArea: (s: string) => void; near: boolean; onNear?: () => void
-  /** 카드 글: 가격(없으면 빈 글)·동 환산·조건 */ priceOf: (l: Listing) => { price: string; vnd: string }; factsOf: (l: Listing) => string[]; titleOf: (title: string) => string; kindName: (k: string) => string
+  /** 카드 글: 가격(없으면 빈 글)·보증금(방)·동 환산·조건 */ priceOf: (l: Listing) => { price: string; deposit: string; vnd: string }; factsOf: (l: Listing) => string[]; titleOf: (title: string) => string; kindName: (k: string) => string
   isFav: (id: string) => boolean; onFav: (id: string) => void; map: ReactNode; status: ReactNode; foot: ReactNode
 }
 
@@ -38,11 +38,11 @@ export default function LivingBoardPc(p: Props) {
         <span><button type="button" className={p.near ? '' : 'on'} aria-pressed={!p.near} onClick={() => p.near && p.onNear?.()}>{t('listing.latest')}</button>{p.onNear && <button type="button" className={p.near ? 'on' : ''} aria-pressed={p.near} data-testid="listing-nearby" onClick={() => !p.near && p.onNear?.()}>{t('geo.nearby')}</button>}</span></div>
       {p.status}
       <div className={withMap ? 'lv-cols' : undefined}>
-        <ul className="lv-list">{p.rows.map((l) => { const { price, vnd } = p.priceOf(l); const img = imageOf(l); const fav = p.isFav(l.id); const facts = p.factsOf(l)
+        <ul className="lv-list">{p.rows.map((l) => { const { price, deposit, vnd } = p.priceOf(l); const img = imageOf(l); const fav = p.isFav(l.id); const facts = p.factsOf(l)
           const where = [one ? '' : p.kindName(l.kind), whereText(l, language), l.km !== null ? distanceLabel(l.km) : '', ago(l.createdAt, language)].filter(Boolean).join(' · ')
           return <li key={l.id} data-testid="listing"><Link to={`/living/${l.id}`} data-testid="listing-link">
             <i>{img ? <img src={img} alt="" loading="lazy" /> : t('living.noPhoto' as TextKey)}</i>
-            {price ? <><b data-testid="listing-price">{price}</b>{vnd && <small data-testid="listing-vnd">≈ {vnd}</small>}<span>{p.titleOf(l.title)}</span></> : <b>{p.titleOf(l.title)}</b>}
+            {price ? <><b data-testid="listing-price">{price}</b>{deposit && <span data-testid="listing-deposit">{deposit}</span>}{vnd && <small data-testid="listing-vnd">≈ {vnd}</small>}<span>{p.titleOf(l.title)}</span></> : <b>{p.titleOf(l.title)}</b>}
             {facts.length > 0 && <span data-testid="listing-cond">{facts.join(' · ')}</span>}
             <small>{where}</small>
           </Link><button type="button" className={`heart${fav ? ' on' : ''}`} aria-pressed={fav} aria-label="favorite" onClick={() => p.onFav(l.id)}>{Icon.heart({ size: 18 })}</button></li> })}</ul>

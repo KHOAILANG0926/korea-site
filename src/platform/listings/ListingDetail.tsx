@@ -21,7 +21,7 @@ import { WageText, useRates, samePay } from './WageText'
 import { WAGE_KEYS } from './wage'
 import { ApplyBox, ExpiryLine } from './Applications'
 import { EligTags } from './EligTags'
-import { floorText, hasRoomPrice, photosOf, roomPriceText, roomVnd } from './roomInfo'
+import { floorText, photosOf, roomPay, roomVnd, wonText } from './roomInfo'
 import { useIsPc } from '../ui/useIsPc'
 import { pcText } from '../ui/pcText'
 import './jobMessages'
@@ -181,10 +181,9 @@ export default function ListingDetail({ basePath, variant }: { basePath: string;
   // 생활(방·중고·상점) 상세: 일자리와 같은 모양(머리 → 기본 정보 → 위치 → 설명, 폰 아래·PC 오른쪽 연락 상자). 적힌 값만 보인다
   const label = (k: string) => t(k).replace(/\s*\(.*\)/, '')
   // 숫자 칸은 이름표 괄호의 단위를 값에 붙인다(보증금(만원) 300 → 보증금 · 300 만원)
-  const valueText = (f: { key: string; labelKey: string; type?: string }) => { const v = floorText(f.key, x.attrs[f.key], language) ?? fieldText(f.key); const unit = /\(([^)]*)\)/.exec(t(f.labelKey))?.[1] ?? ''; return v && f.type === 'number' && unit ? `${v}${/^[㎡만]/.test(unit) ? '' : ' '}${unit}` : v }
-  const priced = x.kind === 'room' && hasRoomPrice(x); const priceText = priced ? roomPriceText(x, (k) => t(`living.deal.${k}`)) : x.price
-  const vnd = priced ? roomVnd(x, rates, language) : null; const vndText = vnd && [vnd.deposit, vnd.rent].filter(Boolean).join(' · ')
-  const info = [[t('listing.price'), priceText], [t('common.city'), krText(x.city, language)], ...(kind?.fields ?? []).filter((f) => !WAGE_KEYS.includes(f.key)).map((f) => [label(f.labelKey), valueText(f)])].filter(([, v]) => v)
+  const valueText = (f: { key: string; labelKey: string; type?: string }) => { if (x.kind === 'room' && ['deposit', 'rent', 'fee'].includes(f.key) && Number(x.attrs[f.key]) > 0) return wonText(Number(x.attrs[f.key]), language); const v = floorText(f.key, x.attrs[f.key], language) ?? fieldText(f.key); const unit = /\(([^)]*)\)/.exec(t(f.labelKey))?.[1] ?? ''; return v && f.type === 'number' && unit ? `${v}${/^[㎡만]/.test(unit) ? '' : ' '}${unit}` : v }
+  const pay = x.kind === 'room' ? roomPay(x, language) : null; const priceText = pay ? pay.main : x.price; const vndText = pay ? roomVnd(x, rates, language) : ''
+  const info = [[t('listing.price'), [priceText, pay?.deposit].filter(Boolean).join(' · ')], [t('common.city'), krText(x.city, language)], ...(kind?.fields ?? []).filter((f) => !WAGE_KEYS.includes(f.key)).map((f) => [label(f.labelKey), valueText(f)])].filter(([, v]) => v)
   const shots = photosOf(x); const cur = shots[Math.min(shot, shots.length - 1)] ?? imageOf(x)
   const pt = validCoord(x.lat, x.lng) ? { lat: x.lat as number, lng: x.lng as number } : null
   const near = at('near') // 역 이름만 적힌 수집 방: 핀 대신 '역 근처'
@@ -197,7 +196,7 @@ export default function ListingDetail({ basePath, variant }: { basePath: string;
         <button className="btn btn--ghost jd-sq" data-testid="detail-fav" aria-label={t('nav.favorites')} onClick={() => act(() => fav.toggle(x.id))}>{fav.has(x.id) ? '♥' : '♡'}<span className="jd-sq-t"> {t('nav.favorites')}</span></button>
     </>
   )
-  const payLine = priceText && <p className="jd-pay" data-testid="detail-wage"><b>{priceText}</b>{vndText && <small> ≈ {vndText}</small>}</p>
+  const payLine = priceText && <p className="jd-pay" data-testid="detail-wage"><b>{priceText}</b>{pay?.deposit && <span className="jd-dep" data-testid="detail-deposit">{pay.deposit}</span>}{vndText && <small> ≈ {vndText}</small>}</p>
   const roomSum = x.kind === 'room' ? (kind?.fields ?? []).filter((f) => ['deposit', 'rent', 'fee', 'from'].includes(f.key)).map((f) => [label(f.labelKey), valueText(f)]).filter(([, v]) => v) : [] // PC 방 요약 칸
   // PC에서 사진이 3장 이상이면 큰 사진 하나 + 작은 사진(누르면 그 사진이 크게, 나머지는 이어서)
   const many = pc && shots.length >= 3; const turnShots = [...shots.slice(shot), ...shots.slice(0, shot)]; const side = turnShots.slice(1, shots.length >= 5 ? 5 : 3)

@@ -43,6 +43,7 @@ describe('방·숙소 등록', () => {
   it('모양이 틀린 칸은 버리고, 월세 없이 보증금만 있으면 전세로 보이지 않게 금액을 비운다', () => {
     expect(cleanRoom({ roomType: 'villa', rent: '35', deposit: 0, fee: 9999, floor: 'cao', from: '15/1', station: 'ga Hwagok' })).toEqual({ deal: 'monthly', rent: 35, deposit: 0 })
     expect(cleanRoom({ deposit: 500 })).toEqual({}); expect(roomPrice(cleanRoom({ deal: 'jeonse', deposit: 8000 }))).toBe('전세 8000'); expect(cleanRoom(null)).toEqual({})
+    expect([roomPrice(cleanRoom({ rent: 65 })), roomPrice(cleanRoom({ rent: 35, deposit: 0 }))]).toEqual(['월세 65', '월세 0/35']) // 보증금을 모르는 것과 없는 것은 다르다
   })
   it('카드의 곳: 주소가 있으면 동네, 역만 있으면 지역+역', () => {
     expect(whereOf({ address: '서울 강서구 화곡로 1', city: '서울' })).toBe('서울 강서구'); expect(whereOf({ address: '', city: '대전' })).toBe('대전')
