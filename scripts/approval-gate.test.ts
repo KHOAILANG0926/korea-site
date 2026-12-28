@@ -55,6 +55,11 @@ describe('실제 승인 대상은 Lee Approve 전까지 병합하지 않음', ()
   it('크롤러 신규 전송과 수집처 승인', () => {
     for (const line of ["fetch(u, { method: 'POST' })", "sb.from('t').insert(x)", "axios.post(u,x)", "fetch('https://new.example/jobs')"]) need([file('scripts/crawl/new.mjs', [line], [], 'added')], 5)
   })
+  it('동일 전송 한 번 더 추가도 승인', () => {
+    const p = 'scripts/crawl/send.js'
+    const line = 'axios.post(url, payload)'
+    need([file(p, [line, line], [line])], 5, ctx({ [p]: line }))
+  })
   it('핵심 규정 보호', () => need([file('.claude/RULES_CORE.md', [], ['rule'])], 4))
   it('⑤ 크롤러의 결제 관련 새 코드는 승인', () => need([file('scripts/crawl/pay.mjs', ["const s = await stripe.checkout.sessions.create({})"], [], 'added')], 5))
   it('needs-lee 라벨', () => { const d = run([file('docs/INGEST.md', ['a'])], { labels: ['needs-lee'] }); expect(d.mergeable).toBe(false) })

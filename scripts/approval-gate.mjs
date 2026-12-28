@@ -113,7 +113,7 @@ export const CONTENT_SIGNALS = [
 ]
 // 주소 뽑기(Codex·검토관 지적: 'https://www.google.com@evil.io'는 실제 접속지가 @ 뒤, 'wss://'·'//host'도 주소): 어떤 scheme://도, 따옴표·괄호·= 뒤의 //host.도메인도 본다.
 // '@'가 든 주소는 접속지를 속이는 형태라 허용 목록과 상관없이 판단 불가로 올린다(hostsOf가 tricky로 돌려줌).
-// 새 외부 도메인 추가는 승인 대상에서 뺐다(2026-12-28) — 크롤러·수집 대상 사이트 추가를 막지 않기 위해서다.
+// 수집기에서는 새 호스트를 편입 후보로 검사한다.
 const hostsOf = (text) => {
   const hosts = [], tricky = []
   for (const m of String(text).matchAll(/(?:\b[a-z][a-z0-9+.-]*:\/\/|(?:^|["'`(=\s,])\/\/(?=[A-Za-z0-9.-]+\.[A-Za-z]{2,}))([^\s/?#"'`)<>\\]*)/gi)) {
@@ -147,7 +147,7 @@ const norm = (l) => l.replace(/\s+/g, ' ').trim()
 const patchLines = (f, sign) => String(f.patch ?? '').split('\n').filter((l) => l.startsWith(sign) && !l.startsWith(sign.repeat(3))).map((l) => l.slice(1))
 const SIGNAL_N = { 'DB 권한·보안 설정': 1, '인증·비밀값': 3, '명령 실행·위험 API': 5 }
 
-/** JOBI contentRisks 중 이 저장소에 해당하는 부분(내용 신호·같은 비밀키 재참조 제외·주소 위장·DDL). 새 외부 주소는 승인 대상이 아니다(2026-12-28). 결과: [{n, why}] */
+/** JOBI contentRisks 중 이 저장소에 해당하는 부분(내용 신호·같은 비밀키 재참조 제외·주소 위장·DDL). 수집기 신규 호스트 포함. 결과: [{n, why}] */
 function contentRisks(f, readBase) {
   const out = []; const name = f.filename
   const lines = String(f.patch).split('\n').filter((l) => /^[+-]/.test(l) && !/^(?:\+\+\+|---)/.test(l))
@@ -190,7 +190,16 @@ export function classify(files, ctx) {
     // ⑤ 새 쓰기: 서버 함수·운영 도구가 운영 DB·외부에 쓰는 줄 — 기준 파일·지운 줄에 같은 줄이 이미 있으면 기존 쓰기, 없으면 새 쓰기(확대)
     if (/^(api|scripts\/ops|scripts\/crawl)\//.test(p)) {
       const base = ctx.readBase(p); const existing = new Set([...(base ?? '').split('\n'), ...patchLines(f, '-')].map(norm))
-      const fresh = addCode.filter((l) => WRITE_RE.test(l) && !existing.has(norm(l)))
+      // 수집기는 같은 전송을 한 번 더 넣어도 확대다. 이동한 줄만 1:1로 상쇄한다.
+      const removed = patchLines(f, '-').map(norm)
+      const fresh = addCode.filter((l) => {
+        if (!WRITE_RE.test(l)) return false
+        if (!p.startsWith('scripts/crawl/')) return !existing.has(norm(l))
+        const at = removed.indexOf(norm(l))
+        if (at < 0) return true
+        removed.splice(at, 1)
+        return false
+      })
       if (fresh.length) hit(5, `${p}: 기존에 없던 쓰기 호출(${base == null ? '새 파일' : '새 줄'}) — ${norm(fresh[0]).slice(0, 80)}`)
       else if (addCode.some((l) => PAY_RE.test(l)) && !(base != null && PAY_RE.test(base))) hit(5, `${p}: 결제 관련 새 코드`)
     }
