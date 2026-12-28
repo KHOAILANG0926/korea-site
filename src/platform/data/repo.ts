@@ -166,6 +166,8 @@ export interface TranslateRepo {
   translateListingTitles?(ids: string[], to: string): Promise<Record<string, string>>
   /** 메인 AI 검색: 검색어를 찾을 조건으로 바꾼다(서버 연결 모드에서만. 한도·장애면 RepoError — 화면은 기본 검색만 보인다) */
   searchIntent?(q: string, schema: IntentSchemaKind[]): Promise<SearchIntent>
+  /** 방 상세의 AI 문의: 그 방 글에 적힌 내용만으로 답한다. message = 글에 없는 것을 올린 사람에게 물을 문장(없으면 빈 글). 질문은 저장하지 않는다 */
+  askRoom?(listingId: string, q: string, lang: string, history: { q: string; a: string }[]): Promise<{ answer: string; message: string }>
 }
 /** 환율(급여 동 환산용). 누구나 읽는다(서버가 하루 한 번 저장). */
 export interface RateRepo {
