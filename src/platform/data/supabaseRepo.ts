@@ -432,6 +432,14 @@ export function createSupabaseRepo(rawUrl: string, rawKey: string): Repo {
       if (out) return out
       throw new RepoError('unknown')
     },
+    async askRoom(listingId, q, lang, history) {
+      const { data } = await sb.auth.getSession(); const token = data.session?.access_token // 비회원도 쓴다(토큰은 있을 때만 보냄)
+      const r = await fetch('/api/room-ask', { method: 'POST', headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify({ listingId, q, lang, history: history.slice(-3) }) }).catch(() => null)
+      if (r?.status === 429) throw new RepoError('rate_limited')
+      if (r?.status === 503) throw new RepoError('unsupported')
+      const j = r?.ok ? await r.json().catch(() => null) : null; if (typeof j?.answer !== 'string') throw new RepoError('unknown')
+      return { answer: j.answer, message: typeof j.message === 'string' ? j.message : '' }
+    },
     async exchangeRates(): Promise<ExchangeRate[]> {
       const { data, error } = await sb.from('exchange_rates').select('*')
       if (error) { if (error.code === '42P01' || error.code === 'PGRST205') return []; fail(error) } // 환율 표가 아직 없으면 환산 없이 원래 급여만

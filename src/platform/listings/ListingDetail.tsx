@@ -14,6 +14,7 @@ import { useJobTitles } from './useJobTitles'
 import { placeText } from './placeName'
 import { companyOf, descBlocks, descRest, jobCategory, jobFacts, mobileOf, phoneOf, isPartTime, smsLink, translatedFacts, workTime } from './jobInfo'
 import ContactButtons from './ContactButtons'
+import RoomAsk from './RoomAsk'
 import { contactsOf, facebookOf } from './contacts'
 import { useI18n } from '../i18n'
 import { errorKey } from '../ui/errorText'
@@ -219,6 +220,7 @@ export default function ListingDetail({ basePath, variant }: { basePath: string;
       </div>
       <div className="jd-grid">
         <div className="jd-main">
+          {x.kind === 'room' && !(mine && !collected) && <RoomAsk key={x.id} id={x.id} facebook={facebook} />}
           {info.length > 0 && <><h3 className="jd-h">{t('listing.info')}</h3>
             <dl className="jd-box jd-kv">{info.map(([k, v]) => <div className="jd-row" data-testid="detail-attr" key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl></>}
           {(x.address || pt) && <><h3 className="jd-h">{t('listing.place')}</h3>
