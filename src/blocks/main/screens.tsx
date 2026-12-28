@@ -1,111 +1,19 @@
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { picksOf, popularsOf, postEntriesOf, shortcutsOf, searchAll, useBlocks, useListingImage, useListingPath, type PickDef } from '../../platform/blocks'
-import ErrorBoundary from '../../platform/ui/ErrorBoundary'
-import { useFavorites } from '../../platform/listings/useFavorites'
+import { postEntriesOf, searchAll, useBlocks } from '../../platform/blocks'
 import { useJobTitles } from '../../platform/listings/useJobTitles'
-import { rankByEligibility, viewerOf } from '../../platform/listings/eligibility'
-import type { Listing } from '../../platform/data/types'
-import { DESIGN } from '../../platform/theme/designAssets'
-import LangCountry from '../../platform/ui/LangCountry'
-import { useFitBar } from '../../platform/ui/useFitBar'
 import { useIsPc } from '../../platform/ui/useIsPc'
+import HomeMo from './HomeMo'
 import HomePc from './HomePc'
-import SearchBox from './SearchBox'
 import { Icon } from '../../platform/ui/icons'
-import { useAsync, useSession } from '../../platform/data/provider'
+import { useAsync } from '../../platform/data/provider'
 import { useI18n } from '../../platform/i18n'
 import { krText } from '../../platform/listings/krTerms'
 import '../../platform/listings/wageMessages'
 import { chipsOf, dropChip, intentSchema, isEmptyIntent, needsAi, searchByIntent, termsOf, type IntentChip, type IntentLang, type SearchIntent } from '../../platform/search/intent'
 
-const ASSET = DESIGN.mainBackdrop
-
-function JobCard({ l, title, fav, onFav, to }: { l: Listing; title: string; fav: boolean; onFav: () => void; to: string }) {
-  const img = useListingImage()(l); const { t, language } = useI18n()
-  return (
-    <div className="jcard" data-testid="home-job">
-      <Link to={to} className="jlink">
-        <div className="jphoto" style={img ? { backgroundImage: `url(${img})` } : undefined}>{!img && Icon.briefcase({ size: 30 })}</div>
-        <b>{title}</b><small>{Icon.pin({ size: 12 })} {krText(l.city, language) || '—'}</small>
-      </Link>
-      <div className="jfoot"><em className={language === 'ko' ? undefined : 'jpay-s'}>{krText(l.price || '', language) || (l.kind === 'job' ? t('wage.none') : '')}</em><button type="button" className={`heart${fav ? ' on' : ''}`} aria-pressed={fav} aria-label="favorite" data-testid="home-job-fav" onClick={onFav}>{Icon.heart({ size: 20 })}</button></div>
-    </div>
-  )
-}
-
-/** '지금 인기 있는' 영역: 블록이 popular로 알린 종류의 최신 등록물 3개 + 빈 자리. */
-function PopularSection({ def }: { def: ReturnType<typeof popularsOf>[number] }) {
-  const { t } = useI18n(); const fav = useFavorites(); const pathOf = useListingPath(); const { me } = useSession()
-  const jobs = useAsync((r) => r.listings({ kinds: def.kinds }), [def.kinds.join()])
-  // 목록 화면과 같은 차등(채용 대상 조건)으로 앞 3개를 고른다
-  const list = rankByEligibility(jobs.data ?? [], viewerOf(me)).slice(0, 3); const none = list.length === 0 && !jobs.loading; const tx = useJobTitles(list)
-  return (
-    <>
-      <div className="sec-h"><h2>{t(def.titleKey)}</h2><Link to={def.moreTo}>{t('home.more')} {Icon.chevron({ size: 14 })}</Link></div>
-      <div className="jrow" data-testid={none ? 'home-jobs-empty' : undefined}>
-        {list.map((l) => <JobCard key={l.id} l={l} title={tx(l.title)} to={pathOf(l)} fav={fav.has(l.id)} onFav={() => { void fav.toggle(l.id).catch(() => undefined) }} />)}
-        {Array.from({ length: 3 - list.length }, (_, i) => (
-          <Link key={`slot${i}`} to={def.newTo} className="jcard jslot" aria-label={t('home.firstPost')}>
-            <div className="jphoto">{Icon.briefcase({ size: 30 })}</div>
-            <small>{list.length === 0 && i === 0 ? t('home.noJobs') : ''}</small>
-            <span className="jslot-cta">+ {t('nav.post')}</span>
-          </Link>
-        ))}
-      </div>
-    </>
-  )
-}
-
-function RecCard({ pick }: { pick: PickDef }) {
-  const { t, language } = useI18n(); const pathOf = useListingPath()
-  const item = useAsync((r) => r.listings({ kinds: [pick.kind] }), [pick.kind]).data?.[0]; const imageOf = useListingImage(); const img = item ? imageOf(item) : null; const tx = useJobTitles(item ? [item] : [])
-  return (
-    <div className={`rcard rcard--${pick.tone}${img ? ' has-img' : ''}`} style={img ? { backgroundImage: `url(${img})` } : undefined} data-testid="home-rec">
-      {!item && <Link to={pick.newTo} className="rnew" data-testid="home-rec-new">+ {t('home.firstPost')}</Link>}
-      <Link to={item ? pathOf(item) : pick.to} className="rlabel">{Icon[pick.icon]({ size: 26 })}<span><b>{item ? tx(item.title) : t(pick.labelKey)}</b><small>{item ? `${krText(item.city, language)} · ${krText(item.price, language)}` : t(pick.subKey)}</small></span></Link>
-    </div>
-  )
-}
-
-/** 메인: 폰은 확정 시안, PC(900px 이상)는 따로 만든 화면(대표 2026-12-25). 글·메뉴·공고는 같은 데이터를 쓴다. */
-export function Home() { return useIsPc() ? <HomePc /> : <HomePhone /> }
-
-function HomePhone() {
-  const { t, language, country } = useI18n(); const { me } = useSession(); const blocks = useBlocks()
-  const unread = useAsync(async (r) => (me ? (await r.notices()).filter((n) => !n.read).length : 0), [me?.id]).data ?? 0
-  const bar = useFitBar(language === 'vi' ? 2 : 0, [language, country, !!me])
-  const menus = shortcutsOf(blocks).map((m) => ({ ...m, icon: Icon[m.icon]({ size: 30 }), label: t(m.labelKey) }))
-  const populars = popularsOf(blocks); const picks = picksOf(blocks)
-  return (
-    <div className="home">
-      <section className="hero" style={ASSET ? { backgroundImage: `url(${ASSET})` } : undefined}>
-        <Link to="/plaza" className="plaza-hit" aria-label={t('nav.plaza')} data-testid="svc-plaza" />
-        <div className="bubbles" aria-hidden="true">{(['b1', 'b2', 'b3'] as const).map((k, i) => <span key={k} className={`bubble bubble-${i + 1}`} data-testid="plaza-bubble">{t(`home.${k}`)}</span>)}</div>
-        <div className="hero-top">
-          <div className="hero-bar" ref={bar}>
-            <LangCountry className="pills" />
-            <div className="hero-right">
-              <Link to="/notices" className="bell round" aria-label={t('nav.notices')}>{Icon.bell({ size: 22 })}{unread > 0 && <i className="dot" data-testid="unread-badge" />}</Link>
-              {!me && <Link to="/auth" className="login-pill" data-testid="home-login">{t('auth.login')}</Link>}
-              <Link to="/finance" className="remit" data-testid="svc-finance">{Icon.swap({ size: 20 })} {t('nav.remit')}</Link>
-            </div>
-          </div>
-          <h1 className="ask">{t('home.ask')}</h1>
-          <SearchBox />
-          <div className="menus">{menus.map((m) => <Link key={m.id} to={m.to} className="menu" data-testid={`menu-${m.id}`}><span className={`mi mi-${m.id}`}>{m.icon}</span>{m.label}</Link>)}</div>
-        </div>
-      </section>
-      <section className="sheet">
-        {populars.map((p) => <ErrorBoundary key={p.titleKey + p.moreTo}><PopularSection def={p} /></ErrorBoundary>)}
-        {picks.length > 0 && <ErrorBoundary>
-          <div className="sec-h"><h2>{t('home.recommend')}</h2><Link to={picks[0].to.split('?')[0]}>{t('home.more')} {Icon.chevron({ size: 14 })}</Link></div>
-          <div className="rrow">{picks.map((p) => <RecCard key={p.id} pick={p} />)}</div>
-        </ErrorBoundary>}
-      </section>
-    </div>
-  )
-}
+/** 메인: 폰과 PC(900px 이상)는 틀이 다르고 글·메뉴·공고는 같은 부품을 쓴다. */
+export function Home() { return useIsPc() ? <HomePc /> : <HomeMo /> }
 
 /** 통합 검색: 각 서비스 블록이 자기 결과를 낸다(BlockDef.search). 한 서비스가 실패해도 나머지는 보인다.
  *  메인 AI 검색(대표 2026-12-14): 기본 검색이 0건이거나 문장형 검색어일 때만 AI에게 '찾을 조건'을 묻고, 그 조건으로 같은 통합 검색을 다시 한다(platform/search/intent).

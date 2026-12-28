@@ -61,7 +61,7 @@ try {
   // 메인: 실제 등록 공고가 '인기 일자리'에 보이고, 메뉴·광장 진입·하단 메뉴가 동작
   await B.goto(base + '/'); ok('메인 인기 일자리에 실제 공고', await seen(B, 'home-job'))
   await B.getByTestId('menu-room').click(); ok('방/숙소 바로가기 → 생활(방)', B.url().includes('/living?kind=room'))
-  await B.goto(base + '/'); await B.getByTestId('svc-plaza').click({ position: { x: 150, y: 400 } }).catch(() => {}); await B.waitForTimeout(300)
+  await B.goto(base + '/'); await B.getByTestId('svc-plaza').click({ position: { x: 150, y: 80 } }).catch(() => {}); await B.waitForTimeout(300)
   ok('미니어처 클릭 → 광장 진입', B.url().endsWith('/plaza'))
   await B.getByTestId('tab-me').click(); ok('하단 내 정보', B.url().endsWith('/me'))
   // PC 메인(대표 2026-12-25 '메인정리' 시안): 같은 공고·검색이 있다. 그림 메뉴는 시안대로 13개 + 한국 쇼핑, 아직 없는 서비스는 '준비 중'. 광장 입구는 없다. 폰 폭으로 줄이면 폰 메인
@@ -97,7 +97,7 @@ try {
   await B.getByTestId('listing-link').first().click(); await seen(B, 'listing-detail'); ok('PC 방 상세: 가격이 연락 상자 안에 한 번', await B.locator('.jd-aside [data-testid=detail-wage]').count() === 1 && await B.getByTestId('detail-wage').count() === 1)
   await B.locator('.jd-back').click(); await B.waitForTimeout(300); ok('PC 상세에서 보던 방 목록으로', B.url().endsWith('/living?kind=room'))
   await B.goto(base + '/jobs?city=' + encodeURIComponent('부산')); ok('지역 주소로 연 목록은 그 지역만', await seen(B, 'listing-empty'))
-  await B.goto(base + '/'); await B.setViewportSize({ width: 390, height: 800 }); ok('폭을 줄이면 폰 메인', await B.locator('.home .hero').waitFor({ timeout: 5000 }).then(() => true, () => false))
+  await B.goto(base + '/'); await B.setViewportSize({ width: 390, height: 800 }); ok('폭을 줄이면 폰 메인', await B.locator('.mo-hero').waitFor({ timeout: 5000 }).then(() => true, () => false))
   // 검색 → 서비스 → 상세
   await B.goto(base + '/'); await B.getByTestId('home-search').fill('Incheon'); await B.getByTestId('home-search').press('Enter')
   ok('메인 검색창에 사진 검색 버튼 없음(대표 2026-12-14)', (await B.getByTestId('home-photo').count()) === 0); ok('통합 검색에 결과', await seen(B, 'search-hit')); await B.getByTestId('search-hit').first().click()
@@ -188,7 +188,7 @@ try {
   // 오류 격리: 한 서비스(일자리) 화면을 못 불러와도 상단·하단 메뉴와 다른 서비스는 계속 쓸 수 있다
   const C = await ctx.newPage(); await C.goto(base + '/auth'); await C.getByTestId('nick').fill('Iso'); await C.getByTestId('signup').click(); await seen(C, 'home-search')
   await C.route('**/assets/*.js', (r) => r.abort())
-  await C.getByTestId('menu-jobs').click()
+  await C.getByTestId('menu-full').click()
   ok('서비스 오류는 그 영역에만 표시', await seen(C, 'service-error') && await C.getByTestId('tab-me').isVisible())
   await C.unroute('**/assets/*.js'); await C.getByRole('button', { name: /다시 시도|Retry/ }).click()
   ok('오류 화면의 다시 시도로 서비스가 복구됨', await seen(C, 'listing-new', 8000))
