@@ -1,6 +1,5 @@
 // 승인 자동 판정·자동 병합(CLAUDE.md 8절 ①~⑤). JOBI `scripts/decision-approval-gate.mjs`(2026-12-10 기준)의 판정 함수를 **그대로 가져와** 쓴다 —
 // 워크플로 판정(workflowGeneralChange·secretScope·withoutSimpleSecretRefs …)·내용 신호(CONTENT_SIGNALS)·주소 위장(@ 포함)·Lee 승인 판정(leeApprovedAt)은 JOBI 코드 그대로이고,
-// 2026-12-28 완화(대표 지시): CLAUDE.md·AGENTS.md·docs/decisions/ 문서, scripts/crawl/ 크롤러의 새 쓰기 호출, 새 외부 도메인은 승인 대상에서 뺐다(DB·결제·인증·비밀값·배포·판정기·CODEOWNERS 보호는 유지).
 // 저장소가 달라 import할 수 없어 복사했다(JOBI 판정이 바뀌면 이 복사본을 같은 PR에서 맞춘다). JOBI 전용 부분(앱 화면·공고 정책 데이터·ops SQL·의존성·덧대기 등록부·GitHub App 토큰)은 가져오지 않았다.
 // 판정: 하나라도 해당하면 Lee의 현재 커밋 Approve가 있어야 병합하고, 해당이 없으면 필수 검사(checks·deploy) 통과 뒤 자동 병합한다.
 // 승인 요청은 필수 검사가 모두 통과한 뒤에만 한다. 변경 내용을 못 받은 것은 위험이 아니라 대기다(승인 요청 아님). 새 승인 시스템은 없다(기존 GitHub Approve·ci·deploy).
@@ -142,7 +141,7 @@ export function leeApprovedAt(reviews = [], sha, author) {
 const isTest = (p) => /\.test\.[mc]?[jt]sx?$|\.pglite\.test\.mjs$|(^|\/)tests\//.test(p)
 const CODE_PATH = (p) => /^(?:api|scripts|src|supabase)\//.test(p) && /\.(?:[mc]?[jt]sx?|py|sql)$/.test(p) && (!isTest(p) || /_production_check\.sql$/.test(p))
 const isComment = (l) => /^\s*(#|\/\/|\*|\/\*|<!--)/.test(l) || !l.trim()
-const WRITE_RE = /method:\s*['"](?:POST|PUT|PATCH|DELETE)['"]|\.(?:insert|upsert|delete|update)\(/
+const WRITE_RE = /\bmethod["']?\s*[:=]\s*['"` ]*(?:POST|PUT|PATCH|DELETE)\b|\.(?:insert|upsert|delete|update|post|put|patch|upload|send|rpc)\s*\(/i
 const PAY_RE = /stripe|payment|checkout\.session|결제/i
 const norm = (l) => l.replace(/\s+/g, ' ').trim()
 const patchLines = (f, sign) => String(f.patch ?? '').split('\n').filter((l) => l.startsWith(sign) && !l.startsWith(sign.repeat(3))).map((l) => l.slice(1))
@@ -158,6 +157,12 @@ function contentRisks(f, readBase) {
   for (const [label, re] of CONTENT_SIGNALS) if (re.test(label === '인증·비밀값' ? scanned : text)) out.push({ n: SIGNAL_N[label] ?? 5, why: `${name}: ${label}` })
   if (/^supabase\/migrations\//.test(name) && DDL_STRUCTURE.test(text)) out.push({ n: 2, why: `${name}: DB 구조 변경(DDL)` })
   const added = hostsOf(lines.filter((l) => l[0] === '+').join('\n'))
+  if (/^scripts\/crawl\//.test(name) && added.hosts.length) {
+    const known = new Set(hostsOf(readBase(name) ?? '').hosts)
+    for (const host of new Set(added.hosts)) {
+      if (host && !known.has(host) && !['www.facebook.com', 'facebook.com', 'chat.zalo.me'].includes(host)) out.push({ n: 5, why: `${name}: 신규 수집처 ${host} — needs-lee` })
+    }
+  }
   for (const t of new Set(added.tricky)) out.push({ n: 3, why: `${name}: 주소에 @ 포함(접속지 위장 가능·판단 불가) ${t}` })
   return out
 }
@@ -169,7 +174,7 @@ export function classify(files, ctx) {
   for (const f of files) {
     const p = f.filename
     // ④ CODEOWNERS·승인 판정 장치 자신 (CLAUDE.md·AGENTS.md·docs/decisions/ 문서는 일반 변경 — 2026-12-28 승인 대상에서 뺌)
-    if (p === '.github/CODEOWNERS') { hit(4, `${p}: CODEOWNERS 보호 파일`); continue }
+    if ([p, f.previous_filename].some(x => x === '.github/CODEOWNERS' || x === '.claude/RULES_CORE.md')) { hit(4, `${p}: CODEOWNERS 보호 파일`); continue }
     if (p === 'scripts/approval-gate.mjs' || p === '.github/workflows/approval-gate.yml') { hit(4, `${p}: 승인 판정 장치 자체`); continue }
     // 워크플로: JOBI workflowGeneralChange 판정 그대로(경계·비밀키 접근 범위·고권한 실행 명령 변경·필수 검사 정의 → 수동, 내용을 못 받으면 대기)
     if (/^\.github\/workflows\/[^/]+\.ya?ml$/.test(p)) {
@@ -183,12 +188,10 @@ export function classify(files, ctx) {
     const addCode = patchLines(f, '+').filter((l) => !isComment(l))
     for (const r of contentRisks(f, ctx.readBase)) hit(r.n, r.why)
     // ⑤ 새 쓰기: 서버 함수·운영 도구가 운영 DB·외부에 쓰는 줄 — 기준 파일·지운 줄에 같은 줄이 이미 있으면 기존 쓰기, 없으면 새 쓰기(확대)
-    //    크롤러·수집 코드(scripts/crawl/)의 새 쓰기 호출은 승인 대상이 아니다(2026-12-28). 결제 관련 새 코드(PAY_RE)는 크롤러에서도 유지.
     if (/^(api|scripts\/ops|scripts\/crawl)\//.test(p)) {
       const base = ctx.readBase(p); const existing = new Set([...(base ?? '').split('\n'), ...patchLines(f, '-')].map(norm))
       const fresh = addCode.filter((l) => WRITE_RE.test(l) && !existing.has(norm(l)))
-      const crawler = /^scripts\/crawl\//.test(p)
-      if (fresh.length && !crawler) hit(5, `${p}: 기존에 없던 쓰기 호출(${base == null ? '새 파일' : '새 줄'}) — ${norm(fresh[0]).slice(0, 80)}`)
+      if (fresh.length) hit(5, `${p}: 기존에 없던 쓰기 호출(${base == null ? '새 파일' : '새 줄'}) — ${norm(fresh[0]).slice(0, 80)}`)
       else if (addCode.some((l) => PAY_RE.test(l)) && !(base != null && PAY_RE.test(base))) hit(5, `${p}: 결제 관련 새 코드`)
     }
   }
