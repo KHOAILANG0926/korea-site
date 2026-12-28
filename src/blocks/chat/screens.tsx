@@ -16,6 +16,7 @@ import RoomMembers from './RoomMembers'
 import ForwardPicker from './ForwardPicker'
 import { ONLINE_MS, PLAZA_ROOM, type Message, type ThreadKind } from '../../platform/data/types'
 import { useJobTitles } from '../../platform/listings/useJobTitles'
+import { roomPay } from '../../platform/listings/roomInfo'
 import { errorKey } from '../../platform/ui/errorText'
 import './chat.css'
 
@@ -218,7 +219,7 @@ export function Conversation() {
             <div className="cx-ctx">
               {about.data && (
                 <div className="cx-post" data-testid="chat-about">
-                  <div><span className="cx-poststate">{t(`chat.kind.${th.kind}` as const)}</span><small>{t('chat.linked')}</small><b>{tx(about.data.title)}</b>{(about.data.price || about.data.city) && <small className="cx-postmeta">{[about.data.price, about.data.city].filter(Boolean).join(' · ')}</small>}</div>
+                  <div><span className="cx-poststate">{t(`chat.kind.${th.kind}` as const)}</span><small>{t('chat.linked')}</small><b>{tx(about.data.title)}</b>{(about.data.price || about.data.city) && <small className="cx-postmeta">{[about.data.kind === 'room' ? Object.values(roomPay(about.data, language)).filter(Boolean).join(' · ') : about.data.price, about.data.city].filter(Boolean).join(' · ')}</small>}</div>
                   <Link to={pathOf(about.data)} className="cx-postbtn">{t('chat.viewPost')}</Link>
                 </div>
               )}

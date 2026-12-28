@@ -23,7 +23,7 @@ import { RateSource, WageText, useRates } from './WageText'
 import { distanceLabel, requestPosition, sortByDistance, type Coord } from '../geo/geo'
 import { useIsPc } from '../ui/useIsPc'
 import { NO_PICKS, pickJobs, type JobPicks } from './jobFilters'
-import { areaCounts, areaGroup, floorText, photoFirst, whereText, hasRoomPrice, roomPriceText, roomVnd } from './roomInfo'
+import { areaCounts, areaGroup, floorText, photoFirst, whereText, hasRoomPrice, roomPay, roomVnd, wonText } from './roomInfo'
 
 const JobBoardPc = lazyRetry(() => import('./JobBoardPc'))
 const LivingBoardPc = lazyRetry(() => import('./LivingBoardPc'))
@@ -94,11 +94,10 @@ export default function ListingBoard({ kinds, basePath, titleKey, variant }: { k
   // 종류 칸 짧게: 고르는 칸은 값만(원룸), 숫자 칸은 이름표 괄호의 단위를 붙여(관리비 5만원), 글 칸은 값만. 가격 줄에 이미 나온 칸(거래·보증금·월세)은 뺀다
   const PRICED = ['deal', 'deposit', 'rent']
   const facts = (l: Listing) => (kindOf(l.kind)?.fields ?? []).filter((f) => l.attrs[f.key] && !(hasRoomPrice(l) && PRICED.includes(f.key))).map((f) => { const label = t(f.labelKey as TextKey); const unit = /\(([^)]*)\)/.exec(label)?.[1] ?? ''; const v = String(l.attrs[f.key])
-    return floorText(f.key, v, language) ?? (f.type === 'select' ? optLabel(f, v) : f.type === 'number' ? `${f.key === 'size' ? '' : `${label.replace(/\s*\(.*\)/, '')} `}${v}${/^[㎡만]/.test(unit) ? unit : ` ${unit}`}`.trim() : tx(v)) })
-  const dealName = (k: string) => t(`living.deal.${k}` as TextKey)
-  // 생활 카드의 가격 한 줄과 동 환산(폰·PC 같이 씀)
-  const priceOf = (l: Listing) => { const priced = l.kind === 'room' && hasRoomPrice(l); const vnd = priced ? roomVnd(l, rates, language) : null; return { price: priced ? roomPriceText(l, dealName) : l.price, vnd: vnd ? [vnd.deposit, vnd.rent].filter(Boolean).join(' · ') : '' } }
-  const mapEl = <React.Suspense fallback={<div className="lb-map" />}><ListingMap items={list.map((l) => ({ ...l, title: job ? tx(l.title) : `${roomPriceText(l, dealName)} ${tx(l.title)}`.trim(), near: !!l.attrs.near }))} focus={area1 || city} onPick={(id) => nav(`/${basePath}/${id}`)} /></React.Suspense>
+    return l.kind === 'room' && f.key === 'fee' && Number(v) > 0 ? `${label.replace(/\s*\(.*\)/, '')} ${wonText(Number(v), language)}` : floorText(f.key, v, language) ?? (f.type === 'select' ? optLabel(f, v) : f.type === 'number' ? `${f.key === 'size' ? '' : `${label.replace(/\s*\(.*\)/, '')} `}${v}${/^[㎡만]/.test(unit) ? unit : ` ${unit}`}`.trim() : tx(v)) })
+  // 생활 카드의 가격(방: 매달 내는 돈 + 보증금)과 동 환산(폰·PC 같이 씀)
+  const priceOf = (l: Listing) => { const pay = l.kind === 'room' ? roomPay(l, language) : null; return { price: pay ? pay.main : l.price, deposit: pay?.deposit ?? '', vnd: pay ? roomVnd(l, rates, language) : '' } }
+  const mapEl = <React.Suspense fallback={<div className="lb-map" />}><ListingMap items={list.map((l) => ({ ...l, title: job ? tx(l.title) : `${priceOf(l).price} ${tx(l.title)}`.trim(), near: !!l.attrs.near }))} focus={area1 || city} onPick={(id) => nav(`/${basePath}/${id}`)} /></React.Suspense>
   const legend = (job || room) && list.some((l) => l.attrs.near) && <p className="lm-legend" data-testid="map-legend"><span className="spot--exact">● {t((job ? 'fact.exactLegend' : 'living.exactLegend') as TextKey)}</span><span className="spot--near">◎ {t((job ? 'fact.nearLegend' : 'living.nearLegend') as TextKey)}</span></p>
   const map = (cls = '') => (cls ? <div className={cls}>{mapEl}{legend}</div> : mapEl)
   const status = <>
@@ -148,12 +147,13 @@ export default function ListingBoard({ kinds, basePath, titleKey, variant }: { k
       {/* 카드(알바몬 순서): 회사 → 제목 → 채용 대상 → 지역·근무요일·시간 → 급여. 원문에 없는 값은 자리도 만들지 않는다 */}
       <ul className="jb-list">{rows.map((l) => { const f = job ? factsOf(l) : null; const spot = f && spotOf(l, language, tt)
         // 생활 카드(방 = 다방, 중고 = 당근): 사진 → 가격 → 제목 → 조건 → 동네·올린 때
-        if (!job) { const { price, vnd: vndText } = priceOf(l); const where = [whereText(l, language), l.km !== null ? distanceLabel(l.km) : ''].filter(Boolean).join(' · '); return (
+        if (!job) { const { price, deposit, vnd: vndText } = priceOf(l); const where = [whereText(l, language), l.km !== null ? distanceLabel(l.km) : ''].filter(Boolean).join(' · '); return (
         <li key={l.id} className="jb-card jb-pcard" data-testid="listing">
           <button type="button" className="jb-star" aria-label="favorite" onClick={() => onFav(l.id)}>{fav.has(l.id) ? '♥' : '♡'}</button>
           <Link to={`/${basePath}/${l.id}`} className="jb-plink" data-testid="listing-link">
             <div className="jb-pimg">{imageOf(l) ? <img src={imageOf(l)!} alt="" loading="lazy" /> : <span>{t('living.noPhoto' as TextKey)}</span>}</div>
             {price && <b className="jb-price" data-testid="listing-price">{price}</b>}
+            {deposit && <span className="jb-pdep" data-testid="listing-deposit">{deposit}</span>}
             {vndText && <small className="jb-vnd" data-testid="listing-vnd">≈ {vndText}</small>}
             <span className="jb-ptitle">{tx(l.title)}</span>
             {facts(l).length > 0 && <span className="jb-pfacts" data-testid="listing-cond">{facts(l).join(' · ')}</span>}
