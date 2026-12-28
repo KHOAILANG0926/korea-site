@@ -1,5 +1,9 @@
 # WORK_LOG (최근 10개만, 장기 이력은 git)
 
+## 2026-12-28 — 방 AI 문의: 글에 줄여 적은 가격 읽기 (Claude)
+- 운영 확인(실제 방 8건): 지어낸 금액 0건. 다만 `Cọc 3tr-650k`·`250k/600`처럼 줄여 적은 가격을 "모름"으로 답하고 `100/33` 뜻을 설명하지 못함
+- 변경: `api/room-ask.js` 지시문에 가격 표기 읽는 법. 없는 금액 차단은 그대로
+
 ## 2026-12-28 — 방 상세에서 AI에게 묻기 (Claude)
 - 요청: 대표 "가격문의를 우리내에서 할수있게하자 … 자체 ai" → "변경하자"
 - 변경: 방 상세에 'Hỏi AI về phòng này'(`RoomAsk.tsx`, 서버 `api/room-ask.js`). 글에 적힌 내용만 답하고, 없으면 올린 사람에게 보낼 문장 + 복사·Facebook. 글에 없는 금액이 든 답은 내보내지 않음. 질문은 저장하지 않음
@@ -47,11 +51,3 @@
 - 요청: 대표 "식품 빼고 글 내리기"
 - 변경: 코코넛 글을 `ingest-send`로 마감(삭제 없음, `items/used-food-close-20261227.json`). 다음부터 안 올라오게 하는 기준은 jobi-app `korea_fb_survey.py`
 - 검증: tsc·vitest·build
-
-## 2026-12-27 방·숙소 글 받기
-- 요청: 대표 "방하고 숙소도 진행하자"(일자리는 매일 그대로)
-- 변경: 수집 입구가 Facebook 방 모임 글(`kind: room`)을 받음 — 보증금·월세·관리비·층·역 근처 위치·사진·연락처, 14일 자동 마감. 화면은 방 지도에 '역 근처' 안내, 카드에 역 이름
-- 파일: `api/_lib/room.js`(새)·`api/_lib/ingest.js`·`api/ingest.js`·`api/close-old-jobs.js`·`src/platform/listings/*`·`src/blocks/living/messages.ts`
-- 검증: tsc·vitest(`scripts/crawl/room.test.ts`)·build
-- 첫 실행(2026-12-27): 모임 1곳에서 방 11건 공개. 화면 확인 뒤 층 표시를 '4' → '4층·Tầng 4'로 고침(`roomInfo.ts floorText`), PC 카드 사진이 세로 사진의 맨 위(휴대폰 상태 줄)만 보이던 것을 가운데로 고침(`theme.css .lv-list`), 같은 날 글은 사진 있는 것 먼저(`photoFirst`), 동네 버튼은 서울·인천처럼 시 하나로 묶음(`areaGroup`). 오늘까지 모임 2곳에서 34건
-- 남은 문제: 없음

@@ -45,6 +45,13 @@ describe('api/room-ask', () => {
     expect(inventedAmounts('Cọc 1.300.000 won, 650.000 won/tháng', 'cọc 1tr300 tháng 650')).toEqual([]); expect(inventedAmounts('2.000.000 won, 380.000 won', '200/38')).toEqual([])
     expect(inventedAmounts('1.500.000 won', 'coc 1tr5')).toEqual([]); expect(inventedAmounts('Tầng 4, đi bộ 5 phút', '')).toEqual([]); expect(inventedAmounts('900.000 won', '200/38')).toEqual([900000])
   })
+  it('칸은 비었지만 글에 줄여 적은 가격이 있으면 그 금액으로 답할 수 있다(운영 확인 2026-12-28)', async () => {
+    const row = { ...ROOM, description: 'Cọc 3tr-650k\nCọc 5tr-600k', price: '', attrs: {} }
+    const s = fake({ row, ai: say('Có hai lựa chọn: cọc 3.000.000 won, tháng 650.000 won; hoặc cọc 5.000.000 won, tháng 600.000 won.') }); let r = res(); await handler(req(), r)
+    expect(r.code).toBe(200); expect(s.ai[0].system).toContain('Cọc 3tr-650k')
+    fake({ row, ai: say('Cọc 4.000.000 won.') }); r = res(); await handler(req(), r); expect(r.code).toBe(502)
+  })
+  it('100/33 표기 설명은 다른 방에서도 막지 않는다', () => expect(inventedAmounts('100/33 = 1.000.000 won, 330.000 won', '70/22 100/33 nghĩa là gì?')).toEqual([]))
   it('보증금 0과 모름을 구분하고, 전세는 월세 없음으로', () => {
     expect(roomFacts({ attrs: { rent: 35, deposit: 0 } })).toContain('Deposit: no deposit'); expect(roomFacts({ attrs: { rent: 35 } })).toContain('Deposit: not stated')
     expect(roomFacts({ attrs: { deal: 'jeonse', deposit: 4000 } })).toMatch(/Monthly rent: none.*\nJeonse deposit: 40,000,000 won/)
