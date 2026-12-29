@@ -60,11 +60,11 @@ export function MenuLink({ id }: { id: PcKey }) {
   const x = pcText(useI18n().language)
   return <Link to={linkOf(id)} data-testid={`menu-${id}`}>{ART[id] ? <span className={`mi mi-${ART[id]}`} /> : <PcIcon id={id} />}{x(id === 'shopping' ? 'shoppingS' : id)}</Link>
 }
-export function HospitalAsk({ icon }: { icon?: boolean }) {
+export function HospitalAsk() {
   const x = pcText(useI18n().language)
-  return <section className="pc-band">{icon && <PcIcon id="hospital" />}<small>{x('hospAsk')}</small><h2>{x('hospTitle')}</h2><div>{DEPTS.map((d) => <Link key={d} to={`${linkOf('hospital')}?dept=${DEPT_NO[d]}`}>{x(d)}</Link>)}</div><Link to={linkOf('hospital')} className="pc-go">{x('findHosp')}</Link></section>
+  return <section className="pc-band"><small>{x('hospAsk')}</small><h2>{x('hospTitle')}</h2><div>{DEPTS.map((d) => <Link key={d} to={`${linkOf('hospital')}?dept=${DEPT_NO[d]}`}>{x(d)}</Link>)}</div><Link to={linkOf('hospital')} className="pc-go">{x('findHosp')}</Link></section>
 }
-export function Services() {
+function Services() {
   const x = pcText(useI18n().language)
   return <section className="pc-sec"><div className="pc-hh"><h2>{x('cmp')}</h2></div>
     <div className="pc-svc">{SERVICES.map(([id, p]) => <Link key={id} to={linkOf(id)}><PcIcon id={id} /><b>{x(id)}</b><span>{x(p)}</span></Link>)}</div></section>
