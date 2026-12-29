@@ -17,6 +17,21 @@ export async function kakaoAddress(address, key) {
   return pts[0]
 }
 
+/** 주소 자동 완성(등록 화면): 일부만 쳐도 번지까지 맞은 주소를 전체 주소로 돌려준다. 동네·도로만 맞은 결과는 빼며, 고르는 것은 사람이 한다. */
+export async function suggestAddresses(text, key) {
+  if (!key) return { error: 'unavailable' }
+  const r = await fetch(`https://dapi.kakao.com/v2/local/search/address.json?analyze_type=similar&size=10&query=${encodeURIComponent(String(text).trim())}`, {
+    signal: AbortSignal.timeout(8000), headers: { Authorization: `KakaoAK ${key}` },
+  }).catch(() => null)
+  if (!r?.ok) return { error: 'upstream_failed' }
+  const j = await r.json().catch(() => null)
+  const items = (Array.isArray(j?.documents) ? j.documents : []).filter((d) => ['ROAD_ADDR', 'REGION_ADDR'].includes(d?.address_type)).map((d) => ({
+    road: d.road_address?.address_name ?? '', jibun: d.address?.address_name ?? '', building: d.road_address?.building_name ?? '',
+    region: (d.road_address ?? d.address)?.region_1depth_name ?? '', lat: Number(d.y), lng: Number(d.x),
+  })).filter((x) => (x.road || x.jibun) && x.lat && x.lng)
+  return { items }
+}
+
 /** Google 장소 검색(보조). */
 export async function geocodeAddress(address, key) {
   if (!key) return { error: 'unavailable' }

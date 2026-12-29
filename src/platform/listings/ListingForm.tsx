@@ -2,12 +2,12 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { validateImage } from '../data/files'
 import { useRepo } from '../data/provider'
-import type { Coord } from '../geo/geo'
 import { useKindDef } from '../blocks'
 import type { ListingKind } from '../data/types'
 import { useI18n, type TextKey } from '../i18n'
 import { krText } from './krTerms'
 import { KR_REGIONS } from './regions'
+import AddressField, { NO_ADDRESS, fullAddress } from './AddressField'
 import Gate from '../ui/Gate'
 import { endOfDay } from './Applications'
 import { errorKey } from '../ui/errorText'
@@ -22,8 +22,7 @@ export default function ListingForm({ kinds, basePath }: { kinds: ListingKind[];
   const k0 = new URLSearchParams(window.location.search).get('kind') as ListingKind // 메인·목록에서 고른 종류
   const [f, setF] = useState({ kind: kinds.includes(k0) ? k0 : kinds[0], title: '', desc: '', price: '', city: '' }); const [attrs, setAttrs] = useState<Record<string, string>>({}); const [file, setFile] = useState<File | null>(null); const [files, setFiles] = useState<File[]>([])
   const [msg, setMsg] = useState(''); const [busy, setBusy] = useState(false)
-  const [address, setAddress] = useState(''); const [coord, setCoord] = useState<Coord | null>(null); const [until, setUntil] = useState(''); const [always, setAlways] = useState(false)
-  const find = async () => { setMsg(''); setCoord(null); try { setCoord(await repo.geocode!(address)) } catch (e) { setMsg(t((e as { code?: string })?.code === 'not_found' ? 'geo.notFound' : (e as { code?: string })?.code === 'unsupported' ? 'geo.off' : errorKey(e))) } }
+  const [addr, setAddr] = useState(NO_ADDRESS); const [until, setUntil] = useState(''); const [always, setAlways] = useState(false)
   const pick = (f2: File | null) => { setMsg(''); if (f2) { try { validateImage(f2) } catch (e) { setMsg(t(errorKey(e))); setFile(null); return } } setFile(f2) }
   // 생활(방·중고·상점)은 사진 여러 장(당근·다방 방식, 첫 장이 대표). 맞지 않는 파일은 빼고 안내한다
   const addPhotos = (list: FileList | null) => { setMsg(''); const ok: File[] = []; for (const x of Array.from(list ?? [])) { try { validateImage(x); ok.push(x) } catch (e) { setMsg(t(errorKey(e))) } } setFiles((cur) => [...cur, ...ok].slice(0, PHOTO_MAX)) }
@@ -38,7 +37,7 @@ export default function ListingForm({ kinds, basePath }: { kinds: ListingKind[];
       const imageUrl = urls[0] ?? null
       const fields = kindOf(f.kind)?.fields ?? []; const clean = Object.fromEntries(fields.flatMap((x) => (attrs[x.key]?.trim() ? [[x.key, x.type === 'number' ? Number(attrs[x.key]) : attrs[x.key].trim()]] : [])))
       const price = f.kind === 'room' ? roomPriceText({ attrs: clean, price: f.price }, (k) => (k === 'jeonse' ? '전세' : '월세')) : f.price // 방 가격 글은 한국 표기 한 줄(월세 300/35)
-      const l = await repo.createListing({ ...f, price, country, attrs: { ...clean, ...(urls.length > 1 && { images: urls }), ...(zalo && { zalo }), ...(kakao && { kakao }) }, imageUrl, address, lat: coord?.lat ?? null, lng: coord?.lng ?? null, ...(kindOf(f.kind)?.apply ? (always ? { alwaysOpen: true } : { expiresAt: endOfDay(until) }) : {}) }); nav(`/${basePath}/${l.id}`)
+      const l = await repo.createListing({ ...f, price, country, attrs: { ...clean, ...(urls.length > 1 && { images: urls }), ...(zalo && { zalo }), ...(kakao && { kakao }) }, imageUrl, address: fullAddress(addr), lat: addr.coord?.lat ?? null, lng: addr.coord?.lng ?? null, ...(kindOf(f.kind)?.apply ? (always ? { alwaysOpen: true } : { expiresAt: endOfDay(until) }) : {}) }); nav(`/${basePath}/${l.id}`)
     } catch (e) { setMsg(t(errorKey(e))) } finally { setBusy(false) }
   }
   const job = !!kindOf(f.kind)?.apply
@@ -49,8 +48,7 @@ export default function ListingForm({ kinds, basePath }: { kinds: ListingKind[];
   const city = country === 'KR'
     ? <label>{t('common.city')}<select data-testid="post-city" value={f.city} onChange={(e) => setF({ ...f, city: e.target.value })}><option value="">-</option>{KR_REGIONS.map((c) => <option key={c} value={c}>{krText(c, language)}</option>)}</select></label>
     : <label>{t('common.city')}<input value={f.city} onChange={(e) => setF({ ...f, city: e.target.value })} /></label>
-  const place = <><label>{t('geo.address')}<input data-testid="post-address" value={address} onChange={(e) => { setAddress(e.target.value); setCoord(null) }} /></label>
-    {repo.geocode && address.trim().length >= 3 && <p className="pf-wide"><button type="button" data-testid="geo-find" onClick={() => void find()}>{t('geo.find')}</button> {coord && <span data-testid="geo-ok" className="muted">✔ {t('geo.found')}</span>}</p>}</>
+  const place = <AddressField value={addr} onChange={setAddr} korea={country === 'KR'} onError={setMsg} onRegion={(name) => { const c = KR_REGIONS.find((x) => name.startsWith(x)); if (c) setF((v) => ({ ...v, city: c })) }} />
   const attr = (key: string) => { const x = kindOf(f.kind)?.fields?.find((y) => y.key === key); return x && <label key={x.key}>{t(x.labelKey)}{x.type === 'select'
     ? <select data-testid={`post-attr-${x.key}`} value={attrs[x.key] ?? ''} onChange={(e) => setAttrs({ ...attrs, [x.key]: e.target.value })}><option value="">-</option>{x.options?.map((o) => <option key={o} value={o}>{t(`${x.labelKey}.${o}`)}</option>)}</select>
     : <input type={x.type === 'number' ? 'number' : 'text'} min={x.type === 'number' ? 0 : undefined} data-testid={`post-attr-${x.key}`} value={attrs[x.key] ?? ''} onChange={(e) => setAttrs({ ...attrs, [x.key]: e.target.value })} />}</label> }
@@ -76,8 +74,8 @@ export default function ListingForm({ kinds, basePath }: { kinds: ListingKind[];
           {/* 한 화면에 다 보이게 묶음 제목 없이 두 칸씩, 칸이 많은 일자리는 PC에서 세 칸(대표 2026-12-24). 순서는 상세와 같다(근무조건 → 모집조건 → 지역 → 연락 → 설명) */}
           {title}
           <div className={`pf-group${job ? ' pf-group--job' : ''}`}>
-            {job ? <>{['wage', 'wageUnit', 'employ', 'hours', 'dorm'].map(attr)}{price('jobd.payNote')}{['visa', 'korean'].map(attr)}{until_}</> : room ? <>{city}{place}{kindOf(f.kind)?.fields?.map((x) => attr(x.key))}</> : <>{price('listing.price')}{kindOf(f.kind)?.fields?.map((x) => attr(x.key))}</>}
-            {!room && <>{city}{place}</>}{contact}{desc}{job ? image : photos}
+            {job ? <>{['wage', 'wageUnit', 'employ', 'hours', 'dorm'].map(attr)}{price('jobd.payNote')}{['visa', 'korean'].map(attr)}{until_}</> : room ? <>{place}{city}{kindOf(f.kind)?.fields?.map((x) => attr(x.key))}</> : <>{price('listing.price')}{kindOf(f.kind)?.fields?.map((x) => attr(x.key))}</>}
+            {!room && <>{place}{city}</>}{contact}{desc}{job ? image : photos}
           </div>
           <button className="btn pf-submit" data-testid="post-submit" disabled={busy}>{t('common.register')}</button>
         </form>

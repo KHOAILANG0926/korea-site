@@ -94,6 +94,12 @@ export function createSupabaseRepo(rawUrl: string, rawKey: string): Repo {
     localStorage.removeItem(PENDING_AVATAR)
     try { await uploadAvatarBlob(await (await fetch(d)).blob()) } catch (e) { reportError(e) }
   }
+  const askGeocode = async (body: { address: string; suggest?: boolean }) => {
+    const { data } = await sb.auth.getSession(); const token = data.session?.access_token
+    const r = await fetch('/api/geocode', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: JSON.stringify(body) }).catch(() => null)
+    if (r?.status === 503) throw new RepoError('unsupported'); if (r?.status === 401) throw new RepoError('not_signed_in'); if (r?.status === 404) throw new RepoError('not_found')
+    const j = r?.ok ? await r.json().catch(() => null) : null; if (!j) throw new RepoError('unknown'); return j
+  }
   const uid = async (): Promise<string> => {
     const { data } = await sb.auth.getSession(); const id = data.session?.user.id
     if (!id) throw new RepoError('not_signed_in'); return id
@@ -373,12 +379,8 @@ export function createSupabaseRepo(rawUrl: string, rawKey: string): Repo {
       return sb.storage.from('media').getPublicUrl(path).data.publicUrl
     },
 
-    async geocode(address) {
-      const { data } = await sb.auth.getSession(); const token = data.session?.access_token // 비회원도 번역(토큰은 있을 때만 보냄)
-      const r = await fetch('/api/geocode', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: JSON.stringify({ address }) }).catch(() => null)
-      if (r?.status === 503) throw new RepoError('unsupported'); if (r?.status === 401) throw new RepoError('not_signed_in'); if (r?.status === 404) throw new RepoError('not_found')
-      const j = r?.ok ? await r.json().catch(() => null) : null; if (!validCoord(j?.lat, j?.lng)) throw new RepoError('unknown'); return { lat: j.lat, lng: j.lng }
-    },
+    async geocode(address) { const j = await askGeocode({ address }); if (!validCoord(j?.lat, j?.lng)) throw new RepoError('unknown'); return { lat: j.lat, lng: j.lng } },
+    async suggestAddress(text) { const j = await askGeocode({ address: text, suggest: true }); return Array.isArray(j?.items) ? j.items : [] },
     async pushKey() {
       const r = await fetch('/api/push').catch(() => null)
       const j = r?.ok ? await r.json().catch(() => null) : null
