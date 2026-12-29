@@ -1,11 +1,11 @@
-import { NavLink, Outlet, Link, useLocation, useNavigate } from 'react-router-dom'
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { Suspense, useEffect } from 'react'
 import { useI18n, type MsgKey } from '../i18n'
 import { useAsync, useRepo, useSession } from '../data/provider'
 import Toasts from './Toasts'
 import IncomingCall from '../calls/IncomingCall'
 import ErrorBoundary from './ErrorBoundary'
-import LangCountry from './LangCountry'
+import MoHead from './MoHead'
 import { Icon } from './icons'
 import { PcFoot, PcHead } from './PcChrome'
 import { useIsPc } from './useIsPc'
@@ -32,15 +32,7 @@ export default function Layout() {
   return (
     <div className={`shell${chat ? ' shell--chat' : ''}${room ? ' shell--room' : ''}${pc ? ' shell--pc' : ''}`}>
       {pc && <PcHead unread={unread} />}
-      {!pc && !home && !chat && (
-        <header className="top">
-          <Link to="/" className="brand">{t('app.name')}</Link>
-          <div className="lang">
-            <LangCountry />
-            <Link to="/notices" aria-label={t('nav.notices')} className="bell">{Icon.bell({ size: 20 })}{unread > 0 && <b data-testid="unread-badge">{unread}</b>}</Link>
-          </div>
-        </header>
-      )}
+      {!pc && !chat && <MoHead unread={unread} />}
       {me?.suspendedUntil && me.suspendedUntil > Date.now() && <div className="banner" role="alert" data-testid="suspended-banner">{t('me.suspended')}</div>}
       {repo.mode === 'local' && <div className="banner" data-testid="local-banner">{t('app.localMode')}</div>}
       <main className={home ? 'main main--home' : chat ? 'main main--chat' : 'main'}>

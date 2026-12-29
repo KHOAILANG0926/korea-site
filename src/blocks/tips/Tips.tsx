@@ -1,6 +1,7 @@
 import { useRef } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useI18n } from '../../platform/i18n'
+import { useIsPc } from '../../platform/ui/useIsPc'
 import { CATS, TIPS, tipText, type Cat, type Tip } from './data'
 import './tips.css'
 
@@ -11,7 +12,7 @@ const Card = ({ x, big }: { x: Tip; big?: boolean }) => { const { language } = u
 
 /** 생활 꿀팁 목록(대표 2026-12-27 시안 승인): 큰 글 하나 + 사진 카드 세 칸씩, 쪽 번호. 고른 주제·쪽은 주소에 남아 뒤로 가면 그대로다. */
 export default function Tips() {
-  const { language } = useI18n(); const u = tipText(language); const [sp, setSp] = useSearchParams(); const top = useRef<HTMLDivElement>(null)
+  const { t, language } = useI18n(); const pc = useIsPc(); const u = tipText(language); const [sp, setSp] = useSearchParams(); const top = useRef<HTMLDivElement>(null)
   const cat = CATS.find((c) => c === sp.get('cat')) ?? null; const list = TIPS.filter((x) => !cat || x.cat === cat)
   const first = cat ? null : list[0]; const rest = first ? list.slice(1) : list // 주제를 고르면 글이 적어 카드로만
   const pages = Math.max(1, Math.ceil(rest.length / PAGE)); const page = Math.min(pages, Math.max(1, Math.floor(Number(sp.get('page'))) || 1))
@@ -21,6 +22,7 @@ export default function Tips() {
     <section className="pj tp" data-testid="tips">
       <h1>{u.title}</h1>
       <div className="tp-cats" ref={top}>{[null, ...CATS].map((c) => <button type="button" key={c ?? 'all'} className={c === cat ? 'on' : ''} aria-pressed={c === cat} data-testid={`tip-cat-${c ?? 'all'}`} onClick={() => pick(c)}>{c ? u[c] : u.all}</button>)}</div>
+      {!pc && <p className="mo-cnt"><b>{cat ? u[cat] : u.all}</b> {list.length} {t('listing.unit')}</p>}
       {first && page === 1 && <Card x={first} big />}
       <div className="tp-grid">{rest.slice((page - 1) * PAGE, page * PAGE).map((x) => <Card key={x.id} x={x} />)}</div>
       {pages > 1 && <nav className="tp-pages" aria-label={u.pages} data-testid="tip-pages">

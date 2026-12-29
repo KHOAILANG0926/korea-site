@@ -20,7 +20,7 @@ try {
   ok('가입 후 홈', await A.getByTestId('home-search').waitFor({ timeout: 5000 }).then(() => true, () => false))
   ok('시험 모드 안내 표시', await A.getByTestId('local-banner').isVisible())
   await A.getByTestId('lang-select').selectOption('vi'); ok('언어 vi 전환', (await A.locator('.tabs').innerText()).includes('Trang chủ'))
-  await A.getByTestId('country-select').selectOption('KR'); ok('국가는 언어와 따로', (await A.getByTestId('lang-select').inputValue()) === 'vi')
+  await A.goto(base + '/me'); await A.locator('.card select', { has: A.locator('option[value=VN]') }).first().selectOption('VN'); ok('국가는 언어와 따로(내 정보에서 고른다)', (await A.getByTestId('lang-select').inputValue()) === 'vi')
   await A.getByTestId('lang-select').selectOption('ko')
   // A 캐릭터
   await A.goto(base + '/plaza'); await A.getByTestId('char-name').fill('안'); await A.getByTestId('char-save').click()
