@@ -8,10 +8,10 @@
 .hs .pj-f summary { padding:12px 0; font-weight:700; cursor:pointer }
 @media (max-width:1199px) { .hs-list li { grid-template-columns:84px minmax(0,1fr) auto; gap:14px } .hs-go { flex-direction:column; align-items:stretch; text-align:center } }
 @media (max-width:899px) {
-  .hs { padding:16px } .hs .pj-bar { flex-wrap:wrap } .hs .pj-bar input { flex:1 0 100% } .hs .pj-bar select { flex:1; min-width:0; max-width:none } .hs .pj-g { display:block } .hs .pj-f { margin-bottom:14px } .hs .pj-m .lb-map { height:220px } .hs .pj-m { position:static; margin-top:16px }
+  .hs { padding:0 } .hs-dept fieldset { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; margin:0 0 18px; padding:0; border:0 } .hs-dept legend { margin-bottom:12px; font-size:18px; font-weight:700; letter-spacing:-.02em } .hs-dept label { position:relative; margin:0 } .hs-dept input { position:absolute; opacity:0 } .hs-dept span { display:grid; place-items:center; min-height:56px; padding:6px; border:1px solid transparent; border-radius:14px; background:#f5f6f9; font-size:14px; font-weight:600; text-align:center } .hs-dept input:checked + span { border-color:var(--primary); background:#fff; color:var(--primary) } .hs-dept input:focus-visible + span { outline:2px solid var(--primary) } .hs .pj-bar { flex-wrap:wrap } .hs .pj-bar input { flex:1 0 100% } .hs .pj-bar select { flex:1; min-width:0; max-width:none } .hs .pj-g { display:block } .hs .pj-f { margin-bottom:14px } .hs .pj-m .lb-map { height:220px } .hs .pj-m { position:static; margin-top:16px }
   .hs-list li { grid-template-columns:96px minmax(0,1fr); align-items:start } .pj .hs-list i { display:grid; height:84px } .hs-go { grid-column:2; flex-direction:row }
 }
 /* 상세 — 일자리·방 상세(.jd)와 같은 틀 */
 .hd .jd-img { position:relative } .hd .jd-img em { position:absolute; left:12px; bottom:12px; padding:4px 9px; border-radius:6px; background:rgba(0,0,0,.55); color:#fff; font-size:13px; font-style:normal } .hd .jd-chip.on { background:#e7f5ec; color:#157347 } .hd .jd-row.now dt, .hd .jd-row.now dd { color:var(--primary); font-weight:700 } .hd .hs-tel { font-size:24px; font-weight:700; letter-spacing:-.02em; color:var(--ink); text-decoration:none } .hd .hs-note { margin-top:30px }
 .hs .pj-l { scroll-margin-top:20px }
-@media (max-width:899px) { .hs .pj-l { scroll-margin-top:60px } }
+@media (max-width:899px) { .hs .pj-l { scroll-margin-top:105px } }

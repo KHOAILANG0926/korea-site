@@ -50,9 +50,10 @@ export default function Hospitals() {
   const loading = idx.loading || rows.loading || (!!idx.data && !rows.data && !rows.error); const error = idx.error || rows.error
   const group = (title: string, ids: readonly (string | number)[], g: keyof Picks, label: (v: never) => string) => (
     <fieldset><legend>{title}</legend>{ids.map((v) => <label key={v}><input type="checkbox" checked={(p[g] as (string | number)[]).includes(v)} data-testid={`hos-${g}-${v}`} onChange={() => set(g, v)} /><span>{label(v as never)}</span></label>)}</fieldset>)
+  const depts = group(x('fDept'), DEPT_IDS, 'depts', (v: number) => pick(language, DEPTS[v]))
   const picks = <>
     {group(x('fLang'), LANG_IDS, 'langs', (v: string) => langName(language, v))}
-    {group(x('fDept'), DEPT_IDS, 'depts', (v: number) => pick(language, DEPTS[v]))}
+    {pc && depts}
     {group(x('fOpen'), OPEN_IDS, 'open', (v: (typeof OPEN_IDS)[number]) => x(v))}</>
   return (
     <section className="pj hs" data-testid="hospitals">
@@ -64,6 +65,7 @@ export default function Hospitals() {
         <select value={p.langs.length === 1 ? p.langs[0] : ''} aria-label={x('lang')} onChange={(e) => { touched.current = true; setP({ ...p, langs: e.target.value ? [e.target.value] : [] }) }}><option value="">{x('lang')}</option>{LANG_IDS.map((l) => <option key={l} value={l}>{langName(language, l)}</option>)}</select>
         <button type="submit">{x('find')}</button>
       </form>
+      {!pc && <div className="hs-dept">{depts}</div>}
       <div className="pj-g">
         {pc ? <div className="pj-f">{picks}</div> : <details className="pj-f"><summary>{x('filters')}</summary>{picks}</details>}
         <div className="pj-l" ref={top}>

@@ -3,7 +3,7 @@ import { useSession } from '../data/provider'
 import { useI18n } from '../i18n'
 import LangCountry from './LangCountry'
 import { Icon } from './icons'
-import { linkOf } from './pcLinks'
+import { isHere, linkOf } from './pcLinks'
 import { pcText, type PcKey } from './pcText'
 
 // PC의 모든 화면이 같이 쓰는 머리 줄·바닥글·오른쪽 바로가기(대표 2026-12-25 '첫화면 B'). 대화 화면은 자체 머리(확정 시안 v2)를 쓴다.
@@ -15,7 +15,7 @@ const MINE = [['/me', 'nav.me'], ['/chat', 'nav.chat'], ['/favorites', 'nav.favo
 
 export function PcHead({ unread }: { unread: number }) {
   const { t, language } = useI18n(); const x = pcText(language); const { me } = useSession(); const { pathname, search } = useLocation()
-  const here = (k: PcKey) => { const [path, q] = linkOf(k).split('?'); return q ? pathname === path && search.includes(q) : pathname === path || pathname.startsWith(`${path}/`) }
+  const here = (k: PcKey) => isHere(k, { pathname, search })
   return (
     <div className="pc">
       <header className="pc-top"><Link to="/" className="pc-logo">{t('app.name')}</Link>

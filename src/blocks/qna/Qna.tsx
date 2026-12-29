@@ -4,6 +4,8 @@ import { useAsync } from '../../platform/data/provider'
 import { QNA_TOPICS, type QnaTopic } from '../../platform/data/types'
 import { isLang, languageName, useI18n } from '../../platform/i18n'
 import { ago } from '../../platform/ui/ago'
+import { Icon } from '../../platform/ui/icons'
+import { useIsPc } from '../../platform/ui/useIsPc'
 import { Card, Others } from './Side'
 import { qnaText, topicPhoto } from './text'
 import { useQnaTexts } from './useQnaTexts'
@@ -15,21 +17,23 @@ export const around = (page: number, pages: number) => { const n = Math.min(5, p
 
 /** 질문/답변 목록(대표 2026-12-27 시안 승인). 주제·찾는 말·쪽은 주소에 남아 뒤로 가면 그대로다. */
 export default function Qna() {
-  const { language } = useI18n(); const x = qnaText(language); const [sp, setSp] = useSearchParams(); const top = useRef<HTMLDivElement>(null)
+  const { t: tt, language } = useI18n(); const pc = useIsPc(); const x = qnaText(language); const [sp, setSp] = useSearchParams(); const top = useRef<HTMLDivElement>(null)
   const topic = QNA_TOPICS.find((t) => t === sp.get('topic')) ?? null; const q = sp.get('q') ?? ''; const page = Math.max(1, Math.floor(Number(sp.get('page'))) || 1); const [text, setText] = useState(q)
   const put = (o: { topic?: QnaTopic | null; q?: string; page?: number }) => { const n = { topic, q, page: 1, ...o }; setSp({ ...(n.topic ? { topic: n.topic } : {}), ...(n.q.trim() ? { q: n.q.trim() } : {}), ...(n.page > 1 ? { page: String(n.page) } : {}) }) }
   const r = useAsync((repo) => repo.questions({ topic, query: q, page, perPage: PAGE }), [topic, q, page]); const rows = r.data?.rows ?? []; const pages = Math.ceil((r.data?.total ?? 0) / PAGE)
   const { tr } = useQnaTexts(rows.map((y) => y.id), rows.flatMap((y) => [y.title, y.lead])); const go = (n: number) => { put({ page: n }); top.current?.scrollIntoView({ block: 'start' }) }
+  const ask = <Link to="/qna/new" className="qa-ask" data-testid="qna-new">{x('ask')}</Link>
   return (
     <section className="pj qa" data-testid="qna">
-      <h1>{x('title')}</h1>
+      {pc ? <h1>{x('title')}</h1> : <div className="mo-h"><h1>{x('title')}</h1>{ask}</div>}
       <form className="pj-bar" role="search" onSubmit={(e) => { e.preventDefault(); put({ q: text }) }}>
         <input data-testid="qna-q" placeholder={x('ph')} aria-label={x('ph')} value={text} onChange={(e) => { setText(e.target.value); if (!e.target.value && q) put({ q: '' }) }} />
-        <button type="submit" data-testid="qna-find">{x('find')}</button><Link to="/qna/new" className="qa-ask" data-testid="qna-new">{x('ask')}</Link>
+        <button type="submit" data-testid="qna-find" aria-label={x('find')}>{pc ? x('find') : Icon.search({ size: 22 })}</button>{pc && ask}
       </form>
       <div className="qa-cats" ref={top}>{[null, ...QNA_TOPICS].map((t) => <button type="button" key={t ?? 'all'} className={t === topic ? 'on' : ''} aria-pressed={t === topic} data-testid={`qna-topic-${t ?? 'all'}`} onClick={() => put({ topic: t })}>{x(t ?? 'all')}</button>)}</div>
       <div className="qa-two">
         <div>
+          {!pc && !!r.data?.total && <p className="mo-cnt"><b>{x(topic ?? 'all')}</b> {r.data.total} {tt('listing.unit')}<span>{tt('listing.latest')}</span></p>}
           {r.error ? <p className="muted" role="alert">{x('fail')} <button type="button" className="chip" onClick={r.reload}>{x('retry')}</button></p> : r.loading && !r.data ? <p className="muted">{x('loading')}</p>
             : !rows.length && <div className="qa-none" data-testid="qna-none"><img src="/photos/jobs/office.webp" alt="" /><h2>{x(topic || q ? 'noHit' : 'none')}</h2><p>{x(topic || q ? 'noHitS' : 'noneS')}</p><Link to="/qna/new" className="btn">{x('ask')}</Link></div>}
           <ul className="qa-list">{rows.map((y) => <li key={y.id} data-testid="qna-row"><Link to={`/qna/${y.id}`}>
