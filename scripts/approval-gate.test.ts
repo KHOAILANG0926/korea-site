@@ -22,7 +22,9 @@ describe('일반 변경은 승인 없이 자동 병합', () => {
     ['CLAUDE.md·AGENTS.md·결정 문서 수정', [file('CLAUDE.md', ['규칙 추가'])], ctx()],
     ['AGENTS.md 수정', [file('AGENTS.md', ['규칙 추가'])], ctx()],
     ['docs/decisions/ 결정 문서 수정', [file('docs/decisions/ko/0009.md', ['결정 추가'])], ctx()],
-    ['크롤러 새 쓰기 호출(POST·insert)', [file('scripts/crawl/new.mjs', ["await fetch(u, { method: 'POST' })", "await sb.from('t').insert(x)"], [], 'added')], ctx()],
+    ['기존 공개 읽기 파일 분리', [file('scripts/crawl/list.mjs', ["fetch('https://www.work24.go.kr/jobs')"], [], 'added')], ctx({ 'scripts/crawl/work24.mjs': "const base='https://www.work24.go.kr/'" })],
+    ['기존 API 응답', [file('api/handler.js', ["res.status(200).send(value)"])], ctx()],
+    ['기존 파싱', [file('scripts/crawl/new.mjs', ["html.trim()"])], ctx()],
     ['새 외부 도메인 주소 추가', [file('api/x.js', ["await fetch('https://evil.example.io/x')"])], ctx()],
     ['시험 파일', [file('scripts/crawl/ingest.test.ts', ['expect(1).toBe(1)'])], ctx()],
     ['화면 코드', [file('src/platform/listings/ListingBoard.tsx', ['<p>x</p>'])], ctx()],
@@ -52,6 +54,15 @@ describe('실제 승인 대상은 Lee Approve 전까지 병합하지 않음', ()
   it('④ 승인 판정 장치 자신', () => need([file('scripts/approval-gate.mjs', ['x'])], 4))
   it('⑤ 새 서버 함수가 쓰기를 함', () => need([file('api/new.js', ["await fetch(u, { method: 'POST' })"], [], 'added')], 5))
   it('⑤ 이미 쓰기가 있는 파일에 다른 쓰기 추가(확대)', () => need([file('api/old.js', ['await sb.from("other").insert(x)'])], 5, ctx({ 'api/old.js': 'await sb.from("t").insert(x)' })))
+  it('크롤러 신규 전송과 수집처 승인', () => {
+    for (const line of ["fetch(url)", "new URL(path, base)", 'fetch(`https://${host}/jobs`)', "fetch(u, { method: 'POST' })", "sb.from('t').insert(x)", "axios.post(u,x)", "fetch('https://new.example/jobs')"]) need([file('scripts/crawl/new.mjs', [line], [], 'added')], 5)
+  })
+  it('동일 전송 한 번 더 추가도 승인', () => {
+    const p = 'scripts/crawl/send.js'
+    const line = 'axios.post(url, payload)'
+    need([file(p, [line, line], [line])], 5, ctx({ [p]: line }))
+  })
+  it('핵심 규정 보호', () => need([file('.claude/RULES_CORE.md', [], ['rule'])], 4))
   it('⑤ 크롤러의 결제 관련 새 코드는 승인', () => need([file('scripts/crawl/pay.mjs', ["const s = await stripe.checkout.sessions.create({})"], [], 'added')], 5))
   it('needs-lee 라벨', () => { const d = run([file('docs/INGEST.md', ['a'])], { labels: ['needs-lee'] }); expect(d.mergeable).toBe(false) })
   it('Lee가 현재 커밋을 승인하면 병합 가능', () => { const d = decide({ files: [file('.github/CODEOWNERS', ['a'])], checks: green, approvedAtHead: true, ctx: ctx() }); expect(d.state).toBe('success'); expect(d.mergeable).toBe(true) })

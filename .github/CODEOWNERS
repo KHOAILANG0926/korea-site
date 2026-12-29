@@ -1,3 +1,5 @@
 # Lee 승인이 필요한 곳은 CODEOWNERS·승인 판정 장치다. 판단할 것이 없는 승인은 만들지 않는다.
 # 2026-12-28 완화(대표 지시): docs/decisions/·CLAUDE.md·AGENTS.md 문서는 승인 대상에서 뺐다.
 /.github/CODEOWNERS                 @KHOAILANG0926
+
+/.claude/RULES_CORE.md @KHOAILANG0926
