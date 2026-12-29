@@ -4,7 +4,7 @@
 // 표시 근거: langs = 기관·구청 자료에 '언어'로 적힌 것만 / nations = 외국인환자 유치 등록 자료의 '대상 국가'(통역이 있다는 뜻이 아님) / reg = 유치 등록기관 목록에 있음.
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { addressHas, dayHours, decode, khidiLang, langsIn, nameKey, parseCsv, phones, roadKey, showName, showTel } from './lib.mjs'
-import { LINK } from './links.mjs'
+import { LINK, SAID } from './links.mjs'
 const [, , dir, asOf = ''] = process.argv; const OUT = 'public/data/hospitals'
 const rd = (f) => parseCsv(decode(readFileSync(`${dir}/${f}.csv`)))
 const KINDS = ['상급종합', '종합병원', '병원', '의원', '치과병원', '치과의원', '한방병원', '한의원', '정신병원', '보건소', '보건의료원']
@@ -52,6 +52,7 @@ for (const p of rd('15152186')) {
 }
 const local = (f, s, name, addr, tel, what, val) => { for (const r of rd(f)) { const v = langsIn(r[val]); if (!v.length) continue; const h = find(s, r[name], r[tel], r[addr]); if (h) { log.local++; v.forEach((l) => h[what].add(l)) } } }
 local('3077892', '서울', '명칭', '주소', '전화번호', 'langs', '외국어')
+for (const [s, name, gu, ls] of SAID) { const c = list.filter((h) => h.s === s && h.gu === gu && h.name === name); if (c.length !== 1) throw new Error(`SAID ${name}: ${c.length}곳`); ls.split(' ').forEach((l) => c[0].langs.add(l)) }
 local('15142089', '서울', '상호', '주소', '연락처', 'nations', '유치대상국가')
 local('15048403', '인천', '상호', '주소', '연락처', 'nations', '유치대상국가')
 local('15043949', '광주', '기관명', '소재지도로명주소', '-', 'nations', '유치목표국가')
