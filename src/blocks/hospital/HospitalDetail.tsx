@@ -10,6 +10,7 @@ import { useIsPc } from '../../platform/ui/useIsPc'
 import { clock, findHospital, koreaNow, loadIndex, openAt } from './data'
 import { photosFor, type HosPhoto } from './photos'
 import { DAYS, DEPTS, hosText, KINDS, nationNames, pick, speakText } from './text'
+import Interpreter from './Interpreter'
 import './hospital.css'
 
 /** 병원 상세(대표 2026-12-27 "병원을 클릭하면 클릭이 안 돼"): 일자리·방 상세와 같은 틀. 자료에 있는 값만 보인다. */
@@ -42,6 +43,7 @@ export default function HospitalDetail() {
         <div className="jd-main">
           <h3 className="jd-h">{x('site')}</h3>
           <dl className="jd-box jd-kv jd-doc-kv">{row(x('langs'), h.langs.map((l) => speakText(language, l)).join(', '))}{row(x('foreign'), foreign)}{row(x('fDept'), h.depts.map((v) => pick(language, DEPTS[v])).join(', '))}{row(x('phone'), h.tel || x('noTel'))}</dl>
+          <Interpreter />
           <h3 className="jd-h">{x('hours')}</h3>
           <dl className="jd-box jd-kv">{h.hours ? DAYS[language].map((n, i) => row(n, time(i) || x('noDay'), i === now.day)) : <p className="muted">{x('noHours')}</p>}</dl>
           <h3 className="jd-h">{x('place')}</h3>

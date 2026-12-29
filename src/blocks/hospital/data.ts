@@ -60,8 +60,8 @@ export function fits(h: Hospital, p: Picks, now = koreaNow()): boolean {
   return p.open.every((o) => (o === 'now' ? openAt(h, now.day, now.min) : o === 'sat' ? !!h.hours?.[5] : o === 'sun' ? !!h.hours?.[6] : h.er))
 }
 export const nameHit = (h: Hospital, q: string) => { const f = fold(q); return !f || fold(`${h.name} ${h.en} ${h.addr}`).includes(f) }
-/** 앞에 둘 순서: 고른 언어가 확인된 곳 → 그 나라 환자 등록 → 나머지. 가까운 순이면 거리만. */
-export const rankOf = (h: Hospital, langs: string[]) => (langs.length ? (langs.some((l) => h.langs.includes(l)) ? 0 : 1) : h.langs.length ? 0 : h.nations.length ? 1 : h.reg ? 2 : 3)
+/** 앞에 둘 순서: 그 언어가 확인된 곳 → 그 나라 환자 등록 → 다른 외국어가 되는 곳 → 외국인 환자 등록 → 나머지. 가까운 순이면 거리만. */
+export const rankOf = (h: Hospital, langs: string[]) => (langs.some((l) => h.langs.includes(l)) ? 0 : langs.some((l) => h.nations.includes(l)) ? 1 : h.langs.length ? 2 : h.nations.length ? 3 : h.reg ? 4 : 5)
 export function arrange(list: Hospital[], langs: string[], near: Coord | null): (Hospital & { km: number | null })[] {
   if (near) return list.map((h) => ({ ...h, km: h.lat !== null && h.lng !== null ? distanceKm(near, { lat: h.lat, lng: h.lng }) : null })).sort((a, b) => (a.km ?? 1e9) - (b.km ?? 1e9))
   return list.map((h, i) => ({ h, i, r: rankOf(h, langs) })).sort((a, b) => a.r - b.r || Number(hasOwnPhoto(b.h)) - Number(hasOwnPhoto(a.h)) || a.i - b.i).map(({ h }) => ({ ...h, km: null }))

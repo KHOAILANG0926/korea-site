@@ -25,7 +25,6 @@ const DEPTS: PcKey[] = ['d1', 'd2', 'd3', 'd4', 'd5']
 const DEPT_NO: Partial<Record<PcKey, number>> = { d1: 0, d2: 17, d3: 2, d4: 3, d5: 4 } // 병원 찾기 과 번호(blocks/hospital/text.ts DEPTS)
 /** 많이 묻는 질문 중 답이 되는 꿀팁 글이 있는 것은 그 글로 간다(blocks/tips/data.ts id) */
 const ANSWER: Partial<Record<PcKey, string>> = { q2: '/tips/unpaid-wage', q3: '/tips/move-address' }
-const SERVICES: [PcKey, PcKey][] = [['phone', 'p1'], ['remit', 'p2'], ['move', 'p3'], ['visa', 'p4']]
 
 /** 새 일자리 카드: 하는 일 · 위치 · 급여 세 줄만. 나머지는 상세에서 본다. */
 function JobCard({ l, title, to }: { l: Listing; title: string; to: string }) {
@@ -64,18 +63,13 @@ export function HospitalAsk() {
   const x = pcText(useI18n().language)
   return <section className="pc-band"><small>{x('hospAsk')}</small><h2>{x('hospTitle')}</h2><div>{DEPTS.map((d) => <Link key={d} to={`${linkOf('hospital')}?dept=${DEPT_NO[d]}`}>{x(d)}</Link>)}</div><Link to={linkOf('hospital')} className="pc-go">{x('findHosp')}</Link></section>
 }
-function Services() {
-  const x = pcText(useI18n().language)
-  return <section className="pc-sec"><div className="pc-hh"><h2>{x('cmp')}</h2></div>
-    <div className="pc-svc">{SERVICES.map(([id, p]) => <Link key={id} to={linkOf(id)}><PcIcon id={id} /><b>{x(id)}</b><span>{x(p)}</span></Link>)}</div></section>
-}
 export function Faq({ children }: { children?: ReactNode }) {
   const x = pcText(useI18n().language)
   return <section className="pc-sec"><div className="pc-hh"><h2>{x('faq')}</h2><Link to={linkOf('qna')}>{x('all')} ›</Link></div>
     <div className="pc-qa">{(['q1', 'q2', 'q3', 'q4'] as PcKey[]).map((k) => <Link key={k} to={ANSWER[k] ?? linkOf('qna')}>{x(k)}{Icon.chevron({ size: 16 })}</Link>)}</div>{children}</section>
 }
 
-/** PC 메인 — 대표 2026-12-25 시안 '메인정리'(아정당 기준: 글은 적고 가볍게, 여백은 넓게). 맨 위 그림은 광장 입구(대표 2026-12-26, 사진 세 칸 대신). 구역을 빼거나 더하지 않는다(바꾸려면 그림으로 먼저 여쭙는다). 머리 줄·바닥글·바로가기는 모든 PC 화면 공통(platform/ui/PcChrome). */
+/** PC 메인 — 대표 2026-12-25 시안 '메인정리'(아정당 기준: 글은 적고 가볍게, 여백은 넓게). 맨 위 그림은 광장 입구(대표 2026-12-26, 사진 세 칸 대신). 아래 '생활 서비스' 네 칸은 위 그림 메뉴와 겹쳐 뺌(대표 2026-12-29). 구역을 빼거나 더하지 않는다(바꾸려면 그림으로 먼저 여쭙는다). 머리 줄·바닥글·바로가기는 모든 PC 화면 공통(platform/ui/PcChrome). */
 export default function HomePc() {
   const { t, language } = useI18n(); const x = pcText(language)
   return (
@@ -87,7 +81,6 @@ export default function HomePc() {
       <div className="pc-groups">{GROUPS.map((g) => <nav key={g.t} style={{ flexGrow: g.ids.length }} aria-label={x(g.t)}><em>{x(g.t)}</em>{g.ids.map((id) => <MenuLink key={id} id={id} />)}</nav>)}</div>
       <ErrorBoundary><Jobs /></ErrorBoundary>
       <HospitalAsk />
-      <Services />
       <Faq><Link to={linkOf('ads')} className="pc-ad">{x('ad')}</Link></Faq>
     </div>
   )
