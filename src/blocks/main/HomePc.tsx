@@ -8,6 +8,7 @@ import { WageText } from '../../platform/listings/WageText'
 import { rankByEligibility, viewerOf } from '../../platform/listings/eligibility'
 import { factsOf, kindName, spotOf } from '../../platform/listings/factsView'
 import { krText } from '../../platform/listings/krTerms'
+import { photosOf, roomPay, whereText } from '../../platform/listings/roomInfo'
 import { useJobTitles } from '../../platform/listings/useJobTitles'
 import ErrorBoundary from '../../platform/ui/ErrorBoundary'
 import { Icon } from '../../platform/ui/icons'
@@ -54,6 +55,40 @@ export function Jobs() {
   )
 }
 
+/** 새 숙소 두 줄(대표 2026-12-29 "일자리 밑에 숙소 2줄"): 사진이 있는 방만 최근 순 6곳. 사진 · 제목 · 동네 · 매달 내는 돈(목록과 같은 roomPay). 방이 없으면 구역을 보이지 않는다. */
+const ROOMS = 6
+export function Rooms() {
+  const { language } = useI18n(); const x = pcText(language); const pathOf = useListingPath()
+  const res = useAsync((r) => r.listings({ kinds: ['room'] }), []); const list = (res.data ?? []).filter((l) => photosOf(l).length > 0).slice(0, ROOMS)
+  if (!list.length) return null
+  return (
+    <section className="pc-sec" data-testid="home-rooms"><div className="pc-hh"><h2>{x('newRooms')}</h2><Link to={linkOf('room')}>{x('all')} ›</Link></div>
+      <div className="pc-row">{list.map((l) => { const pay = roomPay(l, language); return (
+        <Link key={l.id} to={pathOf(l)} className="pc-job" data-testid="home-room">
+          <i style={{ backgroundImage: `url("${photosOf(l)[0]}")` }} /><b>{l.title}</b><span>{whereText(l, language) || '—'}</span>
+          <em>{pay.main}{pay.deposit && <small> · {pay.deposit}</small>}</em>
+        </Link>) })}</div></section>
+  )
+}
+
+/** 한국 생활 그림(대표 2026-12-29 "병원 빼고 이거 넣자" — 참고: 계단 위에 서비스가 놓인 큰 그림). 계단은 직접 그린 그림, 물건은 그림 메뉴와 같은 3D 그림, 이름표는 그 화면으로 간다. */
+const STEPS: { id: PcKey; art: string; x: number; y: number }[] = [{ id: 'full', art: 'jobs', x: 17, y: 54 }, { id: 'room', art: 'room', x: 39, y: 37 }, { id: 'used', art: 'used', x: 60, y: 21 }, { id: 'shop', art: 'living', x: 79, y: 5 }]
+const TIERS: [number, number, number, number][] = [[690, 96, 340, 84], [500, 170, 520, 88], [290, 246, 620, 90], [70, 324, 680, 92]]
+export function LifeSteps() {
+  const x = pcText(useI18n().language)
+  return (
+    <section className="pc-sec" data-testid="home-steps"><div className="pc-hh pc-hh--col"><h2>{x('stepsTitle')}</h2><p>{x('stepsSub')}</p></div>
+      <div className="pc-steps">
+        <svg viewBox="0 0 1100 460" aria-hidden="true">
+          {[[150, 150, 1], [330, 70, .8], [600, 60, .9]].map(([cx, cy, k]) => <g key={cx} fill="#fff" transform={`translate(${cx} ${cy}) scale(${k})`}><circle r="22" /><circle cx="26" cy="6" r="17" /><circle cx="-24" cy="8" r="15" /><rect x="-38" y="6" width="80" height="18" rx="9" /></g>)}
+          {TIERS.map(([tx, ty, w, h]) => <g key={ty}><rect x={tx} y={ty + 30} width={w} height={h} rx={h / 2} fill="#e3c9ab" /><rect x={tx} y={ty} width={w} height={h} rx={h / 2} fill="#f7e8d6" /><rect x={tx + 26} y={ty + h / 2 - 1} width={w - 52} height="2" rx="1" fill="none" stroke="#ecd7bd" strokeWidth="2" strokeDasharray="2 10" strokeLinecap="round" /></g>)}
+          {[[120, 372], [640, 384], [360, 296], [840, 300], [560, 214], [960, 222], [740, 136], [990, 142]].map(([bx, by]) => <g key={`${bx}-${by}`} transform={`translate(${bx} ${by})`}><ellipse cy="9" rx="22" ry="7" fill="#c9b08e" opacity=".55" /><circle cx="-9" cy="0" r="10" fill="#8fae4e" /><circle cx="8" cy="-1" r="11" fill="#9dbb58" /><circle cx="0" cy="-10" r="10" fill="#a9c765" /></g>)}
+        </svg>
+        {STEPS.map((s) => <Link key={s.id} to={linkOf(s.id)} style={{ left: `${s.x}%`, top: `${s.y}%` }} data-testid={`step-${s.id}`}><b>{x(s.id === 'full' ? 'jobs' : s.id)}</b><i className={`mi-${s.art}`} /></Link>)}
+      </div></section>
+  )
+}
+
 /** 그림 메뉴 한 칸. 3D 그림이 있는 것은 그 그림(mi-*), 나머지는 PcIcon. */
 export function MenuLink({ id }: { id: PcKey }) {
   const x = pcText(useI18n().language)
@@ -69,7 +104,7 @@ export function Faq({ children }: { children?: ReactNode }) {
     <div className="pc-qa">{(['q1', 'q2', 'q3', 'q4'] as PcKey[]).map((k) => <Link key={k} to={ANSWER[k] ?? linkOf('qna')}>{x(k)}{Icon.chevron({ size: 16 })}</Link>)}</div>{children}</section>
 }
 
-/** PC 메인 — 대표 2026-12-25 시안 '메인정리'(아정당 기준: 글은 적고 가볍게, 여백은 넓게). 맨 위 그림은 광장 입구(대표 2026-12-26, 사진 세 칸 대신). 아래 '생활 서비스' 네 칸은 위 그림 메뉴와 겹쳐 뺌(대표 2026-12-29). 구역을 빼거나 더하지 않는다(바꾸려면 그림으로 먼저 여쭙는다). 머리 줄·바닥글·바로가기는 모든 PC 화면 공통(platform/ui/PcChrome). */
+/** PC 메인 — 대표 2026-12-25 시안 '메인정리'(아정당 기준: 글은 적고 가볍게, 여백은 넓게). 맨 위 그림은 광장 입구(대표 2026-12-26, 사진 세 칸 대신). 아래 '생활 서비스' 네 칸은 위 그림 메뉴와 겹쳐 뺌(대표 2026-12-29). 새 일자리 밑에 새 숙소 두 줄, 병원 띠 대신 한국 생활 그림(대표 2026-12-29 — 병원 띠는 폰 메인에만 남음). 구역을 빼거나 더하지 않는다(바꾸려면 그림으로 먼저 여쭙는다). 머리 줄·바닥글·바로가기는 모든 PC 화면 공통(platform/ui/PcChrome). */
 export default function HomePc() {
   const { t, language } = useI18n(); const x = pcText(language)
   return (
@@ -80,7 +115,8 @@ export default function HomePc() {
       </section>
       <div className="pc-groups">{GROUPS.map((g) => <nav key={g.t} style={{ flexGrow: g.ids.length }} aria-label={x(g.t)}><em>{x(g.t)}</em>{g.ids.map((id) => <MenuLink key={id} id={id} />)}</nav>)}</div>
       <ErrorBoundary><Jobs /></ErrorBoundary>
-      <HospitalAsk />
+      <ErrorBoundary><Rooms /></ErrorBoundary>
+      <LifeSteps />
       <Faq><Link to={linkOf('ads')} className="pc-ad">{x('ad')}</Link></Faq>
     </div>
   )
